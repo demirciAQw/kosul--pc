@@ -91,7 +91,7 @@ for s in "${seriler[@]}"; do
   fi
 
   # Günlük silinmez (eski çökme kayıtları kalsın); yalnız bu açılıştan sonrası okunur.
-  basla=$(adb -s "$s" shell date '+%m-%d %H:%M:%S.000' | tr -d '\r')
+  basla=$(adb -s "$s" shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')
   adb -s "$s" shell monkey -p "$PAKET" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
   sleep 8
   kurulu=$(adb -s "$s" shell dumpsys package "$PAKET" | tr -d '\r' | awk -F= '/versionName/ {print $2; exit}')

@@ -156,3 +156,43 @@ için iş görür; masaüstüne "kod gir" akışı ayrı iş. Ahmet isterse sonr
   (sağlık sızıntısı, eşzamanlı planlama, gösterilmiş bildirimin iptali, yatma/sessiz saat, soğuk başlangıç,
   tablo büyümesi) düzeltildi.
 - Gerçek cihazda bildirim zamanlaması DENENMEDİ (cihaz bağlı değildi).
+
+## G1 sonra ölçümü (tablet, 9.26.0 profile, `com.kocum.kocum.gece`)
+| | Önce 9.23.1 | Sonra 9.26.0 |
+|---|---|---|
+| Swipe ortasında (0,7 sn) çizgi | YOK | VAR (çizginin büyük kısmı canlı görünüyor) |
+| Kare (3 swipe, ~4,5 sn) | 21 | 21 |
+| Janky | %0 | %4,8 (1 kare) |
+| p50 / p90 / p99 | 7 / 11 / 11 ms | 8 / 25 / 25 ms |
+| High input latency | 14 | 18 |
+- `KocumInk` (tanı açıkken): `yerel giris->vsync ms=` 3–16 (ort. ~12 ms), 180 nokta / 1502 ms. Islak çizgiyi yerel
+  Ink ön tamponu çizdiği için Flutter kare sayısı değişmiyor; adb'nin yapay kalemi olayları toplu verdiği için
+  sayılar gerçek kalemden kötü olabilir.
+- G1b tablette: "+" geçerli sayfanın altına ekledi, kaydırma yerinde kaldı, yeni sayfaya çizilebildi.
+- Hata/çökme/göç kaydı yok. Ekran görüntüleri oturum geçici klasöründe (`g1_sonra/`).
+- Tablette kalan: "1-dyk" sayfasında sağ altta 3 deneme çizgisi (önceki ölçümden de 3 tane) — elle silinmeli.
+
+## G5: Kurulum
+- `tool/kur_hepsi.sh`: cihazları bulur, APK derler (`--derleme-yok` ile atlar), `adb -s <seri> install -r`, açar,
+  logcat'te göç hatası arar. Telefon yalnız `--telefon-yedek-alindi` ile; tablet `KOCUM_TABLETLER` ya da sistem
+  "tablet" özelliğiyle tanınır. `uninstall`/`pm clear` yok; imza uyuşmazlığında durur.
+- Sürümler:
+  | Cihaz | Paket | Sürüm | Şema |
+  |---|---|---|---|
+  | Tablet (<tablet-seri>) | `com.kocum.kocum.gece` (profile) | 9.26.0+90 | 25 (göç hatasız) |
+  | Bilgisayar | `~/.local/opt/kocum` | 9.26.0+90 | 25 (ilk açılışta göç eder; ben açmadım) |
+  | Telefon (<telefon-seri>) | `com.kocum.kocum` (release) | KURULMADI: Ahmet "yedek aldım" dedi ama telefon USB'ye bağlı değildi | — |
+- Telefon bağlanınca: `tool/kur_hepsi.sh --telefon-yedek-alindi --derleme-yok` (release APK hazır:
+  `build/app/outputs/flutter-apk/app-release.apk`). Not: betik bağlı tablete de release paketini (`com.kocum.kocum`,
+  ayrı ve boş uygulama) kurar; istemiyorsan tableti çıkar ya da `KOCUM_TABLETLER=yok` ver.
+- **Önemli:** 9.24+ sürüm denetimi yüzünden 9.23.x çalıştıran cihazla eşitleme durur; hepsini 9.26.0 yap.
+
+## Ahmet'in elle denemesi gerekenler
+1. Tablette gerçek kalemle hızlı yazı: ıslak çizgi kalemi izliyor mu, kalkınca titreme/kayma/çift çizgi var mı;
+   yakınlaştırılmış sayfada; avuç teması.
+2. "+ sayfa" davranışı istediğin gibi mi (akışta yeni sayfaya kaymaması doğru mu?).
+3. Koç sekmesi: Ayarlar'a API anahtarı gir, Console'da aylık harcama limiti koy; bir iki mesaj sonra Ayarlar'da
+   "önbellek okuma" > 0 mı (önbellek çalışıyor mu); "İkinci görüş"; Hakkımda önerisi "Ekle".
+4. Koç mesajları (telefonda): yatma saatini ayarla, bildirim geliyor mu, dokununca sohbet açılıyor mu; "3 gün sus".
+5. Eşitleme: telefon↔tablet ve tablet↔bilgisayar (hepsi 9.26.0); alıcı "kod göster" ile açılır, bitince kapanır.
+6. Bilgisayarda Koçum'u aç (şema 25'e göç eder).
