@@ -49,6 +49,10 @@ abstract final class SyncPaths {
   /// PDF dosyasını bilgisayardan alma (v9.15, isteğe bağlı, ayar varsayılan KAPALI):
   /// yalnızca bilgisayarın `pdf_documents` satırında geçen özet. Bkz. `SyncServer._pdfGet`.
   static const pdfGet = '$prefix/pdf-al';
+
+  /// Eşitleme bitti bildirimi (v9.24, imzalı, gövde `{}`): istemci defter ve PDF aşamasını
+  /// bitirince yollar; ekranı açık Android alıcı kapanır, Linux alıcı yalnızca oturumu kapatır.
+  static const done = '$prefix/bitti';
 }
 
 /// İmzalı isteklerin başlıkları (küçük harf; HTTP başlıkları harf duyarsız).
@@ -256,6 +260,63 @@ SyncException versionMismatch(Object? theirs) => SyncException(
       : 'Karşıdaki cihazın Koçum sürümü eski (şifreli aktarım yok). Diğer cihazı güncelleyin.',
 );
 
+/// Bir cihazın uygulama sürümü (x.y.z, derleme numarasız) ve veri şeması.
+/// Alanlar eski sürümlerde yoktur (null).
+class PeerVersion {
+  const PeerVersion({this.appVersion, this.schema});
+
+  final String? appVersion;
+  final int? schema;
+
+  bool get known => appVersion != null && schema != null;
+
+  /// Kullanıcıya gösterilen kısa biçim: "Koçum 9.24.0 / şema 23".
+  String get label => known ? 'Koçum $appVersion / şema $schema' : 'Koçum (sürüm bilgisi yok, eski sürüm)';
+}
+
+/// İki cihazın uygulama sürümü ya da veri şeması tutmadı (ya da karşı taraf eski ve sürüm bildirmiyor).
+/// Eşleşme, oturum, fotoğraf ve yedekten ÖNCE fırlatılır; kullanıcıya hangi cihazın güncelleneceği söylenir.
+class SyncVersionMismatch extends SyncException {
+  const SyncVersionMismatch(super.message) : super(status: 409);
+}
+
+String _cleanVersion(String v) => v.split('+').first.trim();
+
+/// Saf: [ours] ile [theirs] aynı uygulama sürümü ve şemada değilse [SyncVersionMismatch] fırlatır.
+/// Karşı alan yoksa (eski sürüm) de uyuşmaz sayılır.
+void checkPeerVersion(PeerVersion ours, PeerVersion theirs) {
+  final sameApp = theirs.appVersion != null &&
+      ours.appVersion != null &&
+      _cleanVersion(theirs.appVersion!) == _cleanVersion(ours.appVersion!);
+  final sameSchema = theirs.schema != null && theirs.schema == ours.schema;
+  if (sameApp && sameSchema) return;
+  throw SyncVersionMismatch(
+    'Karşı cihaz: ${theirs.label}, bu cihaz ${ours.label.replaceFirst('Koçum ', '')}. Eski olanı güncelleyin.',
+  );
+}
+
+/// Alıcının, isteği yapan cihaza döndüğü 409 iletisi: bakıştan BAĞIMSIZ ("Alıcı: …; istek yapan: …").
+String receiverMismatchMessage(PeerVersion receiver, PeerVersion requester) {
+  final who = requester.known
+      ? requester.label
+      : 'sürüm bilgisi yok (9.23 ya da eski)';
+  return 'Alıcı: ${receiver.label}; istek yapan: $who. Eski olanı güncelleyin.';
+}
+
+/// İstek/yanıt gövdesinden isteğe bağlı sürüm alanları.
+PeerVersion _peerVersionOf(Map<String, Object?> m) {
+  final v = m['uygulamaSurumu'], schema = m['sema'];
+  return PeerVersion(
+    appVersion: v is String && v.length <= 32 ? v : null,
+    schema: schema is int ? schema : null,
+  );
+}
+
+Map<String, Object?> _peerVersionJson(PeerVersion v) => {
+      if (v.appVersion != null) 'uygulamaSurumu': v.appVersion,
+      if (v.schema != null) 'sema': v.schema,
+    };
+
 /// GET merhaba yanıtı: kimlik, durum ve tek kullanımlık meydan okuma.
 class SyncHello {
   const SyncHello({
@@ -267,11 +328,15 @@ class SyncHello {
     required this.challenge,
     this.dhPublic,
     this.kind,
+    this.version = const PeerVersion(),
   });
 
   final String id;
   final String name;
   final String platform;
+
+  /// Alıcının uygulama sürümü ve veri şeması (v9.24; eski sürüm göndermez).
+  final PeerVersion version;
 
   /// Alıcının türü: `bilgisayar | telefon | tablet` (eski sürüm göndermez: null).
   final String? kind;
@@ -300,6 +365,7 @@ class SyncHello {
         'meydanOkuma': challenge,
         if (dhPublic != null) 'dh': dhPublic,
         if (kind != null) 'tur': kind,
+        ..._peerVersionJson(version),
       };
 
   factory SyncHello.fromJson(Object? json) {
@@ -318,6 +384,7 @@ class SyncHello {
       challenge: _str(m, 'meydanOkuma'),
       dhPublic: _strOrNull(m, 'dh'),
       kind: _strOrNull(m, 'tur'),
+      version: _peerVersionOf(m),
     );
   }
 }
@@ -331,10 +398,14 @@ class PairRequest {
     required this.dhPublic,
     required this.proof,
     this.kind = deviceKindPhone,
+    this.version = const PeerVersion(),
   });
 
   final String challenge;
   final String phoneId;
+
+  /// İstemcinin uygulama sürümü ve şeması (v9.24; alıcı da denetler, eski istemci göndermez).
+  final PeerVersion version;
   final String name;
   final String platform;
   final String dhPublic;
@@ -353,6 +424,7 @@ class PairRequest {
         'dh': dhPublic,
         'kanit': proof,
         'tur': kind,
+        ..._peerVersionJson(version),
       };
 
   factory PairRequest.fromJson(Object? json) {
@@ -365,6 +437,7 @@ class PairRequest {
       dhPublic: _str(m, 'dh'),
       proof: _str(m, 'kanit'),
       kind: cleanDeviceKind(m['tur']),
+      version: _peerVersionOf(m),
     );
   }
 }
@@ -393,17 +466,29 @@ class PairResponse {
 }
 
 class SessionRequest {
-  const SessionRequest({required this.phoneId, required this.challenge, required this.proof});
+  const SessionRequest({
+    required this.phoneId,
+    required this.challenge,
+    required this.proof,
+    this.version = const PeerVersion(),
+  });
 
   final String phoneId;
   final String challenge;
   final String proof;
+  final PeerVersion version;
 
-  Map<String, Object?> toJson() => {'telefonId': phoneId, 'meydanOkuma': challenge, 'kanit': proof};
+  Map<String, Object?> toJson() =>
+      {'telefonId': phoneId, 'meydanOkuma': challenge, 'kanit': proof, ..._peerVersionJson(version)};
 
   factory SessionRequest.fromJson(Object? json) {
     final m = _map(json);
-    return SessionRequest(phoneId: _str(m, 'telefonId'), challenge: _str(m, 'meydanOkuma'), proof: _str(m, 'kanit'));
+    return SessionRequest(
+      phoneId: _str(m, 'telefonId'),
+      challenge: _str(m, 'meydanOkuma'),
+      proof: _str(m, 'kanit'),
+      version: _peerVersionOf(m),
+    );
   }
 }
 
@@ -421,19 +506,35 @@ class SessionResponse {
   }
 }
 
-/// Telefondaki bir fotoğraf: medya köküne göre yol ve bayt boyutu.
+/// Telefondaki bir fotoğraf: medya köküne göre yol, bayt boyutu ve (v9.24, isteğe bağlı)
+/// içeriğin SHA-256 özeti (64 küçük onaltılı hane). Özet yoksa (eski eş) yol+boyut kuralı sürer.
 class MediaEntry {
-  const MediaEntry(this.path, this.size);
+  const MediaEntry(this.path, this.size, {this.sha256});
 
   final String path;
   final int size;
+  final String? sha256;
 
   @override
-  bool operator ==(Object other) => other is MediaEntry && other.path == path && other.size == size;
+  bool operator ==(Object other) =>
+      other is MediaEntry && other.path == path && other.size == size && other.sha256 == sha256;
 
   @override
-  int get hashCode => Object.hash(path, size);
+  int get hashCode => Object.hash(path, size, sha256);
+
+  Map<String, Object?> toJson() => {'yol': path, 'boyut': size, if (sha256 != null) 'ozet': sha256};
+
+  /// Bozuk girdi → null. Bozuk özet atılır (girdi özetsiz sayılır), girdi atılmaz.
+  static MediaEntry? tryParse(Object? e) {
+    if (e is! Map || e['yol'] is! String || e['boyut'] is! int) return null;
+    final sha = e['ozet'];
+    return MediaEntry(e['yol'] as String, e['boyut'] as int, sha256: sha is String && isValidSha256(sha) ? sha : null);
+  }
 }
+
+final _sha256Hex = RegExp(r'^[0-9a-f]{64}$');
+
+bool isValidSha256(String s) => _sha256Hex.hasMatch(s);
 
 class PhotoListRequest {
   const PhotoListRequest(this.photos);
@@ -441,9 +542,7 @@ class PhotoListRequest {
   final List<MediaEntry> photos;
 
   Map<String, Object?> toJson() => {
-        'fotograflar': [
-          for (final e in photos) {'yol': e.path, 'boyut': e.size},
-        ],
+        'fotograflar': [for (final e in photos) e.toJson()],
       };
 
   factory PhotoListRequest.fromJson(Object? json) {
@@ -452,28 +551,36 @@ class PhotoListRequest {
     if (list.length > SyncLimits.photoListLength) throw const SyncException('Fotoğraf listesi çok uzun.');
     return PhotoListRequest([
       for (final e in list)
-        if (e is Map && e['yol'] is String && e['boyut'] is int) MediaEntry(e['yol'] as String, e['boyut'] as int),
+        if (MediaEntry.tryParse(e) case final entry?) entry,
     ]);
   }
 }
 
 class PhotoListResponse {
-  const PhotoListResponse({required this.missing, required this.rejected});
+  const PhotoListResponse({required this.missing, required this.rejected, this.copied = 0});
 
   /// Bilgisayarda olmayan (ya da yarım kalmış) fotoğraflar.
   final List<String> missing;
 
+  /// Aynı içerik alıcıda başka yolda bulunduğu için ağdan istenmeyip yerelde kopyalananlar (v9.24).
+  final int copied;
+
   /// Yolu kurallara uymadığı için alınmayacak olanlar.
   final int rejected;
 
-  Map<String, Object?> toJson() => {'eksik': missing, 'reddedilen': rejected};
+  Map<String, Object?> toJson() => {'eksik': missing, 'reddedilen': rejected, if (copied > 0) 'kopyalanan': copied};
 
   factory PhotoListResponse.fromJson(Object? json) {
     final m = _map(json);
     final list = m['eksik'];
     if (list is! List) throw const SyncException('Bozuk mesaj: eksik listesi.');
     final rejected = m['reddedilen'];
-    return PhotoListResponse(missing: [for (final e in list) if (e is String) e], rejected: rejected is int ? rejected : 0);
+    final copied = m['kopyalanan'];
+    return PhotoListResponse(
+      missing: [for (final e in list) if (e is String) e],
+      rejected: rejected is int ? rejected : 0,
+      copied: copied is int ? copied : 0,
+    );
   }
 }
 

@@ -161,9 +161,7 @@ class LedgerResponse {
         'satirlar': [for (final c in changes) c.toJson()],
         'son': lastSeq,
         'daha': more,
-        'fotograflar': [
-          for (final p in photos) {'yol': p.path, 'boyut': p.size},
-        ],
+        'fotograflar': [for (final p in photos) p.toJson()],
         'ozet': summary,
         if (device != null) 'cihaz': device,
         if (snapshot.isNotEmpty || snapshotNext != null || snapshotMarker > 0) ...{
@@ -187,9 +185,8 @@ class LedgerResponse {
     final ph = json['fotograflar'];
     if (ph is List) {
       for (final e in ph) {
-        if (e is Map && e['yol'] is String && e['boyut'] is int && isTransferableMediaPath(e['yol'] as String)) {
-          photos.add(MediaEntry(e['yol'] as String, e['boyut'] as int));
-        }
+        final entry = MediaEntry.tryParse(e);
+        if (entry != null && isTransferableMediaPath(entry.path)) photos.add(entry);
       }
     }
     final snap = <LedgerChange>[];

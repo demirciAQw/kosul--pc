@@ -78,7 +78,10 @@ class AppDatabase extends _$AppDatabase {
   /// v22: sağlık verisi (saglik_gunluk, saglik_stres, saglik_uyku_oturum); defter dışı.
   /// v23: defter klasörleri, sayfa başlığı/konu/alt sayfa/Pano konumu, sayfa bağlantıları, sayfa öğeleri.
   @override
-  int get schemaVersion => 23;
+  int get schemaVersion => currentSchemaVersion;
+
+  /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
+  static const currentSchemaVersion = 23;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

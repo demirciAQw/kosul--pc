@@ -2,8 +2,8 @@ import 'dart:io';
 
 import '../../../core/ledger/ledger_service.dart';
 import '../domain/ledger_protocol.dart';
-import '../domain/media_rules.dart';
 import '../domain/sync_protocol.dart';
+import 'local_media.dart';
 import 'sync_client.dart';
 
 class LedgerSyncResult {
@@ -82,7 +82,11 @@ class LedgerSync {
     this.onProgress,
     this.maxRounds = 100,
     this.scope,
-  });
+    MediaHashCache? hashCache,
+  }) : _media = LocalMedia.fromResolver(mediaFile, cache: hashCache);
+
+  /// Fotoğraf özetleri (SHA-256, v9.24): önbellekli; gönderilen/alınan fotoğraflar özetle tekilleşir.
+  final LocalMedia _media;
 
   final LedgerService ledger;
   final SyncClient client;
@@ -223,9 +227,24 @@ class LedgerSync {
       for (final photo in response.photos) {
         final file = mediaFile(photo.path);
         final stat = await file.stat();
-        if (stat.type == FileSystemEntityType.file && stat.size == photo.size) continue;
+        final sha = photo.sha256;
+        var overwrites = false;
+        if (stat.type == FileSystemEntityType.file && stat.size == photo.size) {
+          // Özet yoksa (eski eş) yol+boyut yeter. Özet varsa ve tutmuyorsa aynı boyutta FARKLI içerik:
+          // eski kuralla aynı (boyut tutmayınca olduğu gibi) alınır ve üzerine yazılır.
+          if (sha == null || await _media.shaOfPath(photo.path) == sha) continue;
+          overwrites = true;
+        } else if (sha != null && stat.type == FileSystemEntityType.notFound) {
+          // Aynı içerik bu cihazda başka yolda varsa ağdan indirilmez; yerelde kopyalanır.
+          final other = (await _media.findByHash({sha: photo.size}, exclude: {photo.path}))[sha];
+          if (other != null && await _media.copy(other, photo.path, sha: sha)) continue;
+        }
+        if (stat.type == FileSystemEntityType.file) overwrites = true; // boyut farklı: yine ezilecek
+        // Üzerine yazılacak eski dosya silinmez: `ad.<özet8>.eski.<uzantı>` olarak (kopya) saklanır.
+        if (overwrites) await _media.preserveOld(photo.path, newSha: sha, copy: true);
         onProgress?.call('Fotoğraf alınıyor: ${photo.path.split('/').last}');
         await client.fetchPhoto(connection, photo, file);
+        _media.noteAdded(photo.path, photo.size);
         photosReceived++;
       }
 
@@ -317,15 +336,11 @@ class LedgerSync {
   Future<int> _uploadPhotos(SyncConnection connection, List<LedgerChange> changes) async {
     final offered = <MediaEntry>[];
     for (final path in mediaPathsOfChanges(changes)) {
-      final stat = await mediaFile(path).stat();
-      if (stat.type == FileSystemEntityType.file) offered.add(MediaEntry(path, stat.size));
+      final entry = await _media.entry(path);
+      if (entry != null) offered.add(entry);
     }
+    await _media.cache.save();
     if (offered.isEmpty) return 0;
-    final missing = await client.missingPhotos(connection, offered);
-    final toSend = requestedFromOffer(offered, missing.missing);
-    for (final e in toSend) {
-      await client.sendPhoto(connection, e, mediaFile(e.path));
-    }
-    return toSend.length;
+    return (await client.uploadPhotos(connection, offered, mediaFile)).sent;
   }
 }

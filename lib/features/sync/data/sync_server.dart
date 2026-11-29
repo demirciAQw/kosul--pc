@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+import '../../../core/app_version.dart';
+import '../../../core/database/app_database.dart' show AppDatabase;
 import '../domain/media_rules.dart';
 import '../domain/network_rules.dart';
 import '../domain/pairing_window.dart';
@@ -16,13 +18,15 @@ import '../domain/sync_protocol.dart';
 import '../domain/sync_session.dart';
 import 'ledger_exchange.dart';
 import '../domain/ledger_protocol.dart';
+import 'local_media.dart';
 import 'server_sync_store.dart';
 
 /// Gelen yedeği (fotoğrafsız ZIP) içe aktarır, kısa özet döner.
 /// Kullanıcıya gösterilecek hatalar [SyncException] olarak fırlatılır.
 typedef BackupImporter = Future<String> Function(File zip);
 
-enum SyncEventKind { paired, pairingClosed, session, photo, pdf, backupReceived, imported, rejected, warning }
+/// [finished] (v9.24): bir cihaz eşitlemeyi bitirdiğini bildirdi (`bitti` ucu; yanıt gönderildikten SONRA yayınlanır).
+enum SyncEventKind { paired, pairingClosed, session, photo, pdf, backupReceived, imported, rejected, warning, finished }
 
 class SyncEvent {
   const SyncEvent(this.kind, this.message);
@@ -66,11 +70,18 @@ class SyncServer {
     DateTime Function()? now,
     this.allowLoopback = false,
     this.lockWait = const Duration(seconds: 20),
-  })  : _random = random ?? Random.secure(),
+    this.appVersion = kocumAppVersion,
+    int? schemaVersion,
+    this.maxActiveSessions,
+    this.sessionIdle = SyncLimits.sessionIdle,
+    MediaHashCache? hashCache,
+  })  : schemaVersion = schemaVersion ?? ledger?.schemaVersion ?? AppDatabase.currentSchemaVersion,
+        _random = random ?? Random.secure(),
         _now = now ?? DateTime.now {
     _pairing = PairingWindow(random: _random, now: _now);
     _challenges = ChallengeBook(random: _random, now: _now);
     _guard = FailureGuard(now: _now);
+    _media = LocalMedia(mediaRoot, cache: hashCache);
   }
 
   final ServerSyncStore store;
@@ -100,8 +111,25 @@ class SyncServer {
   /// aşımından kısa: kopmuş isteğin işi sonradan uygulanmaz).
   final Duration lockWait;
 
+  /// Bu alıcının uygulama sürümü ve veri şeması (v9.24): hello'da bildirilir; eşleşme ve oturum
+  /// isteklerinde karşı cihazınkiyle karşılaştırılır (tutmazsa 409 ve `rejected` olayı).
+  final String appVersion;
+  final int schemaVersion;
+
+  /// Aynı anda açık oturumu olabilecek en çok cihaz. Null: Android alıcıda 1 (arka plan servisi
+  /// yok, tek eşitleme), Linux bilgisayarda sınırsız (`SyncLimits.maxDevices` zaten eşleşik sınırı).
+  final int? maxActiveSessions;
+
+  /// Oturumun boşta kalma süresi (son istek bitişinden); aşılırsa oturum geçersiz ve yuvası boş sayılır.
+  final Duration sessionIdle;
+
+  int get _sessionCap => maxActiveSessions ?? (platform == 'android' ? 1 : 1 << 30);
+
+  PeerVersion get _ourVersion => PeerVersion(appVersion: appVersion, schema: schemaVersion);
+
   final Random _random;
   final DateTime Function() _now;
+  late final LocalMedia _media;
   late final PairingWindow _pairing;
   late final ChallengeBook _challenges;
   late final FailureGuard _guard;
@@ -126,6 +154,19 @@ class SyncServer {
   String _computerId = '';
   String _computerName = '';
   late Directory _incoming;
+
+  /// Son imzalı isteğin başladığı ya da bittiği an (hiç yoksa null). Android alıcı boşta kapanma için okur.
+  DateTime? get lastActivity => _lastActivity;
+  DateTime? _lastActivity;
+
+  /// Yanıtı süren imzalı istek var mı (uzun aktarım sürerken boşta sayılmaz).
+  bool get hasActiveRequests => _open.any((c) => c.deviceId != null);
+
+  /// Açık (süresi dolmamış) oturum sayısı.
+  int get activeSessionCount {
+    final now = _now();
+    return _sessions.values.where((s) => !s.isExpired(now, idle: sessionIdle)).length;
+  }
 
   Stream<SyncEvent> get events => _events.stream;
   bool get isRunning => _http != null;
@@ -249,6 +290,16 @@ class SyncServer {
       await _handleInner(ctx);
     } finally {
       _open.remove(ctx);
+      final signed = ctx.signed;
+      if (signed != null) {
+        // Uzun aktarım (PDF) bitince oturum "şimdi" tazelenir; kısa boşta süresi aktarımı kesmesin.
+        final now = _now();
+        signed.session.touch(now);
+        _lastActivity = now;
+      }
+      for (final done in ctx.afterRespond) {
+        done();
+      }
     }
   }
 
@@ -286,6 +337,7 @@ class SyncServer {
         'PUT ${SyncPaths.pdf}': () => _pdf(ctx),
         'PUT ${SyncPaths.backup}': () => _backup(ctx),
         'POST ${SyncPaths.ledger}': () => _ledger(ctx),
+        'POST ${SyncPaths.done}': () => _finish(ctx),
       };
       final handler = handlers['${request.method} ${request.uri.path}'];
       if (handler == null) throw const _Reject(404, 'Bilinmeyen istek.');
@@ -319,12 +371,14 @@ class SyncServer {
       paired: full,
       challenge: _challenges.issue(),
       dhPublic: open ? dh.publicHex : null,
+      version: _ourVersion,
     ).toJson();
   }
 
   Future<Map<String, Object?>> _pair(_Ctx ctx) async {
     final json = _decode(await _readBytes(ctx, SyncLimits.jsonBody));
     final req = _parse(() => PairRequest.fromJson(json));
+    _requireSameVersion(req.version);
     final existing = await store.devices();
     if (existing.length >= SyncLimits.maxDevices && !existing.any((d) => d.id == req.phoneId)) {
       throw const _Reject(
@@ -396,8 +450,16 @@ class SyncServer {
       _emit(SyncEventKind.rejected, 'Anahtarı tutmayan bir bağlanma denemesi reddedildi.');
       throw const _Reject(401, 'Anahtar tutmadı. Telefonda eşleşmeyi kaldırıp yeniden eşleştir.');
     }
+    // Sürüm denetimi kimlik kanıtından SONRA: kimliksiz istek sahte "uyuşmuyor" olayı üretemez.
+    _requireSameVersion(req.version, who: phone.name);
     final now = _now();
-    _sessions.removeWhere((_, s) => s.phoneId == phone.id || s.isExpired(now)); // cihaz başına tek oturum
+    _sessions.removeWhere((_, s) => s.phoneId == phone.id || s.isExpired(now, idle: sessionIdle)); // cihaz başına tek oturum
+    // Aynı anda açık oturum sınırı (Android alıcı: 1). Aynı cihazın kendi eski oturumu yukarıda
+    // silindi; kalan oturumlar BAŞKA cihazlarındır.
+    if (_sessions.length >= _sessionCap) {
+      _emit(SyncEventKind.rejected, '${phone.name} bağlanmak istedi ama bu cihaz başka bir cihazla eşitleniyor.');
+      throw const _Reject(409, 'Bu cihaz şu an başka bir cihazla eşitleniyor. Birazdan tekrar dene.', counts: false);
+    }
     final session = SyncSession(id: randomToken(_random), phoneId: phone.id, now: now);
     _sessions[session.id] = session;
     _emit(SyncEventKind.session, '${phone.name} bağlandı.');
@@ -413,15 +475,45 @@ class SyncServer {
     _verify(ctx.request, signed, sha256Hex(bytes));
     final json = _decode(bytes);
     final req = _parse(() => PhotoListRequest.fromJson(json));
+    _media.invalidateIndex(); // bu istek için dizin bir kez yeniden kurulur
     final sizes = <String, int?>{};
     for (final e in req.photos) {
       if (!isTransferableMediaPath(e.path) || sizes.containsKey(e.path)) continue;
       sizes[e.path] = await _localSize(e.path);
     }
-    final result = selectMissingMedia(req.photos, sizes);
+    // SHA-256 (v9.24): özet bildirilmişse yol+boyut tutan dosyanın özeti denetlenir; yoksa aynı içerik
+    // başka yolda aranır (yalnız aynı boyutlu dosyalar özetlenir; özetler önbellekten).
+    final hashes = <String, String?>{};
+    final wanted = <String, int>{};
+    for (final e in req.photos) {
+      final sha = e.sha256;
+      if (sha == null || !isTransferableMediaPath(e.path) || e.size < 0 || e.size > SyncLimits.photo) continue;
+      final local = sizes[e.path];
+      if (local == e.size) {
+        hashes[e.path] ??= await _media.shaOfPath(e.path);
+      } else if (local == null) {
+        wanted[sha] = e.size;
+      }
+    }
+    final found = await _media.findByHash(wanted);
+    var result = selectMissingMedia(req.photos, sizes, localHashes: hashes, pathsByHash: found);
+    final missing = [...result.missing];
+    var copied = 0;
+    for (final c in result.copies) {
+      final sha = req.photos.firstWhere((e) => e.path == c.to).sha256!;
+      if (await _media.copy(c.from, c.to, sha: sha, ensureInside: _ensureInsideMedia)) {
+        copied++;
+      } else {
+        missing.add(c.to); // kopyalanamadı: gönderenden ağ üzerinden istenir
+      }
+    }
+    await _media.cache.save();
+    result = (missing: missing, rejected: result.rejected, copies: result.copies);
     _photoProgress[signed.phone.id] = (expected: result.missing.length, received: 0);
-    _emit(SyncEventKind.photo, 'Telefonda ${req.photos.length} fotoğraf var; ${result.missing.length} tanesi gelecek.');
-    return PhotoListResponse(missing: result.missing, rejected: result.rejected).toJson();
+    _emit(SyncEventKind.photo,
+        'Telefonda ${req.photos.length} fotoğraf var; ${result.missing.length} tanesi gelecek'
+        '${copied > 0 ? ', $copied tanesi bu cihazda zaten vardı (kopyalandı)' : ''}.');
+    return PhotoListResponse(missing: result.missing, rejected: result.rejected, copied: copied).toJson();
   }
 
   Future<Map<String, Object?>> _photo(_Ctx ctx) async {
@@ -433,14 +525,18 @@ class SyncServer {
       final hash = await _readToFile(ctx, temp, SyncLimits.photo);
       _verify(ctx.request, signed, hash, mediaPath: path);
       final target = _mediaFile(path);
+      await _ensureInsideMedia(target); // klasör açılmadan ÖNCE de sınanır
       await target.parent.create(recursive: true);
       await _ensureInsideMedia(target);
+      // Aynı yolda farklı içerik varsa ezilmeden önce eski dosya `.eski` olarak saklanır (silinmez).
+      await _media.preserveOld(path, newSha: hash);
       try {
         await temp.rename(target.path);
       } on FileSystemException {
         // Farklı disk bölümü: kopyala (hedefin bağlantı olmadığı yukarıda denetlendi).
         await temp.copy(target.path);
       }
+      _media.noteAdded(path, (await target.stat()).size);
     } finally {
       if (await temp.exists()) await temp.delete();
     }
@@ -513,6 +609,30 @@ class SyncServer {
     }
     _emit(SyncEventKind.pdf, 'PDF alındı (${formatPdfSize(length)}).');
     return {'tamam': true, 'zatenVar': false};
+  }
+
+  /// Eşitleme bitti (v9.24): istemci defter ve PDF aşamasını bitirdi. Oturum kapanır (tek oturumlu
+  /// alıcıda yuva boşalır); `finished` olayı YANIT GİTTİKTEN sonra yayınlanır (Android alıcı kapanırsa
+  /// istemci yanıtı alabilsin). Veriye dokunmaz.
+  Future<Map<String, Object?>> _finish(_Ctx ctx) async {
+    final signed = await _claim(ctx);
+    final bytes = await _readBytes(ctx, 1024);
+    _verify(ctx.request, signed, sha256Hex(bytes));
+    ctx.signed = signed;
+    _sessions.remove(signed.session.id);
+    ctx.afterRespond.add(() => _emit(SyncEventKind.finished, '${signed.phone.name}: eşitleme bitti.'));
+    return {'tamam': true};
+  }
+
+  /// Karşı cihazın sürümü/şeması bununla tutmuyorsa (ya da bildirmiyorsa: eski sürüm) 409 ve olay.
+  void _requireSameVersion(PeerVersion theirs, {String? who}) {
+    try {
+      checkPeerVersion(_ourVersion, theirs);
+    } on SyncVersionMismatch catch (e) {
+      // Olay metni (alıcı ekranı) alıcı bakışlı; istemciye giden 409 metni bakıştan bağımsız.
+      _emit(SyncEventKind.rejected, '${who == null ? 'Bir cihaz' : cleanDeviceName(who)}: sürüm uyuşmuyor. ${e.message}');
+      throw _Reject(409, receiverMismatchMessage(_ourVersion, theirs), counts: false);
+    }
   }
 
   /// Değişiklik defteri alışverişi: telefonun satırlarını uygular, kendi
@@ -681,7 +801,7 @@ class SyncServer {
     final sequence = int.tryParse(request.headers.value(SyncHeaders.sequence) ?? '');
     final now = _now();
     final session = id == null ? null : _sessions[id];
-    if (session == null || sequence == null || session.isExpired(now)) {
+    if (session == null || sequence == null || session.isExpired(now, idle: sessionIdle)) {
       if (session != null) _sessions.remove(session.id);
       throw const _Reject(401, 'Oturum geçersiz ya da süresi doldu; yeniden bağlan.');
     }
@@ -702,6 +822,7 @@ class SyncServer {
       throw const _Reject(401, 'Bu cihazın eşleşmesi kaldırılmış.');
     }
     ctx.deviceId = phone.id;
+    _lastActivity = now;
     ctx.seal = SealContext(
       pairingKey: phone.key,
       direction: SealDirection.toReceiver,
@@ -745,6 +866,24 @@ class SyncServer {
       mediaRoot, target, 'Fotoğraf klasörü uygulamanın alanı dışını gösteriyor; alınmadı.');
 
   Future<void> _ensureInside(Directory rootDir, File target, String message) async {
+    if (await rootDir.exists()) {
+      // Hedef klasör henüz yoksa var olan en yakın üst klasör denetlenir (symlink ile dışarı klasör açılmasın).
+      var dir = target.parent.path;
+      while (await FileSystemEntity.type(dir, followLinks: false) == FileSystemEntityType.notFound) {
+        final up = p.dirname(dir);
+        if (up == dir) break;
+        dir = up;
+      }
+      final rootPath = await rootDir.resolveSymbolicLinks();
+      String resolved;
+      try {
+        resolved = await Directory(dir).resolveSymbolicLinks();
+      } on FileSystemException {
+        throw _Reject(403, message);
+      }
+      if (resolved != rootPath && !p.isWithin(rootPath, resolved)) throw _Reject(403, message);
+      if (!await target.parent.exists()) return;
+    }
     final root = await rootDir.resolveSymbolicLinks();
     final dir = await target.parent.resolveSymbolicLinks();
     if ((!p.isWithin(root, dir) && root != dir) || await FileSystemEntity.isLink(target.path)) {
@@ -932,6 +1071,9 @@ class _Ctx {
 
   /// İstemci bağlantısı koptu.
   bool gone = false;
+
+  /// Yanıt gönderildikten sonra çalışacak işler (ör. `finished` olayı).
+  final afterRespond = <void Function()>[];
 }
 
 class _Signed {

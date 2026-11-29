@@ -51,16 +51,17 @@ class _ReceiveScreenState extends ConsumerState<ReceiveScreen> {
         children: [
           Text(
             'Bu cihaz alıcı olur: öbür cihaz (telefon, tablet ya da bilgisayar) aynı Wi-Fi\'dayken bu cihaza bağlanıp '
-            'kayıtlarını eşitler. İnternet ya da bulut kullanılmaz. En çok ${SyncLimits.maxDevices} cihaz aynı anda bağlı '
-            'kalır. Alıcı yalnızca bu uygulama ekranda açıkken çalışır; uygulamayı kapatınca ya da arka plana atınca '
-            'durur (eşleşmeler kalır).',
+            'kayıtlarını eşitler. İnternet ya da bulut kullanılmaz. En çok ${SyncLimits.maxDevices} cihaz eşleşik '
+            'kalır ama aynı anda yalnızca biri eşitler. Alıcı yalnızca sen açınca ve uygulama ekrandayken çalışır; '
+            'eşitleme bitince, 3 dakika sessiz kalınca, uygulamayı kapatınca ya da arka plana atınca durur '
+            '(eşleşmeler kalır).',
             style: small,
           ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: s.enabled,
             onChanged: (v) => unawaited(controller.setEnabled(v, isTablet: isTabletContext(context))),
-            title: Text(s.running ? 'Alıcı açık' : (s.enabled ? 'Beklemede (uygulama arka planda)' : 'Alıcı kapalı')),
+            title: Text(s.running ? 'Eşitleme bekleniyor' : (s.enabled ? 'Beklemede (uygulama arka planda)' : 'Eşitlemeyi bekle')),
             subtitle: Text(
               s.running
                   ? '${s.name ?? 'Bu cihaz'} · '

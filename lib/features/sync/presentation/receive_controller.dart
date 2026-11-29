@@ -8,16 +8,45 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../../core/di/core_providers.dart';
 import '../data/ledger_exchange.dart';
+import '../data/local_media.dart';
 import '../data/server_sync_store.dart';
 import '../data/sync_server.dart';
 import '../domain/network_rules.dart';
 import '../domain/pairing_window.dart';
 import '../domain/sync_protocol.dart';
+import '../domain/sync_session.dart';
+
+/// Android alıcı boşta kalma süresi: son imzalı istekten sonra bu kadar geçerse alıcı kapanır.
+const receiveIdleClose = Duration(minutes: 3);
 
 /// Android alıcının dosya yolları ve kalıcı deposu: masaüstüne özgü yol çözümü burada
 /// soyutlanır (testte geçersiz kılınır).
 class ReceiveEnv {
-  const ReceiveEnv({required this.store, required this.mediaRoot, required this.pdfRoot, required this.workDir, required this.platform, this.port = syncDefaultPort, this.discoveryPort = syncDiscoveryPort});
+  const ReceiveEnv({
+    required this.store,
+    required this.mediaRoot,
+    required this.pdfRoot,
+    required this.workDir,
+    required this.platform,
+    this.port = syncDefaultPort,
+    this.discoveryPort = syncDiscoveryPort,
+    this.idleClose = receiveIdleClose,
+    this.now,
+    this.allowLoopback = false,
+    this.hashCacheFile,
+  });
+
+  /// Alıcının fotoğraf özeti önbelleği (kalıcı, veritabanı dışı); null: yalnız bellekte.
+  final File? hashCacheFile;
+
+  /// Yalnızca testler: aynı cihazdan (127.0.0.1) gelen isteği kabul et.
+  final bool allowLoopback;
+
+  /// Son imzalı istekten bu kadar sonra alıcı kendiliğinden kapanır (eski istemci `bitti` göndermez).
+  final Duration idleClose;
+
+  /// Yalnızca testler: sahte saat (sunucu ve boşta denetimi aynı saati kullanır).
+  final DateTime Function()? now;
 
   final ServerSyncStore store;
   final Directory mediaRoot;
@@ -43,6 +72,8 @@ final receiveEnvProvider = FutureProvider<ReceiveEnv>((ref) async {
     pdfRoot: Directory(p.join(support.path, 'pdfs')),
     workDir: Directory(p.join(temp.path, 'alici')),
     platform: Platform.operatingSystem,
+    // İstemci önbelleğinden (`foto_ozet.json`) AYRI dosya: ikisi aynı dosyayı ezmesin.
+    hashCacheFile: File(p.join(support.path, 'foto_ozet_alici.json')),
   );
 });
 
@@ -120,11 +151,15 @@ class ReceiveController extends Notifier<ReceiveState> with WidgetsBindingObserv
     return env;
   }
 
+  /// Süreç yeni başladı: arka plan servisi yok, önceki oturumdan kalan "açık" tercihi geçersizdir.
+  /// Alıcı yalnızca kullanıcı ekranda açınca ("Eşitlemeyi bekle") çalışır; uygulama açılışında
+  /// kendiliğinden BAŞLAMAZ. Eşleşmeler kalır.
   Future<void> _restore() async {
     final env = await _environment();
     if (!ref.mounted) return;
+    if (await env.store.enabled()) await env.store.setEnabled(false);
     await _syncRunning();
-    if (!await env.store.enabled()) await _publish();
+    await _publish();
   }
 
   /// Açık bırakılmışsa ve ön plandaysa çalışır; aksi halde durur.
@@ -184,18 +219,25 @@ class ReceiveController extends Notifier<ReceiveState> with WidgetsBindingObserv
     try {
       final db = ref.read(appDatabaseProvider);
       final media = ref.read(mediaStorageProvider);
+      final hashCache = MediaHashCache(file: env.hashCacheFile);
       final server = SyncServer(
+        hashCache: hashCache,
         store: env.store,
         mediaRoot: env.mediaRoot,
         pdfRoot: env.pdfRoot,
         workDir: env.workDir,
         platform: env.platform,
+        now: env.now,
+        allowLoopback: env.allowLoopback,
+        // Android alıcı: tek oturum (varsayılan 1) ve kısa boşta süresi (eski istemci `bitti` göndermez).
+        sessionIdle: env.idleClose,
         kind: await env.store.kind(),
         // Tam yedek (ZIP) içe aktarma yalnızca bilgisayarda: burada importBackup yok (404).
         ledger: LedgerExchange(
           ledger: ref.read(ledgerServiceProvider),
           schemaVersion: db.schemaVersion,
           mediaFile: media.resolve,
+          hashCache: hashCache,
         ),
       );
       try {
@@ -237,6 +279,20 @@ class ReceiveController extends Notifier<ReceiveState> with WidgetsBindingObserv
 
   void _tick() {
     _ticks++;
+    final server = _server;
+    final env = _env;
+    if (server != null && env != null) {
+      final idle = shouldCloseIdle(
+        lastActivity: server.lastActivity,
+        activeRequests: server.hasActiveRequests,
+        now: (env.now ?? DateTime.now)(),
+        idle: env.idleClose,
+      );
+      if (idle) {
+        unawaited(_closeAfterSync('Eşitleme sessiz kaldı; alıcı kapandı. Gerekirse yeniden aç.'));
+        return;
+      }
+    }
     if (state.pairing != null && _server?.pairing == null) unawaited(_publish());
     if (_ticks % 15 == 0) {
       unawaited(() async {
@@ -250,8 +306,33 @@ class ReceiveController extends Notifier<ReceiveState> with WidgetsBindingObserv
   }
 
   void _onEvent(SyncEvent event) {
-    _message = event.kind == SyncEventKind.paired ? 'Eşleşti: ${event.message}' : event.message;
+    if (event.kind == SyncEventKind.finished) {
+      // Eşitleyen cihaz bitirdi: alıcı kapanır, "açık" tercihi kalkar (yeniden kullanıcı açar).
+      unawaited(_closeAfterSync('Eşitleme bitti; alıcı kapandı.'));
+      return;
+    }
+    if (event.kind == SyncEventKind.rejected) {
+      // Sürüm/şema uyuşmazlığı, meşgul alıcı, yanlış anahtar: nedeni ekranda kalır.
+      _error = event.message;
+    } else {
+      _message = event.kind == SyncEventKind.paired ? 'Eşleşti: ${event.message}' : event.message;
+      if (event.kind == SyncEventKind.session || event.kind == SyncEventKind.paired) _error = null;
+    }
     unawaited(_publish());
+  }
+
+  bool _closing = false;
+
+  Future<void> _closeAfterSync(String message) async {
+    if (_closing) return;
+    _closing = true;
+    try {
+      final env = await _environment();
+      await env.store.setEnabled(false);
+      await _stop(message);
+    } finally {
+      _closing = false;
+    }
   }
 
   Future<void> _publish() async {

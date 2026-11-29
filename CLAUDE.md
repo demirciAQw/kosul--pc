@@ -16,7 +16,7 @@ telefon (konu düzeyi) hem tablet (soru düzeyi) için tarif edilmiştir.
   Domain saf Dart: test edilebilir, Flutter'a bağlı değil.
 - Ortak: `lib/core/` (database, media, export, text, notifications, di).
 - Önemli yerler:
-  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 22)
+  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 23)
   - `core/ledger/` değişiklik defteri: HLC, SQLite tetikleyicileri, uygulama/çakışma/geri alma
     (`LedgerService`). Her senkron tablosu tetikleyiciyle deftere yazılır; ayrıntı
     `docs/KABLOSUZ_AKTARIM.md`
@@ -161,6 +161,12 @@ flutter build linux --release      # build/linux/x64/release/bundle/kocum
 - Veri içeriği ŞİFRELİ (protokol sürüm 2, v9.23.1): ChaCha20-Poly1305 + HKDF, ileti başına anahtar, 64 KiB parçalı akış
   (`features/sync/domain/sync_cipher.dart`, `pointycastle` MIT); imza ve sıra korunur; eski sürümle şifresize düşülmez ("Diğer
   cihazı güncelleyin"). Düz kalanlar ve ayrıntı `docs/KABLOSUZ_AKTARIM.md` "Şifreleme (sürüm 2)". Ortak Wi-Fi'da üst veri görünür.
+- Sürüm/şema denetimi (v9.24): `merhaba`/`eslesme`/`oturum` `uygulamaSurumu` + `sema` taşır; tutmazsa (ya da alan yoksa) `SyncVersionMismatch`
+  (`checkPeerVersion`, saf), istemci `hello`dan sonra DURUR, alıcı 409 + `rejected` olayı; eş kartında kalıcı "Sürüm uyuşmuyor". `kocumAppVersion`
+  (`lib/core/app_version.dart`) `pubspec.yaml` ile aynı tutulur (test sınar): sürüm artırırken ikisini birlikte değiştir.
+- Android alıcı tek oturumlu (`maxActiveSessions`, 409 meşgul), açılışta kendiliğinden başlamaz, `POST /kocum/v1/bitti` ya da 3 dk boşta ile
+  kapanır ("açık" tercihi kalkar); Linux sürekli dinler, çok oturum. Fotoğraflar SHA-256 ile tekilleşir (`MediaEntry.sha256`, `LocalMedia`,
+  `MediaHashCache`; başka yolda aynı içerik yerelde kopyalanır, hedef doluysa yazılmaz). Ayrıntı `docs/KABLOSUZ_AKTARIM.md`.
 - Testler `test/sync_*_test.dart`: gerçek sunucu ve istemci 127.0.0.1'de;
   geri döngü yalnızca `allowLoopback: true` ile açılır.
 - Android'de INTERNET izni `tool/network_patch.dart` ile eklenir.

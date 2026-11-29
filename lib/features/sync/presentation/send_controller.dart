@@ -11,6 +11,7 @@ import '../../tools/data/full_export.dart';
 import '../../tools/full_backup.dart';
 import '../../../core/ledger/ledger_service.dart';
 import '../data/ledger_sync.dart';
+import '../data/local_media.dart';
 import '../data/pdf_pull.dart';
 import '../data/pdf_sync.dart';
 import '../data/phone_sync_store.dart';
@@ -39,6 +40,13 @@ class SendState {
 /// söyler, yani gönderim kaldığı yerden devam eder.
 class SendController extends Notifier<SendState> {
   static const _attempts = 3;
+
+  MediaHashCache? _hashCache;
+
+  /// Fotoğraf özeti önbelleği (yol+değişme zamanı+boyut → SHA-256): uygulamanın kendi klasöründe küçük
+  /// bir JSON; veritabanı dışı (yedeğe/eşitlemeye girmez). Her eşitlemede fotoğraflar yeniden okunmaz.
+  Future<MediaHashCache> _cache() async =>
+      _hashCache ??= MediaHashCache(file: File(p.join((await getApplicationSupportDirectory()).path, 'foto_ozet.json')));
 
   @override
   SendState build() => const SendState();
@@ -154,6 +162,11 @@ class SendController extends Notifier<SendState> {
         } on Object catch (e) {
           failures++;
           lines.add('${peer.name}: ${describeSyncError(e)}');
+          // Sürüm/şema uyuşmazlığı eş kartında KALICI görünür (bir sonraki başarılı eşitlemeye dek).
+          if (e is SyncVersionMismatch) {
+            final fresh = await _store.peer(peer.id) ?? peer;
+            await _store.saveComputer(fresh.copyWith(lastError: 'Sürüm uyuşmuyor: ${e.message}'));
+          }
         }
       }
       ref.invalidate(pairedPeersProvider);
@@ -185,6 +198,8 @@ class SendController extends Notifier<SendState> {
       // ondan sonrasını izler. Android alıcı yedek almaz (404): onunla tam durum alınıp verilir.
       final firstTime = !computer.isAndroid && await ledger.intState(startedKey) != 1;
 
+      final hashCache = await _cache();
+      final localMedia = LocalMedia.fromResolver(media.resolve, cache: hashCache);
       var offered = <MediaEntry>[];
       var notOnPhone = 0, skipped = 0;
       var snapSeq = 0;
@@ -206,13 +221,14 @@ class SendController extends Notifier<SendState> {
             skipped++;
             continue;
           }
-          final stat = await media.resolve(path).stat();
-          if (stat.type != FileSystemEntityType.file) {
+          final entry = await localMedia.entry(path);
+          if (entry == null) {
             notOnPhone++;
             continue;
           }
-          offered.add(MediaEntry(path, stat.size));
+          offered.add(entry);
         }
+        await hashCache.save();
         final zip = await buildFullExportZip(
           data: backup.data,
           cards: backup.cards,
@@ -236,13 +252,13 @@ class SendController extends Notifier<SendState> {
           computer = found;
           await ledger.bindToInstall(phoneId); // başka kurulumdan gelen veritabanında defter kimliği yenilenir
           if (!firstDone) {
-            final missing = await client.missingPhotos(connection, offered);
-            final toSend = requestedFromOffer(offered, missing.missing);
-            for (var i = 0; i < toSend.length; i++) {
-              _set(SendStage.photos, 'Fotoğraflar: $i / ${toSend.length}', done: i, total: toSend.length);
-              await client.sendPhoto(connection, toSend[i], media.resolve(toSend[i].path));
-              sent++;
-            }
+            final up = await client.uploadPhotos(
+              connection,
+              offered,
+              media.resolve,
+              onProgress: (i, n) => _set(SendStage.photos, 'Fotoğraflar: $i / $n', done: i, total: n),
+            );
+            sent = up.sent;
             _set(SendStage.uploading, 'Veriler gönderildi; ${computer.name} içe aktarıyor…');
             backupSummary = (await client.sendBackup(connection, zipFile!)).summary;
             await ledger.setIntState('${LedgerService.keySentSeq}:${computer.id}', snapSeq);
@@ -257,6 +273,7 @@ class SendController extends Notifier<SendState> {
             mediaFile: media.resolve,
             onProgress: (m) => _set(SendStage.uploading, m),
             scope: computer.id,
+            hashCache: hashCache,
           ).run(connection);
           break;
         } on Object catch (e) {
@@ -279,7 +296,10 @@ class SendController extends Notifier<SendState> {
       } on Object catch (e) {
         pullSummary = 'PDF dosyaları alınamadı: ${describeSyncError(e)} Satırlar eşitlendi; PDF için yeniden eşitle.';
       }
-      await _store.saveComputer(computer.copyWith(lastSentAt: DateTime.now()));
+      // Her şey bitti (ve yapılacak tam durum kalmadı): karşıya "bitti" de. Ekranı açık Android alıcı
+      // kapanır. En iyi çaba: yanıt gelmese de eşitleme tamamdır.
+      if (!synced.snapshotPending && !synced.pushPending) await _sendDone(client, computer);
+      await _store.saveComputer(computer.copyWith(lastSentAt: DateTime.now(), clearError: true));
       return [
         if (backupSummary.isNotEmpty) ...[
           sent == 0 ? 'Yeni fotoğraf yoktu.' : '$sent fotoğraf gönderildi.',
@@ -293,6 +313,15 @@ class SendController extends Notifier<SendState> {
       ].join(' ');
     } finally {
       if (zipFile != null && await zipFile.exists()) await zipFile.delete();
+    }
+  }
+
+  Future<void> _sendDone(SyncClient client, PairedComputer computer) async {
+    try {
+      final (_, connection) = await _connect(client, computer, await _store.phoneId());
+      await client.sendDone(connection);
+    } on Object {
+      // Eski alıcı `bitti`yi tanımaz ya da bağlantı koptu: sorun değil (alıcı boşta kendi kapanır).
     }
   }
 
@@ -374,6 +403,7 @@ class SendController extends Notifier<SendState> {
     }
   }
 
+  /// Sürüm uyuşmazlığı ([SyncVersionMismatch]) bunların hiçbiri değildir: yeniden DENENMEZ, durur.
   static bool _retryable(Object e) => e is SocketException || e is HttpException || e is TimeoutException;
 }
 

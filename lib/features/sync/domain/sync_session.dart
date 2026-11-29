@@ -17,7 +17,10 @@ class SyncSession {
 
   int get sequence => _sequence;
 
-  bool isExpired(DateTime now) => now.difference(_lastSeen) > SyncLimits.sessionIdle;
+  bool isExpired(DateTime now, {Duration idle = SyncLimits.sessionIdle}) => now.difference(_lastSeen) > idle;
+
+  /// Oturum bu anda etkin sayılır (uzun bir istek bitince boşta süresi yeniden başlar).
+  void touch(DateTime now) => _lastSeen = now;
 
   /// Sıra numarası beklenen değilse false. Doğruysa hemen ayrılır (gövde
   /// okunmadan): aynı numarayla ikinci istek aynı anda gelse de geçemez.
@@ -90,3 +93,14 @@ class FailureGuard {
     if (_failures.length > 1000) _failures.clear();
   }
 }
+
+/// Saf: Android alıcı boşta kapansın mı? Hiç imzalı etkinlik olmadıysa (kullanıcı henüz bekliyor)
+/// ya da aktarım sürüyorsa HAYIR; son etkinlikten [idle] geçtiyse EVET. Eski istemci `bitti`
+/// göndermez; bu onların yedek yoludur.
+bool shouldCloseIdle({
+  required DateTime? lastActivity,
+  required bool activeRequests,
+  required DateTime now,
+  required Duration idle,
+}) =>
+    lastActivity != null && !activeRequests && now.difference(lastActivity) >= idle;

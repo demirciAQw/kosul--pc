@@ -1,6 +1,6 @@
 # Kablosuz aktarım ve iki yönlü senkron (telefon ⇄ bilgisayar)
 
-Protokol v1, düz HTTP (`dart:io`). Portlar: TCP **47321**, UDP **47322** (bulma). Kod: `lib/features/sync/` (ortak), `lib/desktop/sync/` (sunucu).
+Protokol sürüm 2 (içerik şifreli, bkz. "Şifreleme (sürüm 2)"), HTTP (`dart:io`). Portlar: TCP **47321**, UDP **47322** (bulma). Kod: `lib/features/sync/` (ortak), `lib/desktop/sync/` (sunucu).
 
 ## Kurallar
 
@@ -36,7 +36,7 @@ Protokol v1, düz HTTP (`dart:io`). Portlar: TCP **47321**, UDP **47322** (bulma
 
 ## Aktarım
 
-1. Telefon fotoğraf listesini sunar; bilgisayar eksikleri döndürür (boyut farkı = eksik).
+1. Telefon fotoğraf listesini sunar (yol, boyut, v9.24'ten beri SHA-256 özeti); bilgisayar eksikleri döndürür. Ayrıntı "Fotoğraf SHA-256 tekilleştirme (v9.24)".
 2. Telefon eksikleri PUT eder; dosya `.part` olarak yazılır, imza doğrulanınca yeniden adlandırılır.
 3. Telefon fotoğrafsız yedek ZIP'ini (`kocum_yedek.json` + `kocum.db`) PUT eder; bilgisayar `ImportService` ile birleştirir.
 4. Kopma olursa yeniden gönder: kaldığı yerden devam eder. 3 deneme; IP değiştiyse kimliğe göre yeniden bulunur.
@@ -127,7 +127,7 @@ Karşıdan gelen değişikliğin `eski` değeri, yereldeki satırla aynıysa do�
 
 ## Merkez mimarisi: telefon, tablet, bilgisayar (T7)
 
-Tablet de bir Android cihazdır (`platform = android`); bilgisayarla telefonla aynı yoldan eşleşir ve eşitlenir. **Telefon ↔ tablet doğrudan eşleşme yoktur** (güvenlik modeli: bir cihaz yalnızca eşleştiği bilgisayarla konuşur). Bilgisayar MERKEZDİR:
+Tablet de bir Android cihazdır (`platform = android`); bilgisayarla telefonla aynı yoldan eşleşir ve eşitlenir. Telefon ↔ tablet doğrudan da eşleşebilir (v9.23, "Her cihaz hem istemci hem alıcı"); bilgisayar aracı olabilir ama zorunlu değildir. Aşağıdaki "merkez" anlatımı v9.15 hâlidir ve bilgisayar aracıyken hâlâ geçerlidir:
 
 - **Çok cihaz (v9.15):** bilgisayar en çok 4 cihazı aynı anda tutar. `esitleme.json`: `{id, acik, cihazlar: [{id, ad, platform, tur, anahtar, eslesme, sonEsitleme}]}`; her cihazın kendi DH anahtarı, kimliği ve oturumu vardır (`SyncServer._sessions`: oturum kimliği → oturum; cihaz başına tek oturum, her birinin kendi sıra sayacı). Eşleşme kodu akışı her yeni cihaz için tekrarlanır ("Yeni cihaz ekle"); mevcut cihazlar kopmaz. Eski tek cihaz biçimi (`telefon:`) okunurken `cihazlar` listesine taşınır (eşleşme bozulmaz). Cihazlar eşzamanlı istek yapabilir; yalnızca veritabanına yazan bölümler (defter alışverişi, yedek içe aktarma) sunucuda `_dbLock` ile sırayla çalışır, bekleyen istek hata almaz. Cihazların imleçleri (`gonderilen_sira`, `alinan_sira`) kendi veritabanlarındadır; bilgisayar cihaz başına imleç tutmaz (cihaz `received` gönderir) ve bilgisayar tarafında cihaz başına yalnızca `sonEsitleme` saklanır.
 - Bilgisayar bir cihazdan aldığı satırları (`uzak = 1`, **özgün `cihazId` ve kimlikle**) öbür cihaza da verir: `LedgerService.pendingFor(…, relayExcept: karşıCihaz)`. Karşı cihazın kendi yazdıkları ona geri dönmez. Alan cihaz kimliğe bakıp çift kayıt yapmaz. İlk sürümde bu aktarım yoktu (bilgisayar yalnız kendi yazdıklarını veriyordu; tablet telefonun verisini göremezdi): `test/sync_hub_test.dart` bunu yakalar.
@@ -179,5 +179,33 @@ Gerçek Wi-Fi'da (farklı cihazlar, gerçek ağ gecikmesi, Android arka plan kı
 - Tam durumla (çekme ya da itme) gelen satırlar deftere girmediği için başka eşe aktarılmaz: tabletin telefondan tam durumla aldığı eski (deftersiz) satırlar, tablet bilgisayarla da eşleşmişse, bilgisayara tabletten gitmez (bilgisayara telefondan yedekle ya da kendi tam durumuyla gelir).
 - Her iki cihazda da bulunan ama farklı içerikli eski satır, eşleşmede kendiliğinden eşitlenmez ("var olana dokunulmaz"); sonraki değişiklik normal çakışma kuralıyla çözülür.
 - Bilgisayar İSTEMCİ olarak başka bir Android alıcıya bağlanamaz (yalnızca Android cihaz istemcidir). Bilgisayar ↔ Android veri akışı yine iki yönlüdür: Android bilgisayara bağlandığında hem gönderir hem alır; bilgisayarın Android kodunu girmesi eklenmedi (en küçük güvenli kapsam).
-- Android alıcının ön plan açılışında kendiliğinden başlaması için `receiveControllerProvider`'ın uygulama kökünde izlenmesi gerekir (`lib/app/app.dart`; bu görev kapsamı dışında bırakıldı): şimdilik ekran/sağlayıcı ilk okunduğunda başlar.
+- Android alıcı uygulama açılışında kendiliğinden BAŞLAMAZ (v9.24, `lib/app/app.dart`'tan kaldırıldı): yalnızca kullanıcı "Bu cihazda kod göster" ekranında açınca dinler; bkz. "Eşitleme bitince kapanma (v9.24)".
 - Gerçek Wi-Fi'da (iki cihaz, Android güç/ağ kısıtları, UDP yayın) doğrulanmadı; testler 127.0.0.1'dedir.
+
+
+## Sürüm ve şema denetimi (v9.24)
+
+İki cihazın uygulama sürümü (`x.y.z`, derleme numarasız; `lib/core/app_version.dart` `kocumAppVersion`, `pubspec.yaml` ile eşitliği `test/app_version_test.dart` sınar) ya da veri şeması (`AppDatabase.currentSchemaVersion`) tutmazsa eşitleme DURUR ve nedeni gösterilir.
+
+- Alanlar: `uygulamaSurumu` (metin) ve `sema` (tamsayı); `merhaba` yanıtında, `eslesme` ve `oturum` isteklerinde. Protokol sürümü 2 kaldı (alanlar isteğe bağlı).
+- Saf işlev `checkPeerVersion(ours, theirs)` (`sync_protocol.dart`): şema ya da sürüm farklıysa, ya da karşı alan yoksa (eski sürüm) `SyncVersionMismatch` (409) fırlatır. İleti: "Karşı cihaz: Koçum 9.23.1 / şema 22, bu cihaz 9.24.0 / şema 23. Eski olanı güncelleyin."
+- İstemci denetimi `SyncClient.hello` içindedir: eşleşme, oturum, fotoğraf ve yedekten ÖNCE; uyuşmazsa merhaba dışında hiçbir istek gitmez. Alıcı da eşleşme ve oturum isteğinde aynı denetimi yapar (409, `counts: false`) ve `SyncEventKind.rejected` olayıyla nedeni yayınlar (Android `receive_screen`, masaüstü `wireless_section` hata satırı).
+- İstemci eş kartında kalıcı "Sürüm uyuşmuyor: …" satırı (`PairedComputer.lastError`, `esitleme.json` `sonHata`); sonraki başarılı eşitlemede silinir. Sürüm uyuşmazlığı yeniden DENENMEZ (`_retryable` yalnız ağ hataları).
+- `LedgerExchange` şema denetimi yedek olarak durur (iletisi artık "karşı cihaz" der: telefon, tablet ya da bilgisayar olabilir).
+- Sınır: 9.23.x ile 9.24.0 birbirine bağlanamaz (9.23.x sürüm göndermez); iki tarafı da güncellemek gerekir.
+
+## Eşitleme bitince kapanma ve tek oturum (v9.24)
+
+- `SyncServer.maxActiveSessions`: Android alıcıda varsayılan 1, Linux'ta sınırsız. İkinci cihazın oturum isteği 409 "Bu cihaz şu an başka bir cihazla eşitleniyor." (aynı cihazın kendi eski oturumu yerine konur). Eşleşik cihaz sınırı (4) aynen kalır; kısıt yalnız EŞZAMANLI oturumdur.
+- Yeni imzalı uç `POST /kocum/v1/bitti` (aynı imza/şifre kuralları, gövde `{}`): istemci `_syncPeer` sonunda (defter + PDF bitince; tam durum/itme sürüyorsa GÖNDERİLMEZ, yeniden eşitlenecek) yollar. Sunucu oturumu kapatır ve `SyncEventKind.finished` olayını yanıt gittikten SONRA yayınlar. Android `ReceiveController` bunu duyunca alıcıyı durdurur ("Eşitleme bitti; alıcı kapandı.") ve "açık" tercihini kapatır; Linux alıcı dinlemeye devam eder (olayı yok sayar).
+- Eski istemci `bitti` göndermez: Android alıcı son imzalı etkinlikten 3 dk sonra kapanır (`receiveIdleClose`, saf `shouldCloseIdle`; aktarım sürerken ya da hiç etkinlik yokken kapanmaz). Aynı süre oturum boşta süresidir (`sessionIdle`); uzun istek bitince oturum tazelenir.
+- Uygulama açılışında kendiliğinden başlatma kaldırıldı; süreç yeni başlayınca önceki "açık" tercihi sıfırlanır. Eşleşmeler kalır.
+
+## Fotoğraf SHA-256 tekilleştirme (v9.24)
+
+- `MediaEntry(path, size, sha256?)`; JSON `ozet` (64 küçük onaltılı hane, bozuksa atılır). Gönderen özeti `MediaHashCache` ile hesaplar: anahtar (mutlak yol, değişme zamanı, boyut), bellekte + isteğe bağlı küçük JSON (`foto_ozet.json`, uygulamanın kendi klasörü, veritabanı DIŞI; yedeğe ve eşitlemeye girmez). Her eşitlemede fotoğraflar yeniden okunmaz; olmayan dosyaların kaydı `save()`te atılır.
+- Alıcı (`selectMissingMedia`, saf): yol+boyut tutuyor ve özet de tutuyorsa istenmez; yol yok ve aynı özet alıcıda BAŞKA yolda varsa ağdan istenmez, yerelde kopyalanır (`LocalMedia.copy`: hedef zaten varsa hiçbir şey yazılmaz, kopya özetle doğrulanmadan yerine konmaz, geçici dosya silinir). Aynı yol, aynı boyut, FARKLI özet: istenir ve gönderilir; mevcut yazma kuralı değişmedi (boyut tutmayınca da istenip üzerine yazılır: yol adları rastgele olduğundan çakışma pratikte yalnızca dosya yerinde yeniden yazıldıysa olur; yeni ad üretilmez). Hedef yol dolu ve boyutu farklıysa kopya YAZMAZ, normal yoldan istenir.
+- Aynı içerik gönderende birden çok yoldaysa (`SyncClient.uploadPhotos`) önce her içeriğin tek yolu sorulur ve gider; kalan yollar ikinci listede sorulur, alıcı artık özeti yerelde bulur ve kopyalar (ağdan bir kez).
+- Aynı mantık ters yönde de işler: alıcının sunduğu fotoğrafın (`LedgerResponse.photos`) özeti yerelde başka yoldaysa `LedgerSync` ağdan indirmez, kopyalar.
+- Eski eş özet göndermezse bugünkü yol+boyut davranışı sürer. Yol kuralları (`questions|solutions|notes/yyyy/mm/ad.uzantı`) aynen; `PhotoListResponse` isteğe bağlı `kopyalanan` sayısı taşır.
+- Testler: `test/sync_g2_test.dart` (sürüm denetimi, tablo güdümlü sıralar, kopma, çakışma/çift gönderim, SHA-256, tek oturum/bitti), `test/sync_receive_controller_test.dart` (bitti ve boşta kapanma, otomatik başlamama).

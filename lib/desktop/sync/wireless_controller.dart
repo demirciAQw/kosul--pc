@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../../app/platform.dart';
 import '../../core/di/core_providers.dart';
 import '../../features/sync/data/ledger_exchange.dart';
+import '../../features/sync/data/local_media.dart';
 import '../../features/sync/domain/network_rules.dart';
 import '../../features/sync/domain/pairing_window.dart';
 import '../../features/sync/domain/sync_protocol.dart';
@@ -126,7 +127,9 @@ class WirelessController extends Notifier<WirelessState> {
   Future<void> _start() async {
     if (_server != null) return;
     final dir = ref.read(desktopDataDirProvider);
+    final hashCache = MediaHashCache(file: File(p.join(dir.path, 'foto_ozet.json')));
     final server = SyncServer(
+      hashCache: hashCache,
       store: _store,
       mediaRoot: Directory(p.join(dir.path, desktopMediaFolder)),
       pdfRoot: Directory(p.join(dir.path, 'pdfs')),
@@ -137,6 +140,7 @@ class WirelessController extends Notifier<WirelessState> {
         ledger: ref.read(ledgerServiceProvider),
         schemaVersion: ref.read(appDatabaseProvider).schemaVersion,
         mediaFile: (path) => File(p.joinAll([dir.path, desktopMediaFolder, ...p.posix.split(path)])),
+        hashCache: hashCache,
       ),
     );
     try {
@@ -189,6 +193,10 @@ class WirelessController extends Notifier<WirelessState> {
   }
 
   void _onEvent(SyncEvent event) {
+    // Bilgisayar sürekli dinler: "eşitleme bitti" bildirimi onu kapatmaz (yalnız Android alıcı kapanır).
+    if (event.kind == SyncEventKind.finished) return;
+    // Sürüm/şema uyuşmazlığı gibi ret nedenleri ekranda kalır (sonraki olay silmesin).
+    if (event.kind == SyncEventKind.rejected) _error = event.message;
     _message = event.message;
     if (event.kind == SyncEventKind.paired) {
       _message = 'Eşleşti: ${event.message}';

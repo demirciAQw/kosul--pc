@@ -20,10 +20,15 @@ class PairedComputer {
     this.platform = 'linux',
     this.kind = deviceKindComputer,
     this.legacyCursors = false,
+    this.lastError,
   });
 
   final String id;
   final String name;
+
+  /// Son eşitlemenin kalıcı hata notu (ör. "Sürüm uyuşmuyor: …"); başarılı eşitlemede silinir. Yalnız
+  /// gösterim: `esitleme.json`'da durur, veritabanına ve eşitlemeye girmez.
+  final String? lastError;
 
   /// Eşin platformu (`linux` ya da `android`): tam yedek yalnızca Linux alıcıya gider.
   final String platform;
@@ -48,7 +53,15 @@ class PairedComputer {
 
   String get address => '$host:$port';
 
-  PairedComputer copyWith({String? host, int? port, DateTime? lastSentAt, bool? legacyCursors}) => PairedComputer(
+  PairedComputer copyWith({
+    String? host,
+    int? port,
+    DateTime? lastSentAt,
+    bool? legacyCursors,
+    String? lastError,
+    bool clearError = false,
+  }) =>
+      PairedComputer(
         id: id,
         name: name,
         host: host ?? this.host,
@@ -59,6 +72,7 @@ class PairedComputer {
         platform: platform,
         kind: kind,
         legacyCursors: legacyCursors ?? this.legacyCursors,
+        lastError: clearError ? null : (lastError ?? this.lastError),
       );
 
   Map<String, Object?> toJson() => {
@@ -72,6 +86,7 @@ class PairedComputer {
         'platform': platform,
         'tur': kind,
         if (legacyCursors) 'eskiImlec': true,
+        if (lastError != null) 'sonHata': lastError,
       };
 
   static PairedComputer? tryParse(Object? json) {
@@ -95,6 +110,7 @@ class PairedComputer {
         platform: json['platform'] is String ? json['platform'] as String : 'linux',
         kind: cleanPeerKind(json['tur'], platform: json['platform'] is String ? json['platform'] as String : 'linux'),
         legacyCursors: json['eskiImlec'] == true,
+        lastError: json['sonHata'] is String ? json['sonHata'] as String : null,
       );
     } on FormatException {
       return null;

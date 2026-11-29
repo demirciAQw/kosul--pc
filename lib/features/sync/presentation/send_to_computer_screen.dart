@@ -410,6 +410,14 @@ class _PeerCard extends ConsumerWidget {
               subtitle: Text('${peer.address}\nSon eşitleme: ${last == null ? 'henüz yok' : formatShortDate(last)}'),
               isThreeLine: true,
             ),
+            if (peer.lastError case final error?)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  error,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
             Wrap(
               spacing: 8,
               children: [

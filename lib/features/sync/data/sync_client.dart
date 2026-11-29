@@ -4,6 +4,8 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import '../../../core/app_version.dart';
+import '../../../core/database/app_database.dart' show AppDatabase;
 import '../domain/ledger_protocol.dart';
 import '../domain/media_rules.dart';
 import '../domain/network_rules.dart';
@@ -78,7 +80,10 @@ class SyncClient {
     Random? random,
     this.allowLoopback = false,
     Duration connectTimeout = const Duration(seconds: 5),
-  })  : _random = random ?? Random.secure(),
+    this.appVersion = kocumAppVersion,
+    int? schemaVersion,
+  })  : schemaVersion = schemaVersion ?? AppDatabase.currentSchemaVersion,
+        _random = random ?? Random.secure(),
         _http = HttpClient()
           ..connectionTimeout = connectTimeout
           ..userAgent = null
@@ -86,6 +91,12 @@ class SyncClient {
 
   /// Yalnızca testler: aynı cihazdaki (127.0.0.1) bilgisayara bağlan.
   final bool allowLoopback;
+
+  /// Bu cihazın uygulama sürümü ve veri şeması: karşıdakiyle tutmazsa hiçbir şey gönderilmez (v9.24).
+  final String appVersion;
+  final int schemaVersion;
+
+  PeerVersion get ourVersion => PeerVersion(appVersion: appVersion, schema: schemaVersion);
 
   final Random _random;
   final HttpClient _http;
@@ -162,6 +173,8 @@ class SyncClient {
       throw SyncException('Bu cihaz "${cleanDeviceName(hello.platform)}". Koçum yalnızca Linux bilgisayara ve '
           'Android cihaza gönderir; Windows kabul edilmez.');
     }
+    // Sürüm/şema denetimi eşleşme, oturum, fotoğraf ve yedekten ÖNCE: tutmazsa [SyncVersionMismatch].
+    checkPeerVersion(ourVersion, hello.version);
     return hello;
   }
 
@@ -207,6 +220,7 @@ class SyncClient {
       dhPublic: dh.publicHex,
       proof: proofOf(key, ProofLabels.phonePair, [hello.challenge, phoneId]),
       kind: cleanDeviceKind(kind),
+      version: ourVersion,
     );
     final response = PairResponse.fromJson(await _postJson(host, port, SyncPaths.pair, request.toJson()));
     if (response.id != hello.id ||
@@ -236,6 +250,7 @@ class SyncClient {
       phoneId: phoneId,
       challenge: hello.challenge,
       proof: proofOf(computer.key, ProofLabels.phoneSession, [hello.challenge, phoneId]),
+      version: ourVersion,
     );
     final response =
         SessionResponse.fromJson(await _postJson(computer.host, computer.port, SyncPaths.session, request.toJson()));
@@ -254,6 +269,38 @@ class SyncClient {
   Future<PhotoListResponse> missingPhotos(SyncConnection connection, List<MediaEntry> photos) async {
     final body = utf8.encode(jsonEncode(PhotoListRequest(photos).toJson()));
     return PhotoListResponse.fromJson(await _signed(connection, 'POST', SyncPaths.photoList, body: body));
+  }
+
+  /// [offered] fotoğraflarından alıcıda eksik olanları gönderir (SHA-256 ile tekilleşir, v9.24).
+  /// Aynı içerik (özet) birden çok yolda sunulduysa önce her içeriğin TEK yolu sorulur ve eksik olan gider;
+  /// kalan yollar ikinci listede sorulur: alıcı artık aynı özeti yerelde bulur ve ağdan istemeden kopyalar.
+  /// Özet bildirmeyen yollar eskisi gibi (yol+boyut) tek listede gider. Dönüş: (gönderilen, alıcıda kopyalanan).
+  Future<({int sent, int copied})> uploadPhotos(
+    SyncConnection connection,
+    List<MediaEntry> offered,
+    File Function(String path) mediaFile, {
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final firstOfContent = <MediaEntry>[], rest = <MediaEntry>[];
+    final seen = <String>{};
+    for (final e in offered) {
+      final sha = e.sha256;
+      (sha == null || seen.add(sha) ? firstOfContent : rest).add(e);
+    }
+    var sent = 0, copied = 0;
+    for (final batch in [firstOfContent, rest]) {
+      if (batch.isEmpty) continue;
+      final missing = await missingPhotos(connection, batch);
+      copied += missing.copied;
+      final toSend = requestedFromOffer(batch, missing.missing);
+      final base = sent;
+      for (final e in toSend) {
+        await sendPhoto(connection, e, mediaFile(e.path));
+        sent++;
+        onProgress?.call(sent, base + toSend.length); // payda: gerçekten gönderilecek sayı
+      }
+    }
+    return (sent: sent, copied: copied);
   }
 
   Future<void> sendPhoto(SyncConnection connection, MediaEntry entry, File file) async {
@@ -320,6 +367,13 @@ class SyncClient {
     return LedgerResponse.fromJson(
       await _signed(connection, 'POST', SyncPaths.ledger, body: body, timeout: const Duration(minutes: 5)),
     );
+  }
+
+  /// Eşitleme bitti bildirimi (`bitti`, v9.24): alıcıya "bu cihazın işi bitti" der. Ekranı açık
+  /// Android alıcı kapanır; Linux alıcı yalnızca oturumu kapatır. En iyi çaba: hata fırlatabilir,
+  /// çağıran yutar (eşitleme zaten tamamlanmıştır).
+  Future<void> sendDone(SyncConnection connection) async {
+    await _signed(connection, 'POST', SyncPaths.done, body: utf8.encode('{}'));
   }
 
   /// Bilgisayarın verdiği bir fotoğrafı [target] yoluna indirir. Önce geçici

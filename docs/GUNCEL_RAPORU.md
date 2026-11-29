@@ -88,3 +88,22 @@ EKSİK bulunanlar (bu adımda yapılacak):
 
 Bilerek yapılmayan: Linux bilgisayar yalnız ALICI (sunucu) olur, istemci olmaz. Veri iki yönde aktığı
 için iş görür; masaüstüne "kod gir" akışı ayrı iş. Ahmet isterse sonra eklenir.
+
+### G2 yapılanlar (v9.24.0+88)
+- **Sürüm/şema denetimi:** `merhaba`/`eslesme`/`oturum` `uygulamaSurumu` + `sema` taşır (`lib/core/app_version.dart`,
+  `checkPeerVersion`). Tutmazsa ya da alan yoksa istemci `hello`dan hemen sonra DURUR (fotoğraf/yedek gitmez);
+  alıcı 409 + ekranında neden; istemcide eş kartında kalıcı "Sürüm uyuşmuyor: …". Metin bakıştan bağımsız
+  ("Alıcı: Koçum 9.24.0 / şema 23; istek yapan: … Eski olanı güncelleyin."). Denetim kimlik kanıtından SONRA.
+  **Sonuç: 9.23.x ile 9.24+ eşleşemez; tüm cihazlar aynı sürüme güncellenmeli.**
+- **Android alıcı:** açılışta kendiliğinden başlamaz; tek oturum (ikinci cihaz 409 "meşgul"); istemci sonda
+  imzalı `POST /kocum/v1/bitti` gönderir, alıcı kapanır; eski istemci için 3 dk boşta kapanma. Linux değişmedi.
+- **Fotoğraf SHA-256:** `MediaEntry.sha256`; alıcıda aynı içerik başka yoldaysa ağdan istenmez, yerelde kopyalanır
+  (kopya kendi özetiyle doğrulanır, symlink/yol kuralı denetlenir, hedef doluysa yazılmaz). Özet önbelleği
+  `foto_ozet.json` (veritabanı dışı). İçeriği farklı aynı adlı dosya ezilmeden önce `ad.<özet8>.eski.<uzantı>`
+  olarak saklanır (kullanıcı verisi silinmez).
+- Testler: `test/sync_g2_test.dart` (49: 6 eşleşme sırası, üç cihazda kopma, çakışma, çift gönderim, sürüm
+  uyuşmazlığı, fotoğraf tekilleştirme, tek oturum/bitti, symlink), `test/sync_receive_controller_test.dart` (+5),
+  `test/app_version_test.dart`. Tam takım 1510/1510, analiz temiz.
+- İnceleyici bulguları düzeltildi (N² dizin taraması, 409 metni, sahte olay, eski dosya saklama, önbellek diske,
+  ilerleme paydası, klasör/symlink sırası, bozuk imzalı `bitti` testi).
+- Gerçek Wi-Fi'da iki cihazla DENENMEDİ (tablet bağlı değil) → Ahmet'in elle denemesi gerekenler listesinde.

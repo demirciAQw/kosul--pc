@@ -8,14 +8,28 @@ final _mediaPath = RegExp(r'^(questions|solutions|notes)/\d{4}/\d{2}/[A-Za-z0-9_
 
 bool isTransferableMediaPath(String path) => path.length <= 160 && _mediaPath.hasMatch(path);
 
-/// Bilgisayar tarafı: telefonun listesindeki geçerli yollardan bilgisayarda
-/// olmayanlar ya da boyutu tutmayanlar (yarım kalmış aktarım). [localSizes]
-/// geçerli yolların bilgisayardaki boyutu; dosya yoksa null.
-({List<String> missing, int rejected}) selectMissingMedia(
+/// Alıcıda başka yolda zaten bulunan aynı içerik: ağdan istenmez, [from]'dan [to]'ya yerelde kopyalanır.
+typedef MediaCopy = ({String from, String to});
+
+/// Alıcı tarafı: gönderenin listesindeki geçerli yollardan alıcıda olmayanlar ya da tutmayanlar.
+/// [localSizes]: geçerli yolların alıcıdaki boyutu (dosya yoksa null).
+///
+/// SHA-256 (v9.24, gönderen özet bildirdiyse):
+///  - yol ve boyut tutuyorsa özete de bakılır: [localHashes] (yola göre) farklıysa aynı boyutta FARKLI
+///    içerik demektir, istenir (mevcut kural: boyut tutmayınca istenip üzerine yazılır; aynı kural);
+///    alıcı özeti hesaplayamadıysa (null) yol+boyut kuralı geçerlidir;
+///  - yol yoksa ve aynı özet alıcıda BAŞKA yolda varsa ([pathsByHash]) ağdan istenmez, [copies] ile
+///    yerelde kopyalanır (var olan dosya silinmez, üzerine yazılmaz);
+///  - yol var ama boyutu tutmuyorsa mevcut kural sürer (istenir; yarım kalmış aktarım ya da değişmiş dosya).
+/// Özet bildirmeyen (eski) gönderende bugünkü yol+boyut davranışı aynen sürer.
+({List<String> missing, int rejected, List<MediaCopy> copies}) selectMissingMedia(
   List<MediaEntry> offered,
-  Map<String, int?> localSizes,
-) {
+  Map<String, int?> localSizes, {
+  Map<String, String?> localHashes = const {},
+  Map<String, String> pathsByHash = const {},
+}) {
   final missing = <String>[];
+  final copies = <MediaCopy>[];
   final seen = <String>{};
   var rejected = 0;
   for (final e in offered) {
@@ -24,9 +38,21 @@ bool isTransferableMediaPath(String path) => path.length <= 160 && _mediaPath.ha
       continue;
     }
     if (!seen.add(e.path)) continue;
-    if (localSizes[e.path] != e.size) missing.add(e.path);
+    final local = localSizes[e.path];
+    final sha = e.sha256;
+    if (local == e.size) {
+      final mine = localHashes[e.path];
+      if (sha != null && mine != null && mine != sha) missing.add(e.path);
+      continue;
+    }
+    final other = sha == null || local != null ? null : pathsByHash[sha];
+    if (other != null && other != e.path && isTransferableMediaPath(other)) {
+      copies.add((from: other, to: e.path));
+    } else {
+      missing.add(e.path);
+    }
   }
-  return (missing: missing, rejected: rejected);
+  return (missing: missing, rejected: rejected, copies: copies);
 }
 
 /// Telefon tarafı: bilgisayarın istediği yollar yalnızca telefonun kendi

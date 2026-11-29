@@ -4,6 +4,7 @@ import '../../../core/ledger/ledger_service.dart';
 import '../domain/ledger_protocol.dart';
 import '../domain/media_rules.dart';
 import '../domain/sync_protocol.dart';
+import 'local_media.dart';
 
 /// Bilgisayar tarafı: telefondan (ya da tabletten) gelen değişiklikleri uygular,
 /// karşının görmediği kendi değişikliklerini döner. Telefon yine istemcidir.
@@ -21,10 +22,14 @@ class LedgerExchange {
     required this.ledger,
     required this.schemaVersion,
     required this.mediaFile,
-  });
+    MediaHashCache? hashCache,
+  }) : _media = LocalMedia.fromResolver(mediaFile, cache: hashCache);
 
   final LedgerService ledger;
   final int schemaVersion;
+
+  /// Verilecek fotoğrafların SHA-256 özeti (v9.24); önbellekli, yeniden okuma yok.
+  final LocalMedia _media;
 
   /// Medya köküne göre göreli yolun dosyası.
   final File Function(String path) mediaFile;
@@ -34,8 +39,8 @@ class LedgerExchange {
   Future<LedgerResponse> handle(LedgerRequest req, {String? peer}) async {
     if (req.schema != schemaVersion) {
       throw SyncException(
-        'Telefon ve bilgisayardaki Koçum farklı sürümde (veri şeması ${req.schema} ve $schemaVersion). '
-        'İkisini de güncelle.',
+        'Karşı cihaz ve bu cihazdaki Koçum farklı sürümde (veri şeması ${req.schema} ve $schemaVersion). '
+        'Eski olanı güncelleyin.',
         status: 409,
       );
     }
@@ -82,11 +87,11 @@ class LedgerExchange {
 
     final photos = <MediaEntry>[];
     for (final path in mediaPathsOfChanges(out)) {
-      final stat = await FileStat.stat(mediaFile(path).path);
-      if (stat.type == FileSystemEntityType.file &&
-          stat.size <= SyncLimits.photo)
-        photos.add(MediaEntry(path, stat.size));
+      final entry = await _media.entry(path);
+      if (entry != null && entry.size <= SyncLimits.photo) photos.add(entry);
     }
+
+    await _media.cache.save();
 
     return LedgerResponse(
       acked: req.lastSeq,
@@ -113,10 +118,9 @@ class LedgerExchange {
     final page = await ledger.snapshotPage(cursor);
     final photos = <MediaEntry>[];
     for (final path in mediaPathsOfChanges(page.rows)) {
-      final stat = await FileStat.stat(mediaFile(path).path);
-      if (stat.type == FileSystemEntityType.file &&
-          stat.size <= SyncLimits.photo) {
-        photos.add(MediaEntry(path, stat.size));
+      final entry = await _media.entry(path);
+      if (entry != null && entry.size <= SyncLimits.photo) {
+        photos.add(entry);
         (_snapshotPhotos[peer] ??= <String>{}).add(path);
       }
     }
@@ -125,6 +129,7 @@ class LedgerExchange {
     while (mine.length > 50000) {
       mine.remove(mine.first);
     }
+    await _media.cache.save();
     return LedgerResponse(
       acked: req.lastSeq,
       changes: const [],
