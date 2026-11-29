@@ -109,7 +109,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.koc,
-                // `?bildirim=<id>`: G4 (koç bildirimi) dolduracak; şimdilik yok sayılır.
+                // `?bildirim=<id>`: koç bildirimine dokunuldu (KocScreen sohbete düşürür).
                 builder: (context, state) => KocScreen(bildirimId: state.uri.queryParameters['bildirim']),
               ),
             ],

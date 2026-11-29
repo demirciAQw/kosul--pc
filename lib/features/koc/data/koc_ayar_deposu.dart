@@ -1,5 +1,6 @@
 import '../../../core/database/app_database.dart';
 import '../domain/koc_ayarlar.dart';
+import '../domain/koc_mesaj_ayarlari.dart';
 
 /// Koç ayarları `app_meta` `koc.ayarlar` anahtarında (API anahtarı BURADA DEĞİL; o `ApiKeyStore`'da).
 class KocAyarDeposu {
@@ -21,4 +22,13 @@ class KocAyarDeposu {
 
   Future<void> bilgiGorulduYaz() =>
       _db.into(_db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: _bilgiAnahtari, metaValue: '1'));
+
+  /// Koç mesaj ayarları (`koc.mesaj`, cihaza özel; `app_meta` eşitlenmez). Kayıt yoksa [varsayilanAcik].
+  Future<KocMesajAyarlari> mesajOku({required bool varsayilanAcik}) async {
+    final r = await (_db.select(_db.appMeta)..where((m) => m.metaKey.equals(kocMesajAnahtari))).getSingleOrNull();
+    return KocMesajAyarlari.ayristir(r?.metaValue, varsayilanAcik: varsayilanAcik);
+  }
+
+  Future<void> mesajYaz(KocMesajAyarlari a) =>
+      _db.into(_db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: kocMesajAnahtari, metaValue: a.toJson()));
 }

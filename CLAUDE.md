@@ -16,7 +16,7 @@ telefon (konu düzeyi) hem tablet (soru düzeyi) için tarif edilmiştir.
   Domain saf Dart: test edilebilir, Flutter'a bağlı değil.
 - Ortak: `lib/core/` (database, media, export, text, notifications, di).
 - Önemli yerler:
-  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 23)
+  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 25)
   - `core/ledger/` değişiklik defteri: HLC, SQLite tetikleyicileri, uygulama/çakışma/geri alma
     (`LedgerService`). Her senkron tablosu tetikleyiciyle deftere yazılır; ayrıntı
     `docs/KABLOSUZ_AKTARIM.md`
@@ -36,7 +36,7 @@ telefon (konu düzeyi) hem tablet (soru düzeyi) için tarif edilmiştir.
     `curriculum_notebook_service.dart`, `page_image_store.dart`; saf Dart `domain/board_layout.dart`,
     `page_item_geometry.dart`, `page_board.dart`. Görsel dosyası ASLA silinmez (öğe silinince de).
     Klasör silinince defter/alt klasör ebeveyne çıkar (gizlenmez). Ayrıntı `docs/TABLET_RAPORU.md` "T7 veri".
-  - `features/koc/` koç (v9.25, şema 24; ayrıntı aşağıda "Koç")
+  - `features/koc/` koç (v9.25 şema 24, v9.26 şema 25; ayrıntı aşağıda "Koç" ve "Koç mesajları")
   - `features/anlik/` anlık notlar, ortak etiketler, kişiler (`((etiket))`, `@kişi`)
   - `features/ledger/` Claude'un değişiklikleri, çakışmalar, silme önerileri ekranları
   - `lib/cli/` + `bin/kocum.dart`: Claude'un veriye eli (`docs/KOCUM_ARACI.md`)
@@ -208,6 +208,29 @@ Plan ve kararlar `docs/PLAN_G3_G4.md`. `features/koc/domain` saf Dart, `data` ya
   Anahtar kuralları aynen geçerli (koç kodu anahtarı tutmaz; hijyen testi `lib/features/koc`'u tarar). Günlük token sınırı
   dolunca istek GİTMEZ ("bugünlük yeter"). Hakkımda önerileri Ahmet onaylamadan yazılmaz. İkinci görüş geçmişsiz ve ana
   geçmişe girmez. Denetleyici: `koc_providers.dart` `KocSohbetDenetleyici`.
+
+## Koç mesajları (v9.26, şema 25)
+
+Koçtan gelen yerel bildirimler: ŞABLONLA, yerelde üretilir; LLM çağrısı yok, veri Claude'a gitmez. Arka plan işi YOK.
+- Kurallar saf Dart: `features/koc/domain/koc_mesaj_kurallari.dart` (karar, `kocMesajPlani` 48 sa benzetim,
+  `gecSaatBaglami`), ayarlar `koc_mesaj_ayarlari.dart` (`app_meta` `koc.mesaj`, CİHAZA ÖZEL; `app_meta` eşitlenmez).
+  Sıra: kapalı → sus → sessiz saat (23:30–07:00) → o gecenin yatma mesajı gitti mi → günlük tavan min(3, sıklık+1) →
+  art arda 2 cevapsız = 24 sa sus → bugün cevapsız varsa yok → yatma → tetikleyiciler (anlik_yok 48 sa, plan_engel,
+  uyku_kisa, hedef_gecti). Yatma soru değildir: cevapsız sayılmaz, cevapsız kurallarından etkilenmez ama
+  sessiz saat KESİN (yatma sessiz saate düşerse gelmez; kapalı/sus/tavan/"o gece gitti" de keser). `uyku_kisa` SAĞLIK türevi:
+  metinde sayı yok, `rapora_dahil` kapalıyken isteğe girmez; yatma varken tavandan bir yer ona ayrılır. Şablonlar tek cümle, suçlamasız
+  (`yasakSozcukler` testle denetlenir). Yeni şablon: yasak sözcük ve tek cümle testine ekle.
+- Tablo `koc_bildirimler` (YEREL, `kocLocalTables`; durum planli|iptal|gonderildi, `acildi`, `cevaplandi`).
+  "Cevap" = bildirimden sonra aynı gün sohbete yazılan ilk Ahmet mesajı (`kocCevapIsle`, denetleyici `gonder` çağırır).
+- `core/notifications/notifications_init.dart`: eklenti başına TEK `initNotificationsOnce` (ReminderService, SessionChronometer,
+  KocBildirimServisi paylaşır); `notificationTaps` + `launchPayload`. Servis `features/koc/koc_bildirim_servisi.dart`
+  (Flutter eklentisi olduğundan `data/` dışında: `domain`/`data` saf Dart, hijyen testi denetler). Kanal `kocum_koc`,
+  yatma için sessiz `kocum_koc_yatma`; `inexactAllowWhileIdle` (tam alarm izni YOK); no 5200–5209; yük `koc:<id>`.
+- `app.dart`: yalnız Android (`kocBildirimAktifProvider`); açılış/onResume/onHide/veri değişimi (2 sn) yeniden planlar;
+  dokunma → `/koc?bildirim=<id>` → `KocScreen` `dokunuldu` (sohbete `b-<id>` koç mesajı, tek kez). Masaüstünde çalışmaz.
+- Varsayılan: telefonda açık, tablette (kısa kenar >= 600 dp) kapalı. Ayarlar kartı `koc_mesaj_ayarlari_karti.dart`.
+- Testler: `test/koc/koc_mesaj_kurallari_test.dart` (saf), `koc_bildirim_test.dart` (sahte eklenti + DB),
+  `koc_mesaj_ui_test.dart` (kart, sohbet, ekran).
 
 ## Claude entegrasyonu (v9.23)
 

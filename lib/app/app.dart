@@ -5,6 +5,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/di/core_providers.dart';
+import '../features/koc/koc_bildirim_servisi.dart';
+import '../features/koc/koc_providers.dart';
+import 'routes.dart';
 import '../features/question_bank/question_bank_providers.dart';
 import '../features/notes/notes_providers.dart';
 import '../features/ocr/ocr_providers.dart';
@@ -28,9 +31,15 @@ class _KocumAppState extends ConsumerState<KocumApp> {
   /// Kamera uygulama öndeyken hazır, arka planda ya da kapanırken kapalı.
   late final AppLifecycleListener _lifecycle;
 
+  Timer? _kocTimer;
+  final _kocYukSuzgeci = KocYukSuzgeci();
+  StreamSubscription<String>? _kocDokunma;
+
   @override
   void dispose() {
     _backgroundTimer?.cancel();
+    _kocTimer?.cancel();
+    _kocDokunma?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -39,8 +48,14 @@ class _KocumAppState extends ConsumerState<KocumApp> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onResume: () => unawaited(ref.read(fastCameraProvider).warmUp()),
-      onHide: () => unawaited(ref.read(fastCameraProvider).close()),
+      onResume: () {
+        unawaited(ref.read(fastCameraProvider).warmUp());
+        _kocYenidenPlanla();
+      },
+      onHide: () {
+        unawaited(ref.read(fastCameraProvider).close());
+        _kocYenidenPlanla(hemen: true);
+      },
       onDetach: () => unawaited(ref.read(fastCameraProvider).close()),
     );
     // Bildirim, veritabanındaki gerçeğin yansımasıdır (tek doğruluk kaynağı).
@@ -83,8 +98,44 @@ class _KocumAppState extends ConsumerState<KocumApp> {
       if (next.hasValue) StartupTrace.instance.mark('ana-sayfa-ilk-veri');
       if (next.hasValue && previous?.value != next.value) refreshReminders();
     });
+    _kocMesajlariKur();
   }
 
+  /// Koç mesajları (G4): arka plan işi YOK. Yalnız Android'de; uygulama açılınca, öne gelince,
+  /// arka plana giderken ve veri/ayar değişince (2 sn erteleme) yeniden planlanır.
+  void _kocMesajlariKur() {
+    if (!ref.read(kocBildirimAktifProvider)) return;
+    ref.listenManual(kocMesajVeriDegisimiProvider, (previous, next) {
+      if (previous != null) _kocYenidenPlanla();
+    });
+    // Ayar değişimi `kocMesajAyarlariProvider.guncelle` içinde zaten yeniden planlar.
+    final servis = ref.read(kocBildirimServisiProvider);
+    _kocDokunma = servis.dokunmalar.listen(_kocYuku);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        _kocYuku(await servis.acilisYuku());
+      } catch (_) {}
+    });
+    _kocYenidenPlanla();
+  }
+
+  void _kocYenidenPlanla({bool hemen = false}) {
+    if (!ref.read(kocBildirimAktifProvider)) return;
+    _kocTimer?.cancel();
+    void yap() => unawaited(ref.read(kocYenidenPlanlaProvider)());
+    if (hemen) {
+      yap();
+    } else {
+      _kocTimer = Timer(const Duration(seconds: 2), yap);
+    }
+  }
+
+  /// `koc:<id>` yükü: Koç sohbetini açar.
+  void _kocYuku(String? yuk) {
+    final id = _kocYukSuzgeci.yeniKimlik(yuk);
+    if (id == null || !mounted) return;
+    ref.read(routerProvider).go('${AppRoutes.koc}?bildirim=${Uri.encodeQueryComponent(id)}');
+  }
 
   /// İlk kareden sonra gecikmeli başlar; widget kapandıysa hiçbir şey yapmaz.
   static const backgroundStartDelay = Duration(milliseconds: 1500);

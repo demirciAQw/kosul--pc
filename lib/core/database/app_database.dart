@@ -56,6 +56,7 @@ part 'app_database.g.dart';
   KocGizli,
   KocOkumaGunlugu,
   KocKullanim,
+  KocBildirimler,
 ])
 class AppDatabase extends _$AppDatabase {
   /// Testlerde: `AppDatabase(NativeDatabase.memory())`
@@ -83,11 +84,12 @@ class AppDatabase extends _$AppDatabase {
   /// v22: sağlık verisi (saglik_gunluk, saglik_stres, saglik_uyku_oturum); defter dışı.
   /// v23: defter klasörleri, sayfa başlığı/konu/alt sayfa/Pano konumu, sayfa bağlantıları, sayfa öğeleri.
   /// v24: koç (koc_sohbet, koc_hakkimda, koc_gizli senkron; koc_okuma_gunlugu, koc_kullanim yerel).
+  /// v25: koç bildirimleri (koc_bildirimler, yerel).
   @override
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 24;
+  static const kSchemaVersion = 25;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -107,6 +109,7 @@ class AppDatabase extends _$AppDatabase {
           await _createHealthIndexes();
           await _createBoardIndexes();
           await _createKocIndexes();
+          await _createKocBildirimIndexes();
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
@@ -265,6 +268,11 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(kocKullanim);
             await _createKocIndexes();
           }
+          // v25: koç bildirimleri (yerel).
+          if (from < 25) {
+            await m.createTable(kocBildirimler);
+            await _createKocBildirimIndexes();
+          }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);
         },
@@ -299,6 +307,9 @@ class AppDatabase extends _$AppDatabase {
     await customStatement('CREATE INDEX IF NOT EXISTS ix_saglik_stres_zaman ON saglik_stres(zaman)');
     await customStatement('CREATE INDEX IF NOT EXISTS ix_saglik_uyku_bitis ON saglik_uyku_oturum(bitis)');
   }
+
+  Future<void> _createKocBildirimIndexes() =>
+      customStatement('CREATE INDEX IF NOT EXISTS ix_koc_bildirim_zaman ON koc_bildirimler(zaman)');
 
   Future<void> _createKocIndexes() async {
     await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_sohbet_zaman ON koc_sohbet(created_at)');

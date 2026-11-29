@@ -7,4 +7,4 @@ library;
 
 const kocSyncTables = {'koc_sohbet', 'koc_hakkimda', 'koc_gizli'};
 
-const kocLocalTables = {'koc_okuma_gunlugu', 'koc_kullanim'};
+const kocLocalTables = {'koc_okuma_gunlugu', 'koc_kullanim', 'koc_bildirimler'};

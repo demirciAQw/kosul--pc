@@ -1084,3 +1084,23 @@ class KocKullanim extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+/// Koç bildirimi (YEREL, şema 25): planlanan/gönderilen mesaj kaydı. `zaman` epoch sn.
+/// `durum`: planli | iptal | gonderildi. `acildi`/`cevaplandi` epoch sn (boş = olmadı).
+@DataClassName('KocBildirimRow')
+@TableIndex(name: 'ix_koc_bildirim_zaman', columns: {#zaman})
+class KocBildirimler extends Table {
+  TextColumn get id => text()();
+  IntColumn get bildirimNo => integer()();
+  TextColumn get sablon => text()();
+  TextColumn get metin => text()();
+  TextColumn get neden => text().withDefault(const Constant(''))();
+  IntColumn get zaman => integer()();
+  TextColumn get durum => text().withDefault(const Constant('planli'))();
+  IntColumn get acildi => integer().nullable()();
+  IntColumn get cevaplandi => integer().nullable()();
+  IntColumn get createdAt => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

@@ -14,7 +14,8 @@ const kocIlkBilgi = 'Mesajların ve özet Anthropic\'e gider; gizli kayıtlar gi
 
 /// Koç sekmesi: sohbet, akan yanıt, Hakkımda önerileri, ikinci görüş.
 class KocScreen extends ConsumerStatefulWidget {
-  /// [bildirimId]: G4 (koç bildirimi `?bildirim=<id>`) dolduracak; şimdilik yok sayılır.
+  /// [bildirimId]: koç bildirimine dokunulunca (`?bildirim=<id>`) metin sohbete koç mesajı olarak
+  /// tek kez düşer; LLM isteği gitmez (yalnız Ahmet yazınca gider).
   const KocScreen({super.key, this.bildirimId});
   final String? bildirimId;
 
@@ -25,6 +26,27 @@ class KocScreen extends ConsumerStatefulWidget {
 class _KocScreenState extends ConsumerState<KocScreen> {
   final _field = TextEditingController();
   final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _bildirimiIsle(widget.bildirimId);
+  }
+
+  @override
+  void didUpdateWidget(KocScreen old) {
+    super.didUpdateWidget(old);
+    if (old.bildirimId != widget.bildirimId) _bildirimiIsle(widget.bildirimId);
+  }
+
+  void _bildirimiIsle(String? id) {
+    if (id == null || id.isEmpty) return;
+    Future.microtask(() async {
+      try {
+        await ref.read(kocBildirimServisiProvider).dokunuldu(id);
+      } catch (_) {}
+    });
+  }
 
   @override
   void dispose() {

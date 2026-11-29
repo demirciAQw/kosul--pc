@@ -134,3 +134,25 @@ için iş görür; masaüstüne "kod gir" akışı ayrı iş. Ahmet isterse sonr
   düzeltildi.
 - Yapılmayan: masaüstünde Koç sekmesi yok (Linux Ayarlar'da kart görünür). Önbellek alt sınırı modele göre
   değişebilir: ilk gerçek konuşmada Ayarlar'da `önbellek okuma > 0` görülmeli (Ahmet'in denemesi).
+
+## G4: Koçtan gelen mesajlar (v9.26.0+90, şema 25)
+- Yerel bildirim, şablonla, **LLM çağrısı yok**. Yeni paket yok (`flutter_local_notifications` zaten vardı).
+- Kurallar saf Dart `koc_mesaj_kurallari.dart` (43 test): günde ≤3; sessiz saat 23:30–07:00 (ayarlanır, gece
+  yarısını aşar, KESİN: yatma saati sessiz saate düşerse hatırlatma gelmez, kart uyarır); yatma hatırlatması tek
+  mesaj, sessiz kanal (ses/titreşim yok, ekranı açtırmaz), sonrasında o gece mesaj yok; cevapsız mesajdan sonra aynı
+  gün tekrar sorma; art arda 2 cevapsızdan sonra 24 saat sus; "3 gün sus" tek dokunuş. Tetikleyiciler: 48 sa Anlık
+  yok, akşam plan engeli (hedefin <%50'si), kısa uyku (sabah), hedef geçildi. Şablonlar tek cümle, suçlamasız
+  (yasak sözcük testi); uyku şablonu sayı içermez.
+- Arka plan işi yok: uygulama öne/arka plana geçerken ve veri değişince önümüzdeki 48 saat `zonedSchedule`
+  (inexact) ile planlanır; tek sıra (iç içe planlama yok); yalnız gelecekteki bekleyenler iptal edilir.
+- Bildirime dokununca Koç sohbeti açılır, bildirim metni sohbete koç mesajı olarak düşer. **Not:** LLM isteği
+  dokununca değil, Ahmet ilk cevabı yazınca gider (token tasarrufu; görev metninden küçük sapma — Ahmet farklı
+  isterse kolay değişir). Sohbette yatma saati geçmişse koç kısa kesip yatmasını söyler (`gecSaatBaglami`).
+- Sağlık verisi yalnız yerel kararda kullanılır; sağlık türevli bildirim metni `saglik.rapora_dahil` kapalıyken
+  Claude isteğine girmez.
+- Varsayılan: telefonda açık, tablette kapalı (iki cihaz aynı anda mesaj atmasın). Ayarlar: aç/kapat, sıklık,
+  sessiz saatler, yatma saati, günlük hedef, "3 gün sus", planlanan mesajlar önizlemesi.
+- Testler: kurallar 43, servis/depo 23+, arayüz 9; tam takım 1700/1700, analiz temiz. İnceleyici bulguları
+  (sağlık sızıntısı, eşzamanlı planlama, gösterilmiş bildirimin iptali, yatma/sessiz saat, soğuk başlangıç,
+  tablo büyümesi) düzeltildi.
+- Gerçek cihazda bildirim zamanlaması DENENMEDİ (cihaz bağlı değildi).

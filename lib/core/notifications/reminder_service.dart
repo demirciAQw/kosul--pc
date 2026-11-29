@@ -1,6 +1,8 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'notifications_init.dart';
+
 /// Günlük hatırlatıcılar (tekrar zamanı, çalışma zamanı).
 ///
 /// Saat dilimi adı gerekmesin diye seçilen yerel saat UTC'ye çevrilip her gün
@@ -25,12 +27,9 @@ class ReminderService {
     ),
   );
 
-  Future<void>? _ready;
-
-  /// Eklenti kurulumu bir kez yapılır; açılışı yavaşlatmamak için ilk kareden
-  /// sonra başlatılır, kullanım öncesi de beklenir.
-  Future<void> init() => _ready ??=
-      _plugin.initialize(const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
+  /// Eklenti kurulumu bir kez yapılır (ortak [initNotificationsOnce]); açılışı yavaşlatmamak için
+  /// ilk kareden sonra başlatılır, kullanım öncesi de beklenir.
+  Future<void> init() => initNotificationsOnce(_plugin);
 
   Future<bool> requestPermission() async {
     await init();

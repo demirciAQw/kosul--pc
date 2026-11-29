@@ -1,5 +1,7 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'notifications_init.dart';
+
 /// Koşan oturumu bildirim çubuğunda canlı sayan kronometre.
 ///
 /// Tasarım kararı: Arka planda Dart isolate'i ya da foreground service
@@ -14,13 +16,9 @@ class SessionChronometer {
   final FlutterLocalNotificationsPlugin _plugin;
   static const _notificationId = 4207;
 
-  Future<void>? _ready;
-
-  /// Eklenti kurulumu bir kez yapılır; açılışı yavaşlatmamak için ilk kareden
-  /// sonra başlatılır, kullanım öncesi de beklenir.
-  Future<void> init() => _ready ??= _plugin.initialize(const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-      ));
+  /// Eklenti kurulumu bir kez yapılır (ortak [initNotificationsOnce]); açılışı yavaşlatmamak için
+  /// ilk kareden sonra başlatılır, kullanım öncesi de beklenir.
+  Future<void> init() => initNotificationsOnce(_plugin);
 
   /// Android 13+ çalışma zamanı izni. Reddedilse bile sayaç doğru çalışır.
   Future<bool> requestPermission() async {

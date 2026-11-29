@@ -1,11 +1,17 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/platform.dart';
 import '../../core/di/core_providers.dart';
 import '../claude_api/claude_providers.dart';
 import '../claude_api/domain/claude_error.dart';
 import '../health/health_providers.dart';
 import 'data/claude_coach_model.dart';
 import 'data/koc_araclari.dart';
+import 'data/koc_bildirim_deposu.dart';
+import 'koc_bildirim_servisi.dart';
+import 'data/koc_mesaj_girdi_okuyucu.dart';
 import 'data/koc_ayar_deposu.dart';
 import 'data/koc_gizli_deposu.dart';
 import 'data/koc_hakkimda_deposu.dart';
@@ -18,6 +24,8 @@ import 'domain/koc_gizli.dart';
 import 'domain/koc_hakkimda_oneri.dart';
 import 'domain/koc_istek.dart';
 import 'domain/koc_kullanim.dart';
+import 'domain/koc_mesaj_ayarlari.dart';
+import 'domain/koc_mesaj_kurallari.dart';
 
 /// Gizli kayıtlardan soru kartı kimlikleri (rapora girmesin).
 Set<String> kocGizliSoruKimlikleri(GizliKume? k) => {
@@ -56,6 +64,78 @@ class KocAyarlarNotifier extends AsyncNotifier<KocAyarlari> {
 }
 
 final kocAyarlarProvider = AsyncNotifierProvider<KocAyarlarNotifier, KocAyarlari>(KocAyarlarNotifier.new);
+
+// --- Koç mesajları (G4, şema 25): yerel bildirimler ----------------------------------------------
+
+final kocBildirimDeposuProvider = Provider((ref) => KocBildirimDeposu(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider)));
+
+/// Telefonda açık, tablette (kısa kenar >= 600 dp) kapalı varsayılan. Testte geçersiz kılınabilir.
+final kocMesajVarsayilanAcikProvider = Provider<bool>((ref) {
+  final views = PlatformDispatcher.instance.views;
+  if (views.isEmpty) return true;
+  final v = views.first;
+  return varsayilanAcikMi(v.physicalSize.shortestSide / v.devicePixelRatio);
+});
+
+/// Bildirim planlama YALNIZ Android'de çalışır (masaüstünde hiç). Testte geçersiz kılınabilir.
+final kocBildirimAktifProvider = Provider<bool>((ref) => isAndroid);
+
+final kocBildirimServisiProvider = Provider<KocBildirimServisi>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final bildirimler = ref.watch(kocBildirimDeposuProvider);
+  return KocBildirimServisi(
+    bildirimler: bildirimler,
+    girdiOkuyucu: KocMesajGirdiOkuyucu(db, bildirimler),
+    sohbet: ref.watch(kocSohbetDeposuProvider),
+    ayarOku: () => ref.read(kocAyarDeposuProvider).mesajOku(varsayilanAcik: ref.read(kocMesajVarsayilanAcikProvider)),
+    clock: ref.watch(clockProvider),
+  );
+});
+
+/// Koç mesajlarını yeniden planlar (Android + hata yutulur: planlama uygulamayı bozmaz).
+final kocYenidenPlanlaProvider = Provider<Future<void> Function()>((ref) => () async {
+      if (!ref.read(kocBildirimAktifProvider)) return;
+      try {
+        await ref.read(kocBildirimServisiProvider).yenidenPlanla();
+      } catch (_) {}
+    });
+
+class KocMesajAyarlariNotifier extends AsyncNotifier<KocMesajAyarlari> {
+  @override
+  Future<KocMesajAyarlari> build() =>
+      ref.watch(kocAyarDeposuProvider).mesajOku(varsayilanAcik: ref.watch(kocMesajVarsayilanAcikProvider));
+
+  /// Yazar ve (Android'de) mesajları yeniden planlar.
+  Future<void> guncelle(KocMesajAyarlari a) async {
+    await ref.read(kocAyarDeposuProvider).mesajYaz(a);
+    state = AsyncData(a);
+    await ref.read(kocYenidenPlanlaProvider)();
+  }
+}
+
+final kocMesajAyarlariProvider = AsyncNotifierProvider<KocMesajAyarlariNotifier, KocMesajAyarlari>(KocMesajAyarlariNotifier.new);
+
+/// Ayarlar önizlemesi: şu an planlanacak mesajlar (ayar ya da veri değişince tazelenir).
+final kocPlanOnizlemeProvider = FutureProvider.autoDispose<List<PlanlananMesaj>>((ref) {
+  ref.watch(kocMesajAyarlariProvider);
+  ref.watch(kocMesajVeriDegisimiProvider);
+  return ref.watch(kocBildirimServisiProvider).onizle();
+});
+
+/// Mesaj girdilerini etkileyen veri (Anlık, oturum, plan, sohbet) değişince yeni değer üretir.
+/// Tek, hafif sorgu; değer her ilgili düzenlemede değişir (Drift aynı sonucu yinelemez).
+final kocMesajVeriDegisimiProvider = StreamProvider<String>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db
+      .customSelect(
+        'SELECT (SELECT COUNT(*) FROM anlik_notes) || \'/\' || (SELECT COUNT(*) || \':\' || COALESCE(SUM(ended_at), 0) FROM study_sessions) || \'/\' || '
+        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(is_done), 0) FROM plan_tasks) || \'/\' || (SELECT COUNT(*) FROM study_plans WHERE completed_at IS NULL) || \'/\' || '
+        '(SELECT COUNT(*) FROM koc_sohbet) AS koc_mesaj_degisim',
+        readsFrom: {db.anlikNotes, db.studySessions, db.planTasks, db.studyPlans, db.kocSohbet},
+      )
+      .watchSingle()
+      .map((r) => r.read<String>('koc_mesaj_degisim'));
+});
 
 ClaudeCoachModel _claude(Ref ref, KocModelSecimi m) => ClaudeCoachModel(
       client: ref.watch(claudeClientProvider),
@@ -107,6 +187,13 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
 
   Future<bool> _uykuIzni() => ref.read(healthRepositoryProvider).includeInReport();
 
+  /// Uyku saati geçmişse koça "kısa kes, yatmasını söyle" bağlamı (yatma saati ayarlıysa).
+  Future<String?> _gecSaatBaglami() async {
+    final a = ref.read(kocMesajAyarlariProvider).value ??
+        await ref.read(kocAyarDeposuProvider).mesajOku(varsayilanAcik: ref.read(kocMesajVarsayilanAcikProvider));
+    return gecSaatBaglami(ref.read(clockProvider)(), a.yatma, a.sessizBit);
+  }
+
   Future<bool> _sinirDolu() async {
     final ayar = ref.read(kocAyarlarProvider).value ?? await ref.read(kocAyarDeposuProvider).oku();
     return sinirDoldu(await ref.read(kocKullanimDeposuProvider).bugun(), ayar.gunlukSinir);
@@ -121,19 +208,24 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     state = state.copyWith(gonderiyor: true, akan: '', hata: () => null);
     try {
       await sohbet.ekle(rol: 'ahmet', metin: t);
+      // Koç mesajına cevap: bugünkü cevapsız bildirimler `cevaplandi` olur (yerel, istek yok).
+      await kocCevapIsle(ref.read(kocBildirimDeposuProvider), ref.read(clockProvider)());
       // Sınır dolduysa istek HİÇ gitmez: yerel mesaj.
       if (await _sinirDolu()) {
         await sohbet.ekle(rol: 'koc', metin: bugunlukYeterMetni, kaynak: 'yerel');
         return;
       }
-      final araclar = ref.read(kocAraclariProvider(await _uykuIzni()));
+      final uykuIzni = await _uykuIzni();
+      final araclar = ref.read(kocAraclariProvider(uykuIzni));
       final ozet = await araclar.ozet();
+      // Sağlıktan türeyen koç bildirimleri (uyku_kisa) ayar kapalıyken Claude'a GİTMEZ.
+      final saglikMesajlari = uykuIzni ? const <String>{} : await ref.read(kocBildirimDeposuProvider).saglikTurevliSohbetKimlikleri(saglikTurevSablonlari);
       final istek = kocIstekKur(
-        gecmis: await sohbet.hepsi(),
+        gecmis: [for (final m in await sohbet.hepsi()) if (!saglikMesajlari.contains(m.id)) m],
         ozet: ozet,
         hakkimda: await ref.read(kocHakkimdaDeposuProvider).hepsi(),
         gizli: await ref.read(kocGizliDeposuProvider).hepsi(),
-        ekBaglam: ekBaglam,
+        ekBaglam: ekBaglam ?? await _gecSaatBaglami(),
       );
       final yanit = await ref.read(coachModelProvider).yanitla(istek, onText: (p) => state = state.copyWith(akan: state.akan + p));
       await ref.read(kocKullanimDeposuProvider).ekle(yanit.token);

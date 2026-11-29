@@ -17,20 +17,22 @@ class KocSohbetDeposu {
 
   static const roller = {'ahmet', 'koc', 'ikinci_gorus'};
 
-  Future<KocMesaj> ekle({required String rol, required String metin, String kaynak = 'ben', String? model, String? bildirimId, DateTime? zaman}) async {
+  Future<KocMesaj> ekle({required String rol, required String metin, String kaynak = 'ben', String? model, String? bildirimId, DateTime? zaman, String? id, bool yoksaEkle = false}) async {
     if (!roller.contains(rol)) throw ArgumentError.value(rol, 'rol');
-    final id = _ids.next();
+    final kimlik = id ?? _ids.next();
     final t = zaman ?? _clock();
-    await _db.into(_db.kocSohbet).insert(KocSohbetCompanion.insert(
-          id: id,
+    await _db.into(_db.kocSohbet).insert(
+        KocSohbetCompanion.insert(
+          id: kimlik,
           rol: rol,
           metin: metin,
           kaynak: Value(kaynak),
           model: Value(model),
           bildirimId: Value(bildirimId),
           createdAt: t,
-        ));
-    return KocMesaj(id: id, rol: rol, metin: metin, zaman: t, kaynak: kaynak, model: model);
+        ),
+        mode: yoksaEkle ? InsertMode.insertOrIgnore : InsertMode.insert);
+    return KocMesaj(id: kimlik, rol: rol, metin: metin, zaman: t, kaynak: kaynak, model: model);
   }
 
   /// En eskiden yeniye; [son] verilirse en yeni [son] mesaj.
