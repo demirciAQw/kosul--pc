@@ -146,6 +146,9 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView> {
 
   /// Analiz modu: kapalıyken işaretler çizilmez, veri okunmaz.
   late bool _analysisOn;
+
+  /// Analiz çubuğunun kapladığı yükseklik (48 düğme + 8 boşluk); yazı büyüklüğüyle ölçeklenir.
+  double get _analysisBarSpace => MediaQuery.textScalerOf(context).scale(48) + 8;
   bool _panelOpen = false;
   AnalysisFilter _filter = AnalysisFilter.wrong;
   final _analysisData = ValueNotifier<BookAnalysis?>(null);
@@ -696,8 +699,19 @@ class _PdfReaderViewState extends ConsumerState<PdfReaderView> {
                         ),
                       ),
                       // Sol üst: katman gezinme hapı; altında yüzen yuvarlak bölge düğmesi.
-                      Positioned(top: 8, left: 8, child: InkMask(child: LayerNavPill(state: _layerState))),
-                      Positioned.fill(child: RegionPickButton(state: _layerState)),
+                      // Analiz modunda sol üstte analiz çubuğu var: hap ve bölge düğmesi onun altına
+                      // iner (hap çubuğun üstüne binip "önceki yanlış" düğmesini örtüyordu).
+                      Positioned(
+                        top: _analysisOn ? _analysisBarSpace + 8 : 8,
+                        left: 8,
+                        child: InkMask(child: LayerNavPill(state: _layerState)),
+                      ),
+                      Positioned.fill(
+                        child: RegionPickButton(
+                          state: _layerState,
+                          defaultTop: _analysisOn ? _analysisBarSpace + 64 : 64,
+                        ),
+                      ),
                     ],
                   ),
                 ),

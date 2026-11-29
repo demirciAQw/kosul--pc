@@ -284,8 +284,9 @@ void main() {
       await t.runAsync(() async => nb = await InkNotebookRepository(db).createNotebook(title: 'Bir'));
       await _mount(t, db, nb);
       final iv = t.widget<InteractiveViewer>(find.byType(InteractiveViewer));
-      expect(iv.minScale, 0.1);
-      expect(iv.maxScale, 30);
+      // v9.23 "sonsuz" yakınlaştırma: sınırlar düzenleyicinin sabitleri.
+      expect(iv.minScale, NotePageEditor.minZoom);
+      expect(iv.maxScale, NotePageEditor.maxZoom);
       expect(iv.boundaryMargin, const EdgeInsets.all(double.infinity));
       expect(t.widget<Text>(find.byKey(const Key('note-zoom-label'))).data, '%100');
 
@@ -386,6 +387,9 @@ void main() {
           expect(find.byKey(Key(k)), findsOneWidget, reason: k);
         }
         // Yuvayı üste al: taşma yok, yuva üst çubuğun altında.
+        // Dar telefonda yuva yatay kayar; düğme önce görünür yapılır.
+        await t.ensureVisible(find.byKey(const Key('note-dock-move')));
+        await t.pumpAndSettle();
         await t.tap(find.byKey(const Key('note-dock-move')));
         await t.pumpAndSettle();
         await t.tap(find.byKey(const Key('note-dock-pos-top')));

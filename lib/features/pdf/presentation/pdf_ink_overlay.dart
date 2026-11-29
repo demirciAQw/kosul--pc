@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../../core/pen_diag.dart';
 import '../../ink/data/ink_overlay_codec.dart';
 import '../../ink/data/ink_overlay_controller.dart';
 import '../../ink/data/ink_overlay_host.dart';
@@ -110,6 +111,13 @@ class PdfInkOverlay {
     final c = host.controller;
     final wanted = c != null && InkOverlayHost.nativeEnabled.value && session.layerStates.isNotEmpty;
     if (!wanted) {
+      _noteSurface(
+        c == null
+            ? 'flutter-B neden=platform'
+            : !InkOverlayHost.nativeEnabled.value
+            ? 'flutter-B neden=ayar-kapali'
+            : 'flutter-B neden=katman-yok',
+      );
       host.release(this);
       return;
     }
@@ -117,17 +125,32 @@ class PdfInkOverlay {
       host.claim(this);
       if (!host.isOwner(this)) return;
     }
-    if (!c.available) return; // yoklama sürüyor ya da katman yok: Flutter yolu
+    if (!c.available) {
+      _noteSurface('flutter-B neden=yerel-katman-yok-ya-da-yoklaniyor');
+      return; // yoklama sürüyor ya da katman yok: Flutter yolu
+    }
     _listen(c);
+    c.setDiag(PenDiag.enabled);
     final dpr = _dpr();
     final brush = dpr == null ? null : desiredOverlayBrush(session, dpr);
     if (brush == null) {
+      _noteSurface('flutter-B neden=arac(silgi/kement/secim/sekil/giris-kapali)');
       c.setMode(InkOverlayMode.off);
     } else {
+      _noteSurface('yerel-ink');
       c.setBrush(family: brush.family, argb: brush.argb, sizePx: brush.sizePx);
       c.setMode(brush.mode);
     }
     syncRegions();
+  }
+
+  String? _lastSurface;
+
+  /// Tanı açıkken hangi yüzeyin çizdiği (değişince bir kez): `KocumInk not yuzey=...`.
+  void _noteSurface(String s) {
+    if (!PenDiag.enabled || s == _lastSurface) return;
+    _lastSurface = s;
+    PenDiag.sink('KocumInk not yuzey=$s');
   }
 
   double? _dpr() {
@@ -215,7 +238,7 @@ class PdfInkOverlay {
 }
 
 /// Oturumun şimdiki aracına göre Ink fırçası; null = yerel katman çizmesin (mod `off`):
-/// silgi, kement, soru seç, şekil araçları, şekil düzeltme (basılı tutma Flutter'da tanınır) ve
+/// silgi, kement, soru seç, şekil araçları ve
 /// kalem girişi kapalıyken (metin/foto/alt sayfa araçları).
 OverlayBrush? desiredOverlayBrush(PdfInkSession s, double dpr) {
   if (s.inkInputOff || s.lassoMode || s.selecting || s.shapeTool != null) return null;

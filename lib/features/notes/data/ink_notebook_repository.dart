@@ -5,6 +5,7 @@ import '../../../core/utils/id_generator.dart';
 import '../../ink/domain/stroke_codec.dart';
 import '../domain/ink_notebook.dart';
 import '../domain/page_template.dart';
+import '../domain/page_size.dart';
 
 /// Kalemli defter deposu (T6). Silme yumuşaktır; hiçbir şey sessizce yok olmaz.
 /// Sayfa sırası `sortOrder`, çizgilerin anahtarı `pageNo` (bkz. `ink_note_pages`).
@@ -255,6 +256,28 @@ class InkNotebookRepository {
       ..remove(id);
     order.insert((index ?? order.length).clamp(0, order.length), id);
     await _applyOrder(notebookId, order);
+    return id;
+  });
+
+  /// G1b: [pageId]'nin hemen ALTINA aynı şablon, boyut ve arka planla boş sayfa ekler.
+  /// Sonsuz sayfa büyümüşse yeni sayfa sonsuzun başlangıç yüksekliğiyle başlar (boş sayfa
+  /// uzun gelmesin). Silinmiş sayfaya göre eklenmez ([StateError]).
+  Future<String> addPageAfter(String pageId) => _db.transaction(() async {
+    final src = await _requirePage(pageId);
+    if (src.deleted) throw StateError('Silinmiş sayfanın altına eklenemez');
+    final visible = [for (final r in await _pageRows(src.notebookId)) r.id];
+    final id = await addPage(
+      src.notebookId,
+      index: visible.indexOf(pageId) + 1,
+      template: PageTemplate.fromKey(src.template),
+      width: src.width,
+      height: isInfinitePage(src.height) ? infiniteStartHeight : src.height,
+      background: src.background,
+    );
+    // Alt sayfanın altına eklenen sayfa aynı üst sayfanın alt sayfası olur.
+    if (src.parentPageId != null) {
+      await _touchPage(id, InkNotePagesCompanion(parentPageId: Value(src.parentPageId)));
+    }
     return id;
   });
 

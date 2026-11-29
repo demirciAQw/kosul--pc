@@ -273,8 +273,12 @@ const double _regionBtn = 52;
 /// alanın oranı) ve yanında "Sil" (×) çıkar (silinince gizlenir; geri getirmek Ayarlar'da).
 /// Düzenlemeden çıkmak için boşluğa dokun. Üst öğenin tüm alanını kaplar (Positioned.fill).
 class RegionPickButton extends StatefulWidget {
-  const RegionPickButton({super.key, required this.state});
+  const RegionPickButton({super.key, required this.state, this.defaultTop = 64});
   final PdfLayerState state;
+
+  /// Kullanıcı taşımadıysa düğmenin üstten uzaklığı (katman hapının altı). Analiz modunda hap
+  /// aşağı indiği için düğme de iner (üst üste binmesinler).
+  final double defaultTop;
 
   @override
   State<RegionPickButton> createState() => _RegionPickButtonState();
@@ -285,13 +289,12 @@ class _RegionPickButtonState extends State<RegionPickButton> {
   Offset? _drag; // sürüklenirken piksel konumu
   Offset _dragStart = Offset.zero;
 
-  static const _default = Offset(8, 64);
 
   Offset _clamp(Offset o, Size free) => Offset(o.dx.clamp(0.0, free.width), o.dy.clamp(0.0, free.height));
 
   Offset _stored(Size free) {
     final r = widget.state.regionButtonAt;
-    return _clamp(r == null ? _default : Offset(r.dx * free.width, r.dy * free.height), free);
+    return _clamp(r == null ? Offset(8, widget.defaultTop) : Offset(r.dx * free.width, r.dy * free.height), free);
   }
 
   void _commit(Size free) {

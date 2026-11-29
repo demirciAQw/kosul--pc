@@ -4,8 +4,9 @@
 /// Dart -> yerel: `ping` (katman var mı: bool), `setMode {mode: off|pen|highlighter}`,
 /// `setBrush {family: pressurePen|marker|highlighter, argb, sizePx, epsilon}`,
 /// `setRegions {rects: [[l,t,r,b], ...]}` (sayfaların ekrandaki dikdörtgenleri) ve
-/// `setMask {rects}` (araç çubuğu gibi Flutter bölgeleri), hepsi FİZİKSEL piksel, pencere
-/// koordinatı; `releaseStrokes {ids}`, `cancelCurrent`.
+/// `setMask {rects}` (araç çubuğu gibi Flutter bölgeleri), hepsi FİZİKSEL piksel, FlutterView/katman
+/// yerel koordinatı (ikisi de içerik kökünde MATCH_PARENT); `releaseStrokes {ids}`, `cancelCurrent`, `setDiag {on}` (gecikme günlüğü: logcat `KocumInk`,
+/// yalnız Kalem giriş tanısı açıkken).
 /// Yerel -> Dart: `strokeStart {id}`, `strokeFinished {id, family, argb, sizePx, points}`
 /// (points: Float32List, nokta başına 6 sayı: x, y, tMs, pressure, tilt, orientation; x/y fiziksel
 /// piksel pencere koordinatı, tMs çizgi başından beri ms, tilt/orientation radyan),
@@ -26,6 +27,7 @@ const inkOverlaySetRegions = 'setRegions';
 const inkOverlaySetMask = 'setMask';
 const inkOverlayReleaseStrokes = 'releaseStrokes';
 const inkOverlayCancelCurrent = 'cancelCurrent';
+const inkOverlaySetDiag = 'setDiag';
 const inkOverlayStrokeStart = 'strokeStart';
 const inkOverlayStrokeFinished = 'strokeFinished';
 const inkOverlayStrokeCanceled = 'strokeCanceled';
@@ -99,6 +101,8 @@ class OverlayStrokeCanceled extends InkOverlayEvent {
 }
 
 // --- Dart -> yerel ---
+
+Map<String, Object> encodeSetDiag(bool on) => {'on': on};
 
 Map<String, Object> encodeSetMode(InkOverlayMode mode) => {'mode': mode.name};
 

@@ -62,6 +62,7 @@ class _InkNotebookScreenState extends ConsumerState<InkNotebookScreen> {
   /// Yerel işlem (ekle/çoğalt/geri al) yeni sayfayı seçti ama liste henüz getirmedi:
   /// gelene kadar eski sayfa açık kalır (oturum bir kare için açılıp kapanmasın).
   String? _pendingId;
+  String? _noScrollId;
 
   /// Alt sayfaya girerken geçilen sayfalar (geri düğmesi/sistem geri tuşu ebeveyne döner).
   final List<String> _trail = [];
@@ -123,7 +124,9 @@ class _InkNotebookScreenState extends ConsumerState<InkNotebookScreen> {
 
   /// Etkin görünümün bekleyen kayıtlarını bitirir.
   Future<void> _flush() async {
-    await _flush();
+    // Dikkat: burada kendini çağırmak sonsuz özyinelemeydi (görünüm değiştirme ve çoğaltmada
+    // bellek dolup uygulama donuyordu).
+    await _editorKey.currentState?.flush();
     await _flowKey.currentState?.flush();
   }
 
@@ -228,11 +231,20 @@ class _InkNotebookScreenState extends ConsumerState<InkNotebookScreen> {
     required bool afterCurrent,
   }) => _guard(() async {
     final i = pages.indexWhere((p) => p.id == _pageId);
-    final id = await _repo.addPage(
-      widget.notebookId,
-      index: afterCurrent && i >= 0 ? i + 1 : null,
-    );
-    if (mounted) setState(() => _pendingId = id);
+    // G1b: "+", akıştaki "Yeni sayfa" kartı ve öneri çipi geçerli sayfanın ALTINA aynı şablon ve
+    // boyutta ekler; akışta kaydırma yerinde kalır (üstteki sayfaların konumu değişmez, yeni sayfa
+    // hemen çizilebilir). "Sona sayfa ekle" son sayfanın şablon/boyutuyla sona ekler ve oraya geçer.
+    final String id;
+    if (afterCurrent && i >= 0) {
+      id = await _repo.addPageAfter(pages[i].id);
+      if (_flow) _noScrollId = id;
+    } else if (pages.isNotEmpty) {
+      id = await _repo.addPageAfter(pages.last.id);
+    } else {
+      id = await _repo.addPage(widget.notebookId);
+    }
+    if (!mounted) return;
+    setState(() => _pendingId = id);
   });
 
   Future<void> _duplicate() => _guard(() async {
@@ -355,10 +367,13 @@ class _InkNotebookScreenState extends ConsumerState<InkNotebookScreen> {
     // Açık sayfa listeden düştüyse (başka cihazda silindi) en yakın sayfaya geç.
     if (_pendingId != null && pages.any((p) => p.id == _pendingId)) {
       final pid = _pendingId!;
-      _pageId = pid;
+      // "+ sayfa" ile akışa eklenen sayfaya kayılmaz ve görünen sayfa değişmez (G1b: kaydırma
+      // yerinde kalır); öbür durumlarda yeni/geri gelen sayfaya geçilir (liste yerleşince).
+      final jump = !(_flow && _noScrollId == pid);
+      _noScrollId = null;
+      if (jump) _pageId = pid;
       _pendingId = null;
-      // Akışta yeni/geri gelen sayfaya kayılır (liste yerleşince).
-      if (_flow) WidgetsBinding.instance.addPostFrameCallback((_) => _flowKey.currentState?.scrollToPage(pid));
+      if (_flow && jump) WidgetsBinding.instance.addPostFrameCallback((_) => _flowKey.currentState?.scrollToPage(pid));
     }
     InkNotePageRecord? current;
     if (_pageId != null && pages.isNotEmpty) {
@@ -606,7 +621,7 @@ class _InkNotebookScreenState extends ConsumerState<InkNotebookScreen> {
                               onVisiblePage: (id) {
                                 if (mounted && _pageId != id) setState(() => _pageId = id);
                               },
-                              onAddPage: () => _add(pages, afterCurrent: false),
+                              onAddPage: () => _add(pages, afterCurrent: true),
                               onGrow: (id, h) {
                                 final p = pages.where((x) => x.id == id).firstOrNull;
                                 return p == null ? Future.value() : _repo.setPageSize(id, p.width, h);

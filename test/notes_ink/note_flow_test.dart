@@ -11,6 +11,7 @@ import 'package:kocum/features/notes/data/ink_notebook_repository.dart';
 import 'package:kocum/features/notes/data/note_view_mode_store.dart';
 import 'package:kocum/features/notes/domain/flow_layout.dart';
 import 'package:kocum/features/notes/domain/ink_notebook.dart';
+import 'package:kocum/features/notes/domain/page_template.dart';
 import 'package:kocum/features/notes/presentation/ink_notebook_screen.dart';
 import 'package:kocum/features/notes/presentation/note_flow_view.dart';
 import 'package:kocum/features/notes/presentation/note_page_editor.dart';
@@ -126,12 +127,9 @@ void main() {
       }
       await g.up();
       await t.pump();
-      final st = t.state<NoteFlowViewState>(find.byType(NoteFlowView));
-      await t.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        await st.session.flush();
-      });
-      await t.pump();
+      // Kayıt kuyruğu sahte saatteki zamanlayıcıyı da bekler: runAsync içinde flush takılır,
+      // bu yüzden iki saat dönüşümlü ilerletilir.
+      await wait(t, 10);
       late List<InkStroke> rows;
       await t.runAsync(() async {
         rows = await strokes.forPage(NotePageOwner(pg[0].id, pg[0].pageNo), attemptNo: 0, layer: 0, noQuestion: true);
@@ -144,15 +142,87 @@ void main() {
       expect(indicator(t), '2 / 3');
     });
 
-    testWidgets('"Yeni sayfa" kartı sona sayfa ekler ve akış oraya kayar', (t) async {
+    testWidgets('"Yeni sayfa" kartı geçerli sayfanın altına ekler; kaydırma yerinde kalır (G1b)', (t) async {
       final nb = await setup(t, pages: 2);
       await mount(t, nb);
       final st = t.state<NoteFlowViewState>(find.byType(NoteFlowView));
       st.scrollToPage(st.pages.last.id, animate: false);
       await wait(t);
+      final before = st.viewMatrix.clone();
       await t.tap(find.byKey(const Key('note-flow-add')));
       await wait(t, 14);
-      expect(indicator(t), '3 / 3');
+      expect(st.pages, hasLength(3));
+      expect(st.viewMatrix, before, reason: 'akış eklenen sayfaya zıplamaz');
+      expect(indicator(t), '2 / 3');
+    });
+
+    testWidgets('G1b: araya sayfa ekle, kaydır, yakınlaştır, çiz: eski çizgiler yerinde, yeni sayfa çizilebilir', (t) async {
+      final nb = await setup(t, pages: 2);
+      late List<InkNotePageRecord> pg;
+      await t.runAsync(() async {
+        pg = await repo.pages(nb);
+        await repo.setPageTemplate(pg[0].id, PageTemplate.grid);
+        pg = await repo.pages(nb);
+      });
+      await mount(t, nb);
+      final st = t.state<NoteFlowViewState>(find.byType(NoteFlowView));
+      Future<void> draw(Offset from) async {
+        final g = await t.startGesture(from, kind: PointerDeviceKind.stylus);
+        for (var i = 1; i <= 6; i++) {
+          await g.moveTo(from + Offset(i * 20.0, i * 8.0));
+        }
+        await g.up();
+        await t.pump();
+        await wait(t, 10);
+      }
+
+      Future<List<InkStroke>> rowsOf(InkNotePageRecord p) async {
+        late List<InkStroke> r;
+        await t.runAsync(() async {
+          r = await strokes.forPage(NotePageOwner(p.id, p.pageNo), attemptNo: 0, layer: 0, noQuestion: true);
+        });
+        return r;
+      }
+
+      // 1. sayfaya çiz; 1. sayfa görünürken "+ sayfa" (geçerli sayfanın altına).
+      await draw(t.getRect(find.byKey(const Key('note-page-ink')).first).center);
+      final first = (await rowsOf(pg[0])).single;
+      final before = st.viewMatrix.clone();
+      await t.tap(find.byKey(const Key('note-page-add-top')));
+      await wait(t, 14);
+      late List<InkNotePageRecord> now;
+      await t.runAsync(() async => now = await repo.pages(nb));
+      expect(now.map((p) => p.id).toList(), [pg[0].id, now[1].id, pg[1].id], reason: 'altına eklenir');
+      expect(now[1].template, pg[0].template, reason: 'aynı şablon');
+      expect((now[1].width, now[1].height), (pg[0].width, pg[0].height), reason: 'aynı boyut');
+      expect(st.viewMatrix, before, reason: 'kaydırma yerinde kalır');
+      expect(indicator(t), '1 / 3');
+
+      // Yeni sayfaya kaydır, yakınlaştır ve çiz.
+      st.scrollToPage(now[1].id, animate: false);
+      await wait(t);
+      st.zoomTo(2);
+      await wait(t);
+      await draw(const Offset(500, 700));
+      expect(await rowsOf(now[1]), hasLength(1), reason: 'yeni sayfa hemen çizilebilir');
+      // Eski çizgi aynı sayfada ve aynı koordinatlarda.
+      final again = (await rowsOf(pg[0])).single;
+      expect(again.id, first.id);
+      expect(again.points, first.points);
+      expect(await rowsOf(pg[1]), isEmpty);
+    });
+
+    testWidgets('menü "Sona sayfa ekle" akışta gerçekten sona ekler ve oraya kayar', (t) async {
+      final nb = await setup(t, pages: 3);
+      await mount(t, nb);
+      await t.tap(find.byKey(const Key('note-page-menu')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('note-page-add')));
+      await wait(t, 14);
+      late List<InkNotePageRecord> now;
+      await t.runAsync(() async => now = await repo.pages(nb));
+      expect(now, hasLength(4));
+      expect(indicator(t), '4 / 4');
     });
 
     testWidgets('görünüm anahtarı: tek sayfa ve kalıcılık', (t) async {
@@ -195,7 +265,9 @@ void main() {
       expect(find.byKey(const Key('note-flow-suggest')), findsOneWidget);
       await t.tap(find.byKey(const Key('note-flow-suggest')));
       await wait(t, 12);
-      expect(indicator(t), '2 / 2');
+      // G1b: sayfa eklenir ama akış zıplamaz (görünen sayfa 1 kalır).
+      expect(indicator(t), '1 / 2');
+      expect(st.pages, hasLength(2));
       expect(find.byKey(const Key('note-flow-suggest')), findsNothing);
     });
   });

@@ -33,9 +33,11 @@ package $package
 import android.app.Activity
 import android.graphics.Path
 import android.graphics.RectF
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -98,6 +100,9 @@ object KocumInkOverlay {
 class InkOverlay(activity: Activity, private val channel: MethodChannel) : FrameLayout(activity) {
     companion object {
         private const val TAG = "KocumInkOverlay"
+        /// Gecikme günlüğü etiketi (adb logcat -s KocumInk); yalnız Dart "Kalem giriş tanısı" açıkken yazar.
+        private const val LAT_TAG = "KocumInk"
+        private const val DIAG_EVERY = 8
         /// Kalem ACTION_CANCEL (avuç değince Goodix gönderir): çizgi KAYDEDİLİR (Flutter B yolundaki
         /// davranışın aynısı). FLAG_CANCELED (sistem "bu olay kasıtlı değil" dedi) ise atılır.
         const val CANCEL_KEEPS_STROKE = true
@@ -143,6 +148,35 @@ class InkOverlay(activity: Activity, private val channel: MethodChannel) : Frame
     private val arrived = HashSet<InProgressStrokeId>()
     private val pendingRelease = HashSet<InProgressStrokeId>()
 
+    // Gecikme ölçümü (kapalıyken sıfır iş): giriş olay zamanı -> sonraki karenin vsync'i.
+    // Ön tampon kareden bağımsız çizdiği için bu değer üst sınırdır; B'deki "giris->vsync" ile kıyaslanır.
+    private var diag = false
+    private val diagPending = ArrayList<Long>()
+    private var diagFramePosted = false
+    private var diagFrames = 0
+    private var diagStrokePoints = 0
+    private var diagStrokeStartMs = 0L
+    private val diagFrame = Choreographer.FrameCallback { frameNanos ->
+        diagFramePosted = false
+        if (diagPending.isNotEmpty()) {
+            val frameMs = frameNanos / 1000000
+            var worst = 0L
+            for (t in diagPending) if (frameMs - t > worst) worst = frameMs - t
+            val n = diagPending.size
+            diagPending.clear()
+            if ((diagFrames++ % DIAG_EVERY) == 0) Log.i(LAT_TAG, "yerel giris->vsync ms=" + worst + " n=" + n)
+        }
+    }
+
+    private fun diagInput(e: MotionEvent) {
+        val first = if (e.historySize > 0) e.getHistoricalEventTime(0) else e.eventTime
+        if (diagPending.size < 256) diagPending.add(first)
+        if (!diagFramePosted) {
+            diagFramePosted = true
+            Choreographer.getInstance().postFrameCallback(diagFrame)
+        }
+    }
+
     init {
         setMotionEventSplittingEnabled(false)
         addView(strokes, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -156,12 +190,18 @@ class InkOverlay(activity: Activity, private val channel: MethodChannel) : Frame
         applyMask()
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        applyMask()
+    }
+
     fun start() {
         try {
             strokes.eagerInit()
         } catch (t: Throwable) {
             Log.w(TAG, "eagerInit", t)
         }
+        Log.i(LAT_TAG, "yerel katman hazir yuzey=yerel-ink sdk=" + Build.VERSION.SDK_INT)
     }
 
     private fun makeBrush(): Brush {
@@ -187,14 +227,25 @@ class InkOverlay(activity: Activity, private val channel: MethodChannel) : Frame
     }
 
     /// Islak çizgi yalnız izinli bölgelerde ve maske dışında görünsün (araç çubuğunun üstüne çizilmesin).
+    /// DİKKAT: Ink'in `maskPath`'i mürekkebin GİZLENDİĞİ alandır (BlendMode.CLEAR ile silinir). Bu yüzden
+    /// verilen yol = tüm görünüm − sayfa bölgeleri + Flutter maskeleri. (v9.23'te tersi verilmişti: ıslak
+    /// çizgi tam sayfanın üstünde siliniyor, kalem kalkınca Flutter çizince beliriyordu. G1a.)
     private fun applyMask() {
+        val w = if (width > 0) width.toFloat() else 100000f
+        val h = if (height > 0) height.toFloat() else 100000f
         val path = Path()
-        for (r in regions) path.addRect(r, Path.Direction.CW)
-        if (masks.isNotEmpty()) {
-            val hole = Path()
-            for (r in masks) hole.addRect(r, Path.Direction.CW)
-            path.op(hole, Path.Op.DIFFERENCE)
+        path.addRect(RectF(0f, 0f, w, h), Path.Direction.CW)
+        if (regions.isNotEmpty()) {
+            val allowed = Path()
+            for (r in regions) allowed.addRect(r, Path.Direction.CW)
+            path.op(allowed, Path.Op.DIFFERENCE)
         }
+        if (masks.isNotEmpty()) {
+            val hidden = Path()
+            for (r in masks) hidden.addRect(r, Path.Direction.CW)
+            path.op(hidden, Path.Op.UNION)
+        }
+        // Bölge yokken tüm görünüm gizlenir (bilinçli): o durumda inRegion zaten hiçbir kalemi almaz.
         try {
             strokes.maskPath = path
         } catch (t: Throwable) {
@@ -235,6 +286,11 @@ class InkOverlay(activity: Activity, private val channel: MethodChannel) : Frame
                         val inkId = inkIds.remove((o as? Number)?.toInt() ?: continue) ?: continue
                         if (arrived.remove(inkId)) removeInk(inkId) else pendingRelease.add(inkId)
                     }
+                    result.success(null)
+                }
+                "setDiag" -> {
+                    diag = call.argument<Boolean>("on") ?: false
+                    if (!diag) diagPending.clear()
                     result.success(null)
                 }
                 "cancelCurrent" -> {
@@ -306,6 +362,12 @@ class InkOverlay(activity: Activity, private val channel: MethodChannel) : Frame
             inkIds[id] = inkId
             recordPoints(e, 0, r)
             channel.invokeMethod("strokeStart", mapOf("id" to id))
+            if (diag) {
+                diagStrokePoints = 0
+                diagStrokeStartMs = e.eventTime
+                diagInput(e)
+                Log.i(LAT_TAG, "yerel strokeStart mod=" + mode + " sizePx=" + sizePx + " sdk=" + Build.VERSION.SDK_INT)
+            }
             return true
         } catch (t: Throwable) {
             Log.e(TAG, "startStroke", t)
@@ -340,6 +402,10 @@ class InkOverlay(activity: Activity, private val channel: MethodChannel) : Frame
             limiter.record(e.getX(index) / density, e.getY(index) / density, e.eventTime)
             // Tahmin: kalem durduysa ya da yavaşsa verilmez (asılı tahmin kalmasın); hızlıysa
             // Ink'in tahmini olduğu gibi kullanılır (yol uzunluğunu kırpmak bu API'de yok).
+            if (diag) {
+                diagInput(e)
+                diagStrokePoints += e.historySize + 1
+            }
             val predicted = if (limiter.isStill()) null else predictor.predict()
             try {
                 strokes.addToStroke(e, penPointerId, id, predicted)
@@ -366,6 +432,8 @@ class InkOverlay(activity: Activity, private val channel: MethodChannel) : Frame
             Log.e(TAG, "finishStroke", t)
         }
         emitFinished(r)
+        if (diag && diagStrokeStartMs > 0) Log.i(LAT_TAG, "yerel strokeEnd noktalar=" + diagStrokePoints + " sure_ms=" + (e.eventTime - diagStrokeStartMs))
+        diagStrokeStartMs = 0L
         resetStroke()
     }
 

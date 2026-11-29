@@ -21,6 +21,8 @@ import 'package:kocum/features/notes/presentation/note_page_editor.dart';
 import 'package:kocum/features/notes/presentation/notebooks_screen.dart';
 import 'package:kocum/features/notes/presentation/page_template_painter.dart';
 
+import '../helpers/flush_until.dart';
+
 /// Silme yazımı geciken depo: akış güncellenmeden liste yine de hemen kalkmalı.
 class _SlowDeleteRepo extends InkNotebookRepository {
   _SlowDeleteRepo(super.db);
@@ -78,7 +80,7 @@ Future<void> _mountScreen(WidgetTester t, _H h, String nb) async {
 NotePageEditorState _editor(WidgetTester t) => t.state<NotePageEditorState>(find.byType(NotePageEditor));
 
 Future<void> _flush(WidgetTester t) async {
-  await t.runAsync(_editor(t).flush);
+  await flushUntil(t, _editor(t).flush);
   await t.pump();
 }
 
@@ -272,13 +274,13 @@ void main() {
 
     Future<void> undo() async {
       await t.tap(find.byKey(const Key('note-undo')));
-      await t.runAsync(_editor(t).flush);
+      await flushUntil(t, _editor(t).flush);
       await _wait(t, 2);
     }
 
     Future<void> redo() async {
       await t.tap(find.byKey(const Key('note-redo')));
-      await t.runAsync(_editor(t).flush);
+      await flushUntil(t, _editor(t).flush);
       await _wait(t, 2);
     }
 

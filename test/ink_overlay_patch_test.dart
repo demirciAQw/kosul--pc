@@ -45,6 +45,9 @@ void main() {
       '"setMask"',
       '"releaseStrokes"',
       '"cancelCurrent"',
+      '"setDiag"',
+      '"KocumInk"',
+      'Choreographer',
       '"strokeStart"',
       '"strokeFinished"',
       '"strokeCanceled"',
@@ -66,6 +69,14 @@ void main() {
     ]) {
       expect(kt, contains(s), reason: s);
     }
+    // G1a: Ink maskPath mürekkebin GİZLENDİĞİ alandır. Yol tüm görünümle başlar, sayfa bölgeleri
+    // ÇIKARILIR (DIFFERENCE), Flutter maskeleri EKLENİR (UNION); boyut değişince yeniden kurulur.
+    final mask = kt.substring(kt.indexOf('private fun applyMask()'), kt.indexOf('strokes.maskPath = path'));
+    expect(mask, contains('RectF(0f, 0f, w, h)'));
+    expect(mask.indexOf('Path.Op.DIFFERENCE'), lessThan(mask.indexOf('Path.Op.UNION')));
+    expect(RegExp(r'for \(r in regions\) allowed\.addRect').hasMatch(mask), isTrue);
+    expect(RegExp(r'for \(r in masks\) hidden\.addRect').hasMatch(mask), isTrue);
+    expect(kt, contains('override fun onSizeChanged'));
     int count(String c) => c.allMatches(kt).length;
     expect(count('{'), count('}'));
     expect(count('('), count(')'));

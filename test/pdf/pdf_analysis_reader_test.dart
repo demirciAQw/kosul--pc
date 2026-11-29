@@ -181,6 +181,17 @@ void main() {
     expect(find.text('1 / 3'), findsOneWidget);
   });
 
+  testWidgets('analiz modunda analiz çubuğu, katman hapı ve bölge düğmesi üst üste binmez', (t) async {
+    await open(t, analysis: true);
+    await settle(t, 400);
+    final bar = t.getRect(find.byKey(const Key('analysis-bar')));
+    final pill = t.getRect(find.byKey(const Key('pdf-layer-nav')));
+    final region = t.getRect(find.byKey(const Key('pdf-region-button')));
+    expect(bar.overlaps(pill), isFalse, reason: 'hap analiz çubuğunu örtmemeli');
+    expect(pill.overlaps(region), isFalse, reason: 'bölge düğmesi hapı örtmemeli');
+    expect(bar.overlaps(region), isFalse);
+  });
+
   testWidgets('analiz=1 ile açılır; panelden dokununca sayfaya gider; sonraki/önceki yanlış', (t) async {
     await open(t, analysis: true);
     await settle(t, 400);

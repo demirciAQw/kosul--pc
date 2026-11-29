@@ -7,7 +7,7 @@ Dal: `tablet-1`. Her adım: saat, sonuç, ölçüm, "kullanıcı elle denesin".
 - `tool/gece_patch.dart`: debug derleme `.gece` son ekiyle ve "Koçum (deneme)" adıyla çıkar; release `com.kocum.kocum` / "Koçum" kalır. Testli (4 test). `flutter build apk --debug` gerçekten derlendi; `aapt2` ile doğrulandı: `com.kocum.kocum.gece`, "Koçum (deneme)".
 - 340 test geçti. `flutter analyze` hata vermiyor (eski bilgi/uyarılar duruyor).
 - Not: `flutter build --profile` son ek almaz (Flutter profile'ı kendi kopyalar); kullanılmıyor, derlenmedi.
-- **Tablet `unauthorized`:** `adb devices` PADH10005831 için yetki istiyor. Tablete ölçüm yapılamadı.
+- **Tablet `unauthorized`:** `adb devices` <tablet-seri> için yetki istiyor. Tablete ölçüm yapılamadı.
 
 ### kullanıcı elle denesin
 - Tablette USB hata ayıklama iznini onayla (açılan "bu bilgisayara izin ver" penceresi), sonra `adb devices` "device" göstermeli.
@@ -144,7 +144,7 @@ Dal: `tablet-1`. Her adım: saat, sonuç, ölçüm, "kullanıcı elle denesin".
 ## ÖZET (22.11.2026)
 Sürümler v9.0 → v9.10.3, 8 şema artışı (14 → 19 + question_cards/ink_strokes sütunları = şema 19), tüm testler yeşil (752), debug ve release (R8) APK derlendi, Linux debug derlendi. Her adım bağımsız `inceleyici`'den geçti; bulunan veri kaybı yolları düzeltildi (alan silgisi, kement ekran/DB ayrışması, defter BLOB'u, kart silme).
 - Release APK 78,9 MB (önceki release 66,0 MB): +12,9 MB. Ink (`libink.so` ≈ 1,3 MB/ABI) + PDFium (`libpdfium.so` 6,6 MB, arm64) ve geçişli paketler.
-- **Yapılamayan: tablet ölçümleri.** `adb devices` PADH10005831 için hep `unauthorized` kaldı. Hiçbir şey gerçek kalemle/gerçek tablette denenmedi: kalem gecikmesi, avuç, `radiusMajor` eşiği, basılı tutma süresi, 2560×1600 görünüm, uzun PDF belleği.
+- **Yapılamayan: tablet ölçümleri.** `adb devices` <tablet-seri> için hep `unauthorized` kaldı. Hiçbir şey gerçek kalemle/gerçek tablette denenmedi: kalem gecikmesi, avuç, `radiusMajor` eşiği, basılı tutma süresi, 2560×1600 görünüm, uzun PDF belleği.
 - T1 seçimi: ölçüm olmadığı için Android'de A (yerel Ink), diğer platformlarda B. Ama okuyucu ve defter şimdilik B (saf Flutter) kullanıyor: A'da parmakla kaydırma/yakınlaştırma yok. A/B kararı elle karşılaştırmaya bağlı.
 
 ### kullanıcı için sıralı yapılacaklar

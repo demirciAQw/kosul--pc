@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show ValueListenable, visibleForTesting;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerDownEvent;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -302,6 +302,21 @@ class NoteFlowViewState extends ConsumerState<NoteFlowView>
       ..reset()
       ..addListener(tick)
       ..forward();
+  }
+
+  /// Şimdiki görünüm dönüşümü (kaydırma + zum); kopya.
+  @visibleForTesting
+  Matrix4 get viewMatrix => _transform.value.clone();
+
+  /// Zumu [z] yapar; görünen sayfanın üstü yerinde kalır.
+  @visibleForTesting
+  void zoomTo(double z) {
+    final c = _current;
+    final t = _transform.value.getTranslation();
+    _transform.value = Matrix4.identity()
+      ..translateByDouble(t.x, t.y, 0, 1)
+      ..scaleByDouble(z, z, z, 1);
+    if (c != null) scrollToPage(c, animate: false);
   }
 
   bool get _isFit => _transform.value.getMaxScaleOnAxis() == 1 && _transform.value.getTranslation().x == 0;

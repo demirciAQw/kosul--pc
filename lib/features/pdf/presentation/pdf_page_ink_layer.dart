@@ -6,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../ink/data/ink_b_controller.dart';
+import '../../ink/data/ink_latency_probe.dart';
 import '../../ink/data/ink_outline.dart';
 import '../../ink/domain/hold_detector.dart';
 import '../../ink/domain/ink_models.dart';
@@ -269,6 +270,7 @@ class PdfPageInkLayerState extends State<PdfPageInkLayer> {
       return;
     }
     _last = _point(e);
+    InkLatencyProbe.instance.onInput(e.timeStamp);
     _ctl.beginStroke(_last!, eraser: e.kind == PointerDeviceKind.invertedStylus);
     _holdStart(e.kind == PointerDeviceKind.invertedStylus);
   }
@@ -444,6 +446,7 @@ class PdfPageInkLayerState extends State<PdfPageInkLayer> {
     }
     _showCursor(_box!.globalToLocal(e.position));
     _last = _point(e);
+    InkLatencyProbe.instance.onInput(e.timeStamp);
     if (_shape.value != null) return; // şekil sabitlendi; kalem kalkana dek bekler
     _ctl.addPoint(_last!);
     if (_holdTimer != null) {

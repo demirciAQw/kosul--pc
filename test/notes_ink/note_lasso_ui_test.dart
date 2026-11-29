@@ -15,6 +15,8 @@ import 'package:kocum/features/notes/data/ink_notebook_repository.dart';
 import 'package:kocum/features/notes/presentation/ink_notebook_screen.dart';
 import 'package:kocum/features/notes/presentation/note_page_editor.dart';
 
+import '../helpers/flush_until.dart';
+
 class _H {
   _H(this.db, this.repo, this.strokes);
   final AppDatabase db;
@@ -61,7 +63,7 @@ Future<void> _mountScreen(WidgetTester t, _H h, String nb) async {
 NotePageEditorState _editor(WidgetTester t) => t.state<NotePageEditorState>(find.byType(NotePageEditor));
 
 Future<void> _flush(WidgetTester t) async {
-  await t.runAsync(_editor(t).flush);
+  await flushUntil(t, _editor(t).flush);
   await t.pump();
 }
 

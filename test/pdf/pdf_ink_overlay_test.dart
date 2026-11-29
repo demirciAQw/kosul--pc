@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kocum/core/database/app_database.dart';
+import 'package:kocum/core/pen_diag.dart';
 import 'package:kocum/features/ink/data/ink_overlay_codec.dart';
 import 'package:kocum/features/ink/data/ink_overlay_controller.dart';
 import 'package:kocum/features/ink/data/ink_overlay_host.dart';
@@ -123,9 +124,10 @@ void main() {
     await t.pump();
     expect(env.lastMode, 'off');
     s.setSelecting(false);
+    // Şekil düzeltme yerel yolda da çalışır (çizgi bitince `acceptOverlayStroke` tanır): mod kapanmaz.
     s.setShapeSnap(true);
     await t.pump();
-    expect(env.lastMode, 'off');
+    expect(env.lastMode, 'pen');
     s.setShapeSnap(false);
     s.setInkInputOff(true);
     await t.pump();
@@ -133,6 +135,28 @@ void main() {
     s.setInkInputOff(false);
     await t.pump();
     expect(env.lastMode, 'pen');
+  });
+
+  testWidgets('gecikme günlüğü (setDiag) yalnız Kalem giriş tanısı açıkken yerele bildirilir; yüzey notu yazılır', (t) async {
+    final lines = <String>[];
+    final oldSink = PenDiag.sink;
+    PenDiag.sink = lines.add;
+    PenDiag.enabled = true;
+    addTearDown(() {
+      PenDiag.enabled = false;
+      PenDiag.sink = oldSink;
+    });
+    final env = await _setup(t);
+    await t.pump();
+    expect((env.of(inkOverlaySetDiag).last.arguments as Map)['on'], isTrue);
+    expect(lines, contains('KocumInk not yuzey=yerel-ink'));
+    env.session.setBrush(const InkBrush(tool: InkTool.eraser, width: 8));
+    await t.pump();
+    expect(lines.any((l) => l.startsWith('KocumInk not yuzey=flutter-B')), isTrue);
+    PenDiag.enabled = false;
+    env.session.setBrush(const InkBrush());
+    await t.pump();
+    expect((env.of(inkOverlaySetDiag).last.arguments as Map)['on'], isFalse);
   });
 
   testWidgets('sayfa dikdörtgeni fiziksel pikselle bildirilir, değişmeyince tekrar gitmez', (t) async {

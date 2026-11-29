@@ -29,6 +29,7 @@ class InkOverlayController {
   ({InkOverlayFamily family, int argb, double sizePx, double epsilon})? _brush;
   List<Rect>? _regions;
   List<Rect>? _mask;
+  bool? _diag;
 
   /// Yerelde katman var mı; sonucu [available]'a yazar.
   Future<bool> probe() async {
@@ -48,6 +49,7 @@ class InkOverlayController {
     _brush = null;
     _regions = null;
     _mask = null;
+    _diag = null;
   }
 
   Future<void> _onNativeCall(MethodCall call) async {
@@ -65,6 +67,13 @@ class InkOverlayController {
         if (e is MissingPluginException) _available = false;
       }),
     );
+  }
+
+  /// Yerel gecikme günlüğü (`KocumInk` logcat etiketi) açık mı; değişmediyse gitmez.
+  void setDiag(bool on) {
+    if (_diag == on) return;
+    _diag = on;
+    _invoke(inkOverlaySetDiag, encodeSetDiag(on));
   }
 
   void setMode(InkOverlayMode mode) {
