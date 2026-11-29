@@ -12,12 +12,31 @@ import '../features/anlik/domain/anlik.dart';
 import '../features/anlik/domain/markdown_export.dart';
 import '../features/anlik/domain/mentions.dart';
 import '../features/anlik/domain/save_anlik.dart';
+import '../features/koc/data/koc_araclari.dart';
+import '../features/koc/data/koc_gizli_deposu.dart';
+import '../features/koc/domain/koc_ara.dart';
+import '../features/koc/domain/koc_gizli.dart';
 import '../features/ledger/domain/change_view.dart';
 
 /// `kocum` komut satırı aracı: Claude'un Koçum verisine eli. Her yazma
 /// `kaynak: claude` ve oturum kimliğiyle deftere geçer; böylece geri alınabilir.
 /// Çıktı JSON'dur (stdout); hata iletisi stderr'e `{"hata": …}` olarak gider.
 /// Dönüş kodu: 0 tamam, 1 işlem hatası, 2 kullanım hatası.
+
+/// `sorgu` izin listesi: gizli kayıttan bağımsız okunabilen tablolar.
+const sorguHerZamanIzinli = {
+  'curriculum_nodes', 'books', 'content_nodes', 'study_plans', 'plan_tasks', 'study_sessions',
+  'session_items', 'mock_exams', 'mock_exam_sections', 'test_results', 'ink_folders',
+};
+
+/// Koçtan gizlenebilen içerik tabloları ve bunlara bağlı TÜM yan tablolar: gizli kayıt varken reddedilir
+/// (ör. `ocr_results.full_text`, `ink_page_items.payload`, `ink_strokes`, kişi/etiket bağları).
+const sorguGizliyleKapali = {
+  'question_cards', 'review_states', 'ocr_results', 'question_card_tags', 'note_photos', 'study_notes',
+  'anlik_notes', 'anlik_note_tags', 'anlik_note_people', 'anlik_links', 'people', 'tags',
+  'ink_notebooks', 'ink_note_pages', 'ink_page_text', 'ink_page_items', 'ink_page_links',
+  'ink_page_tags', 'ink_page_people', 'ink_strokes', 'ink_notebook_tags', 'ink_notebook_people',
+};
 
 class CliException implements Exception {
   const CliException(this.message, {this.usage = false});
@@ -29,7 +48,13 @@ const kocumUsage = '''
 kocum <komut> [argümanlar]
 
 Okuma:
-  sorgu "<SELECT …>"            salt okunur sorgu, JSON çıktı (--limit N)
+  sorgu "<SELECT …>"            salt okunur sorgu, JSON çıktı (--limit N); sağlık, koç, defter tabloları
+                                ve (gizli kayıt varken) not/soru/sayfa tabloları OKUNMAZ
+  ozet [--json]                 koç özeti (her metrikte n; eşik altı "veri yetersiz")
+  iliski                        çalışma/ruh hali ilişkileri (n < 21 hesaplanmaz; nedensellik değildir)
+  ara <metin> [--limit N]       anlık not, soru, sayfa metni, koç sohbetinde ara (gizliler hariç)
+  gizli liste                   koçtan gizlenen kayıtlar
+  okuma-gunlugu [--limit N]     koça/araçlara hangi veri türü ne kadar verildi
   oturumlar                     Claude oturumları ve değişiklik sayıları
   disa-aktar <klasör>           notları ve günlük özetleri Markdown yaz
 
@@ -42,6 +67,8 @@ Yazma (hepsi kaynak: claude, geri alınabilir):
   bagla <not> <not:<id> | soru:<id>>
   duzelt <tablo> <id> <alan> <değer>
   sil-oner <tablo> <id> [--neden "…"]           silmez, yalnızca işaretler
+  gizli ekle <tablo> <id>                       koçtan gizler (anlik_notes, question_cards, ink_note_pages,
+                                                koc_sohbet, koc_hakkimda); KALDIRMA yalnız uygulamada
   geri-al <değişiklik-id> | geri-al --oturum X
 
 Genel: --oturum X (ya da KOCUM_OTURUM) yazmaları bir oturuma toplar; yoksa claude-<bugün>.
@@ -139,6 +166,11 @@ class _Cli {
 
   Future<Map<String, Object?>> run(String cmd) => switch (cmd) {
         'sorgu' => _query(),
+        'ozet' => _ozet(),
+        'iliski' => _iliski(),
+        'ara' => _ara(),
+        'gizli' => _gizli(),
+        'okuma-gunlugu' => _okumaGunlugu(),
         'oturumlar' => _sessions(),
         'disa-aktar' => _export(),
         'not-ekle' => _write(_addNote),
@@ -173,6 +205,7 @@ class _Cli {
     if (!RegExp(r'^(select|with)\b', caseSensitive: false).hasMatch(sql)) {
       throw const CliException('Yalnızca SELECT sorgusu çalışır (salt okunur).', usage: true);
     }
+    await _queryGuard(sql);
     final limit = int.tryParse(args.opts['limit'] ?? '') ?? 1000;
     await db.customStatement('PRAGMA query_only = ON');
     try {
@@ -186,6 +219,99 @@ class _Cli {
     } finally {
       await db.customStatement('PRAGMA query_only = OFF');
     }
+  }
+
+  /// `sorgu` kapısı (İZİN LİSTESİ): sağlık/koç/defter tabloları ve `main.`/`temp.` nitelemeleri
+  /// hep reddedilir; `FROM`/`JOIN` sonrası her tablo adı ve sorguda geçen her bilinen tablo adı
+  /// izin listesinde olmalı. Gizli kayıt varken koçtan gizlenebilir içerik tabloları VE bunlara
+  /// bağlı yan tablolar (metin, tanıdık, etiket, çizgi...) da reddedilir (gizli süzgeci SQL'e girmez).
+  Future<void> _queryGuard(String sql) async {
+    final yasak = RegExp(r'\b(saglik_\w*|koc_\w*|degisiklikler|cakismalar|sqlite_\w*|(main|temp)\s*\.)', caseSensitive: false);
+    final m = yasak.firstMatch(sql);
+    if (m != null) {
+      throw CliException('Bu tablo/ad `sorgu` ile okunamaz: ${m.group(0)!.trim()}. Koç verisi için ozet, iliski, ara komutları var.', usage: true);
+    }
+    final temiz = sql.replaceAll(RegExp(r"'(?:[^']|'')*'"), "''").toLowerCase();
+    final cte = {for (final x in RegExp(r'\b(\w+)\s*(?:\([^()]*\))?\s+as\s*\(').allMatches(temiz)) x.group(1)!};
+    final bilinen = {for (final t in db.allTables) t.actualTableName.toLowerCase()};
+    final adlar = <String>{
+      for (final x in RegExp(r'\b(?:from|join)\s+["`\[]?(\w+)').allMatches(temiz)) x.group(1)!,
+      for (final x in RegExp(r'\w+').allMatches(temiz))
+        if (bilinen.contains(x.group(0)!)) x.group(0)!,
+    }..removeAll(cte);
+    var gizliVar = false;
+    var gizliBakildi = false;
+    for (final ad in adlar) {
+      if (sorguHerZamanIzinli.contains(ad)) continue;
+      if (sorguGizliyleKapali.contains(ad)) {
+        if (!gizliBakildi) {
+          gizliVar = await KocGizliDeposu(db).sayi() > 0;
+          gizliBakildi = true;
+        }
+        if (gizliVar) throw const CliException('Gizli kayıt var; bu tabloyu `ara`/`ozet` ile oku.', usage: true);
+        continue;
+      }
+      throw CliException('Bu tablo/ad `sorgu` ile okunamaz: $ad. Koç verisi için ozet, iliski, ara komutları var.', usage: true);
+    }
+  }
+
+  KocAraclari get _araclar => KocAraclari(db, kanal: 'cli', clock: clock);
+
+  Future<Map<String, Object?>> _ozet() async {
+    final t = await _araclar.ozet();
+    return args.flags.contains('json') ? {'satirlar': t.split('\n')} : {'ozet': t};
+  }
+
+  Future<Map<String, Object?>> _iliski() async => {'iliski': await _araclar.iliski()};
+
+  Future<Map<String, Object?>> _ara() async {
+    final q = args.pos.join(' ').trim();
+    if (q.isEmpty) throw const CliException('Eksik argüman: aranacak metin.', usage: true);
+    if (araKelimeleri(q).isEmpty) throw const CliException('Aranacak metin harf ya da rakam içermeli.', usage: true);
+    final lim = int.tryParse(args.opts['limit'] ?? '');
+    final r = await _araclar.ara(q, sinir: lim);
+    return {'sayi': r.length, 'sonuclar': [for (final p in r) p.toJson()]};
+  }
+
+  Future<Map<String, Object?>> _gizli() async {
+    final deposu = KocGizliDeposu(db, clock: clock);
+    switch (args.need(0, 'liste | ekle')) {
+      case 'liste':
+        final l = await deposu.liste();
+        return {'sayi': l.length, 'gizli': [for (final g in l) {'tablo': g.tablo, 'id': g.satirId}]};
+      case 'ekle':
+        final tablo = args.need(1, 'tablo');
+        final id = args.need(2, 'id');
+        if (!gizlenebilirTablolar.contains(tablo)) {
+          throw CliException('Bu tablo gizlenemez: $tablo. Olabilecekler: ${(gizlenebilirTablolar.toList()..sort()).join(', ')}.', usage: true);
+        }
+        await ledger.ensureReady(defaultSource: 'pc');
+        await ledger.withSource('claude', session: session, body: () => deposu.ekle(tablo, id));
+        return {'tamam': true, 'gizli': '$tablo:$id'};
+      default:
+        throw const CliException('gizli liste | gizli ekle <tablo> <id> (kaldırma yalnız uygulamada).', usage: true);
+    }
+  }
+
+  Future<Map<String, Object?>> _okumaGunlugu() async {
+    final lim = (int.tryParse(args.opts['limit'] ?? '') ?? 50).clamp(1, 500);
+    final rows = await db.customSelect(
+      'SELECT zaman, kanal, komut, turler, adet FROM koc_okuma_gunlugu ORDER BY zaman DESC, id DESC LIMIT ?',
+      variables: [Variable<int>(lim)],
+    ).get();
+    return {
+      'sayi': rows.length,
+      'satirlar': [
+        for (final r in rows)
+          {
+            'zaman': isoDateTime(DateTime.fromMillisecondsSinceEpoch(r.read<int>('zaman') * 1000)),
+            'kanal': r.read<String>('kanal'),
+            'komut': r.read<String>('komut'),
+            'turler': jsonDecode(r.read<String>('turler')),
+            'adet': jsonDecode(r.read<String>('adet')),
+          },
+      ],
+    };
   }
 
   Future<Map<String, Object?>> _sessions() async {
@@ -212,7 +338,8 @@ class _Cli {
   Future<Map<String, Object?>> _export() async {
     final dir = Directory(args.need(0, 'klasör'));
     await dir.create(recursive: true);
-    final notes = await repo.allNotes();
+    final gizli = await KocGizliDeposu(db).hepsi();
+    final notes = [for (final n in await repo.allNotes()) if (!gizli.gizliMi('anlik_notes', n.id)) n];
     final tags = await repo.allTags();
     final people = await repo.allPeople();
     var files = 0;
@@ -372,7 +499,7 @@ class _Cli {
     final field = args.need(2, 'alan');
     final raw = args.need(3, 'değer');
     final t = ledger.syncTables.where((t) => t.actualTableName == table).firstOrNull;
-    if (t == null) throw CliException('Bu tablo düzeltilemez: $table');
+    if (t == null || table.startsWith('koc_')) throw CliException('Bu tablo düzeltilemez: $table');
     final pk = t.$primaryKey.single.$name;
     if (field == pk) throw const CliException('Kimlik değiştirilemez.');
     final info = await db.customSelect('PRAGMA table_info("$table")').get();
@@ -409,7 +536,7 @@ class _Cli {
     final table = args.need(0, 'tablo');
     final id = args.need(1, 'id');
     final t = ledger.syncTables.where((t) => t.actualTableName == table).firstOrNull;
-    if (t == null) throw CliException('Bu tablo için öneri yazılamaz: $table');
+    if (t == null || table.startsWith('koc_')) throw CliException('Bu tablo için öneri yazılamaz: $table');
     final pk = t.$primaryKey.single.$name;
     final exists = await db.customSelect('SELECT 1 FROM "$table" WHERE "$pk" = ?', variables: [Variable<String>(id)]).get();
     if (exists.isEmpty) throw CliException('$table içinde $id bulunamadı.');
@@ -426,7 +553,15 @@ class _Cli {
     await ledger.ensureReady(defaultSource: 'pc');
     final s = args.opts['oturum'];
     if (s != null) {
-      final r = await ledger.undoSession(s);
+      // Koç tabloları (gizlilik, sohbet) CLI'dan geri alınmaz: yalnız uygulamada.
+      final claude = await ledger.history(session: s, source: 'claude', limit: 100000);
+      final undone = await ledger.undoneIds();
+      final r = <UndoResult, int>{};
+      for (final c in claude) {
+        if (undone.contains(c.id) || c.table.startsWith('koc_')) continue;
+        final x = await ledger.undoChange(c.id);
+        r[x] = (r[x] ?? 0) + 1;
+      }
       return {
         'tamam': true,
         'oturum': s,
@@ -435,6 +570,9 @@ class _Cli {
       };
     }
     final id = args.need(0, 'değişiklik kimliği (ya da --oturum X)');
+    final ch = (await ledger.history(source: 'claude', limit: 1000000)).where((c) => c.id == id).firstOrNull;
+    if (ch == null) throw CliException('Değişiklik bulunamadı ya da Claude\'a ait değil: $id');
+    if (ch.table.startsWith('koc_')) throw CliException('Koç kayıtları CLI ile geri alınamaz (yalnız uygulamada): $id');
     final r = await ledger.undoChange(id);
     if (r == UndoResult.notFound) throw CliException('Değişiklik bulunamadı: $id');
     return {'tamam': r == UndoResult.done, 'sonuc': r.name};

@@ -6,6 +6,10 @@ abstract final class AppRoutes {
   static const mockExams = '/mock';
   static const insights = '/insights';
   static const anlikTab = '/anlik';
+  static const koc = '/koc';
+  static const kocHakkimda = '/koc/hakkimda';
+  static const kocGizli = '/koc/gizli';
+  static const kocOkuma = '/koc/okuma';
   static const tools = '/tools';
   static const practiceTest = '/tools/test';
   static const sendToComputer = '/tools/computer';

@@ -130,13 +130,12 @@ final deepAnalysisProvider = Provider<AsyncValue<DeepAnalysis>>((ref) {
   return lines.isEmpty ? null : (prompt: lines.last.trim(), hasStatements: false);
 }
 
-/// Soru kökü analizi: okunmuş soru cümleleri + kartın durumu ve hata nedeni.
-final stemReportProvider = Provider<StemReport?>((ref) {
-  final cards = ref.watch(allQuestionsProvider).value;
-  final records = ref.watch(ocrRecordsProvider).value;
-  if (cards == null || records == null) return null;
+/// Soru kökü analizi girdisi: [hidden] ("Koçtan gizle") kartlar HİÇ örneklenmez, böylece
+/// `t.example` gibi alanlar gizli sorunun kökünü yazamaz.
+StemReport analyzeStemsOf(Iterable<QuestionCard> cards, Map<String, OcrRecord> records, {Set<String> hidden = const {}}) {
   final samples = <StemSample>[];
   for (final c in cards) {
+    if (hidden.contains(c.id)) continue;
     final r = records[OcrJob.questionId(c.id)];
     if (r == null || !r.ok || r.imagePath != c.questionImage) continue;
     final p = questionPromptOf(r);
@@ -150,4 +149,12 @@ final stemReportProvider = Provider<StemReport?>((ref) {
     ));
   }
   return analyzeStems(samples);
+}
+
+/// Soru kökü analizi: okunmuş soru cümleleri + kartın durumu ve hata nedeni.
+final stemReportProvider = Provider<StemReport?>((ref) {
+  final cards = ref.watch(allQuestionsProvider).value;
+  final records = ref.watch(ocrRecordsProvider).value;
+  if (cards == null || records == null) return null;
+  return analyzeStemsOf(cards, records);
 });

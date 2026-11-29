@@ -5,7 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../features/question_bank/question_bank_providers.dart';
 import 'tablet.dart';
 
-/// Alt gezinme çubuğu: Anlık, Kitaplar, Defter, Deneme, Analiz.
+/// Alt gezinme çubuğu: Anlık, Kitaplar, Defter, Deneme, Analiz, Koç.
 /// Ana ekran (eski "Bugün") çubukta değil: sekmelerdeki logoya basınca açılır.
 /// Araçlar, Ayarlar'dan açılır. Planlar ve oturum geçmişi ana ekrandan.
 class AppShell extends ConsumerWidget {
@@ -23,7 +23,7 @@ class AppShell extends ConsumerWidget {
 
     // Tablet: alt çubuk yerine sol ray (telefon düzeni aşağıda, aynen).
     if (isTabletContext(context)) {
-      // Dallar: 0 Bugün, 1 Anlık (Notlar), 2 Kitaplar, 3 Soru defteri, 4 Deneme, 5 Analiz.
+      // Dallar: 0 Bugün, 1 Anlık (Notlar), 2 Kitaplar, 3 Soru defteri, 4 Deneme, 5 Analiz, 6 Koç.
       final selected = switch (shell.currentIndex) {
         1 => RailItem.notlar,
         3 => RailItem.soruDefteri,
@@ -63,6 +63,7 @@ class AppShell extends ConsumerWidget {
             selectedWidget: badge(Icons.collections_bookmark_rounded)),
         dest(Icons.assignment_outlined, Icons.assignment_rounded, 'Deneme'),
         dest(Icons.insights_outlined, Icons.insights_rounded, 'Analiz'),
+        dest(Icons.forum_outlined, Icons.forum, 'Koç'),
       ],
     );
 

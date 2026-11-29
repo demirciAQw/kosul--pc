@@ -6,6 +6,9 @@ import '../cli/kocum_cli.dart';
 import '../core/database/app_database.dart';
 import '../core/database/health_tables.dart';
 import '../core/text/turkish_text.dart';
+import '../features/koc/data/koc_araclari.dart';
+import '../features/koc/data/koc_okuma_gunlugu.dart';
+import '../features/koc/domain/koc_ara.dart';
 import 'mcp_server.dart';
 
 /// Açıldıktan sonra bağlantıyı salt okunur yapar. Açılışta Drift göç/defter
@@ -18,7 +21,8 @@ Future<void> lockReadOnly(AppDatabase db) async {
 const _maxLimit = 100;
 
 /// Araçların dokunabileceği tablolar (belgeleme + test için). Sağlık tabloları
-/// ([healthTables]) burada ve hiçbir sorguda geçmez.
+/// ([healthTables]) burada ve hiçbir sorguda geçmez. Araçlar `koc_gizli` ile gizlenen soru/not
+/// satırlarını hiçbir listede ve sayıda (`ozet` dahil) göstermez; `koc_gizli` yalnız bu süzgeç için okunur.
 const mcpReadTables = {
   'question_cards',
   'curriculum_nodes',
@@ -108,6 +112,14 @@ List<McpTool> buildKocumTools(
     return [for (final x in r) Map<String, Object?>.from(x.data)];
   }
 
+  // Salt okumada bağlantı `query_only`: günlük satırı için kilit yalnız o INSERT'te açılır.
+  final araclar = KocAraclari(
+    db,
+    kanal: 'mcp',
+    gunluk: write ? DbOkumaGunlugu(db, clock: now) : KilitliDbOkumaGunlugu(db, clock: now),
+    clock: now,
+  );
+
   final tools = <McpTool>[
     McpTool(
       name: 'ozet',
@@ -115,16 +127,18 @@ List<McpTool> buildKocumTools(
       inputSchema: _obj(const {}),
       run: (_) async {
         Future<int> count(String sql) async => _int((await rows(sql, const [])).first['n']) ?? 0;
-        final byStatus = await rows('SELECT status, COUNT(*) AS n FROM question_cards GROUP BY status', const []);
+        const qGizliDegil = "NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'question_cards:' || question_cards.id)";
+        const nGizliDegil = "NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'anlik_notes:' || anlik_notes.id)";
+        final byStatus = await rows('SELECT status, COUNT(*) AS n FROM question_cards WHERE $qGizliDegil GROUP BY status', const []);
         return {
           'sorular': {
-            'toplam': await count('SELECT COUNT(*) AS n FROM question_cards'),
+            'toplam': await count('SELECT COUNT(*) AS n FROM question_cards WHERE $qGizliDegil'),
             'duruma_gore': {for (final r in byStatus) r['status'].toString(): r['n']},
           },
           'denemeler': await count('SELECT COUNT(*) AS n FROM mock_exams'),
           'oturumlar': await count('SELECT COUNT(*) AS n FROM study_sessions'),
           'kitaplar': await count('SELECT COUNT(*) AS n FROM books'),
-          'anlik_notlar': await count('SELECT COUNT(*) AS n FROM anlik_notes'),
+          'anlik_notlar': await count('SELECT COUNT(*) AS n FROM anlik_notes WHERE $nGizliDegil'),
         };
       },
     ),
@@ -142,7 +156,7 @@ List<McpTool> buildKocumTools(
       run: (a) async {
         final status = _str(a, 'durum') ?? 'wrong';
         if (!const {'wrong', 'blank', 'correct', 'hepsi'}.contains(status)) throw const McpToolError('Geçersiz durum.');
-        final where = <String>[];
+        final where = <String>["NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'question_cards:' || c.id)"];
         final vars = <Variable>[];
         if (status != 'hepsi') {
           where.add('c.status = ?');
@@ -216,7 +230,8 @@ List<McpTool> buildKocumTools(
           "SELECT c.subject AS ders, COALESCE(c.topic_text, n.title, '(konu yok)') AS konu, "
           "SUM(c.status = 'wrong') AS yanlis, SUM(c.status = 'blank') AS bos, SUM(c.status = 'correct') AS dogru, "
           'COUNT(*) AS toplam FROM question_cards c LEFT JOIN curriculum_nodes n ON n.id = c.meb_node_id '
-          '${ders == null ? '' : 'WHERE c.subject = ?'} GROUP BY c.subject, konu '
+          "WHERE NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'question_cards:' || c.id) "
+          '${ders == null ? '' : 'AND c.subject = ?'} GROUP BY c.subject, konu '
           'ORDER BY yanlis DESC, toplam DESC LIMIT ?',
           [if (ders != null) Variable<String>(ders), Variable<int>(_limit(a, def: 30))],
         );
@@ -276,7 +291,8 @@ List<McpTool> buildKocumTools(
     ),
     McpTool(
       name: 'ara',
-      description: 'Soru kartlarında ve anlık notlarda metin arar (Türkçe duyarsız: İ/ı, büyük/küçük).',
+      description: 'Anlık not, soru kartı, el yazısı sayfa metni ve koç sohbetinde arar (Türkçe duyarsız: İ/ı, büyük/küçük). '
+          '"Koçtan gizle" ile gizlenenler çıkmaz. Her çağrı okuma günlüğüne yazılır.',
       inputSchema: _obj({
         'sorgu': {'type': 'string', 'description': 'Aranacak metin.'},
         'en_cok': _pageProps['en_cok'],
@@ -284,38 +300,24 @@ List<McpTool> buildKocumTools(
       run: (a) async {
         final q = _str(a, 'sorgu');
         if (q == null) throw const McpToolError('"sorgu" gerekli.');
-        final norm = normalizeTr(q);
-        if (norm.trim().isEmpty) throw const McpToolError('Aranacak metin harf ya da rakam içermeli.');
-        final p = '%${_likeEscape(norm)}%';
-        final lim = _limit(a, def: 10);
-        final cards = await rows(
-          "SELECT id, status, subject, COALESCE(topic_text,'') AS konu, note, created_at FROM question_cards "
-          "WHERE search_text LIKE ? ESCAPE '\\' ORDER BY created_at DESC LIMIT ?",
-          [Variable<String>(p), Variable<int>(lim)],
-        );
-        final notes = await rows(
-          "SELECT id, body, subject, created_at FROM anlik_notes WHERE search_text LIKE ? ESCAPE '\\' "
-          'ORDER BY created_at DESC LIMIT ?',
-          [Variable<String>(p), Variable<int>(lim)],
-        );
-        return {
-          'sorular': [
-            for (final x in cards)
-              {
-                'id': x['id'],
-                'durum': x['status'],
-                'ders': x['subject'],
-                'konu': x['konu'],
-                'not': _clipText(x['note'] as String?),
-                'tarih': _iso(x['created_at']),
-              },
-          ],
-          'notlar': [
-            for (final x in notes)
-              {'id': x['id'], 'ders': x['subject'], 'metin': _clipText(x['body'] as String?), 'tarih': _iso(x['created_at'])},
-          ],
-        };
+        if (araKelimeleri(q).isEmpty) throw const McpToolError('Aranacak metin harf ya da rakam içermeli.');
+        final r = await araclar.ara(q, sinir: _limit(a, def: 10));
+        List<Map<String, Object?>> of(AraTur t) => [for (final p in r) if (p.tur == t) p.toJson()];
+        return {'sorular': of(AraTur.soru), 'notlar': of(AraTur.anlik), 'sayfalar': of(AraTur.sayfa), 'sohbet': of(AraTur.sohbet)};
       },
+    ),
+    McpTool(
+      name: 'koc_ozet',
+      description: 'Koç özeti: çalışma, konu zayıflıkları, deneme trendi, ruh hali, plan. Her metrikte n; eşik altında "veri yetersiz". '
+          'Uyku verisi YOK; gizli kayıtlar YOK. Okuma günlüğüne yazılır.',
+      inputSchema: _obj(const {}),
+      run: (_) async => {'ozet': await araclar.ozet()},
+    ),
+    McpTool(
+      name: 'koc_iliski',
+      description: 'Çalışma süresi ile ruh hali ilişkisi (Spearman; n < 21 hesaplanmaz). Nedensellik değildir. Okuma günlüğüne yazılır.',
+      inputSchema: _obj(const {}),
+      run: (_) async => {'iliski': await araclar.iliski()},
     ),
   ];
 

@@ -1004,3 +1004,83 @@ class SaglikUykuOturum extends Table {
         {kaynak, baslangic},
       ];
 }
+
+// ───────────────────────── Koç (v24) ─────────────────────────
+// `koc_sohbet`, `koc_hakkimda`, `koc_gizli` SENKRON olur (tek sütun `id`).
+// `koc_okuma_gunlugu` ve `koc_kullanim` YEREL: deftere/eşitlemeye/birleştirmeye girmez
+// (bkz. koc_tables.dart). Yabancı anahtar yok: sıra bozuk eşitlenirse satır takılmasın.
+
+/// Koç sohbeti. `rol`: ahmet | koc | ikinci_gorus. `kaynak`: claude | ollama | yerel | bildirim | ben.
+@DataClassName('KocSohbetRow')
+@TableIndex(name: 'ix_koc_sohbet_zaman', columns: {#createdAt})
+class KocSohbet extends Table {
+  TextColumn get id => text()();
+  TextColumn get rol => text()();
+  TextColumn get metin => text()();
+  TextColumn get kaynak => text().withDefault(const Constant('ben'))();
+  TextColumn get model => text().nullable()();
+  TextColumn get bildirimId => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// "Hakkımda" satırı. `tur`: olgu | oruntu. `kaynak`: ben | koc (Ahmet onayıyla eklenir).
+@DataClassName('KocHakkimdaRow')
+class KocHakkimda extends Table {
+  TextColumn get id => text()();
+  TextColumn get metin => text()();
+  TextColumn get tur => text().withDefault(const Constant('olgu'))();
+  TextColumn get kaynak => text().withDefault(const Constant('ben'))();
+  IntColumn get sira => integer().withDefault(const Constant(0))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Koçtan gizlenen kayıt. `id` = `<tablo>:<satirId>`.
+@DataClassName('KocGizliRow')
+@TableIndex(name: 'ix_koc_gizli_tablo', columns: {#tablo})
+class KocGizli extends Table {
+  TextColumn get id => text()();
+  TextColumn get tablo => text()();
+  TextColumn get satirId => text()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Okuma günlüğü (YEREL): koça/araçlara hangi veri türleri ne kadar verildi.
+/// `zaman` epoch sn; `turler` ve `adet` JSON.
+@DataClassName('KocOkumaGunlugRow')
+@TableIndex(name: 'ix_koc_okuma_zaman', columns: {#zaman})
+class KocOkumaGunlugu extends Table {
+  TextColumn get id => text()();
+  IntColumn get zaman => integer()();
+  TextColumn get kanal => text()(); // uygulama | cli | mcp
+  TextColumn get komut => text()(); // ozet | iliski | ara | sohbet | ikinci_gorus
+  TextColumn get turler => text().withDefault(const Constant('[]'))();
+  TextColumn get adet => text().withDefault(const Constant('{}'))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Günlük token sayacı (YEREL). `id` = 'YYYY-AA-GG'.
+@DataClassName('KocKullanimRow')
+class KocKullanim extends Table {
+  TextColumn get id => text()();
+  IntColumn get istek => integer().withDefault(const Constant(0))();
+  IntColumn get input => integer().withDefault(const Constant(0))();
+  IntColumn get output => integer().withDefault(const Constant(0))();
+  IntColumn get cacheRead => integer().withDefault(const Constant(0))();
+  IntColumn get cacheCreation => integer().withDefault(const Constant(0))();
+  IntColumn get updatedAt => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

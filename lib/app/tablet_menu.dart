@@ -146,6 +146,19 @@ final List<MenuGroup> tabletMenuGroups = [
       Icons.sticky_note_2_outlined,
       AppRoutes.newNote,
     ),
+    const MenuEntry(
+      'koc',
+      'Koç',
+      Icons.forum_outlined,
+      AppRoutes.koc,
+      nav: MenuNav.shell,
+    ),
+    const MenuEntry(
+      'koc-hakkimda',
+      'Hakkımda (koç)',
+      Icons.badge_outlined,
+      AppRoutes.kocHakkimda,
+    ),
     const MenuEntry('tags', 'Etiketler', Icons.sell_outlined, AppRoutes.tags),
     const MenuEntry(
       'people',

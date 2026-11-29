@@ -92,8 +92,12 @@ String? _requestId(Map<String, String> h) {
 
 /// Akışın son durumu.
 class ClaudeReply {
-  const ClaudeReply({required this.text, this.stopReason, this.stopCategory});
+  const ClaudeReply({required this.text, this.stopReason, this.stopCategory, this.usage, this.model});
   final String text;
+
+  /// Akıştan okunan token kullanımı ve yanıtlayan model (yoksa null).
+  final ClaudeUsage? usage;
+  final String? model;
   final String? stopReason;
   final String? stopCategory;
   bool get refused => stopReason == 'refusal';
@@ -142,8 +146,12 @@ class ClaudeClient {
   }
 
   /// Yanıtı akıtır; [onText] her yeni metin parçasında çağrılır.
-  Future<ClaudeReply> ask(ApiKey key, String prompt, {void Function(String delta)? onText}) async {
-    final res = await _post(buildClaudeRequest(key: key, prompt: prompt));
+  Future<ClaudeReply> ask(ApiKey key, String prompt, {void Function(String delta)? onText}) =>
+      send(buildClaudeRequest(key: key, prompt: prompt), onText: onText);
+
+  /// Hazır isteği (ör. [buildClaudeChatRequest]) gönderir ve akışı toplar.
+  Future<ClaudeReply> send(ClaudeRequest request, {void Function(String delta)? onText}) async {
+    final res = await _post(request);
     final rid = _requestId(res.headers);
     final parser = SseParser();
     final reducer = ClaudeStreamReducer();
@@ -175,6 +183,6 @@ class ClaudeClient {
       throw ClaudeApiException(ClaudeErrorKind.stream, requestId: rid);
     }
     final r = reducer.result;
-    return ClaudeReply(text: r.text, stopReason: r.stopReason, stopCategory: r.stopCategory);
+    return ClaudeReply(text: r.text, stopReason: r.stopReason, stopCategory: r.stopCategory, usage: r.usage, model: r.model);
   }
 }

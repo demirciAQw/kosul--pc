@@ -5,6 +5,9 @@ import 'data/api_key_store.dart';
 import 'data/claude_client.dart';
 import 'domain/claude_request.dart';
 
+/// Anahtarı çağrı anında okuyan işlev (koç gibi tüketiciler depoyu hiç görmez; saklamazlar).
+final claudeAnahtarOkuyucuProvider = Provider<Future<ApiKey?> Function()>((ref) => () => ref.read(apiKeyStoreProvider).read());
+
 /// Anahtar deposu: Android Keystore ya da Linux 0600 dosyası. Testte override edilir.
 final apiKeyStoreProvider = Provider<ApiKeyStore>((ref) {
   if (isAndroid) return AndroidApiKeyStore();

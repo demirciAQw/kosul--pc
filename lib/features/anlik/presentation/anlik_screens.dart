@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../koc/presentation/koc_gizle.dart';
 import '../../../app/routes.dart';
 import '../anlik_providers.dart';
 import '../domain/anlik.dart';
@@ -178,6 +179,7 @@ class AnlikEditorScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(existing == null ? 'Yeni not' : 'Notu düzenle'),
         actions: [
+          if (existing != null) KocGizleButton(tablo: 'anlik_notes', satirId: existing.id),
           if (existing != null)
             IconButton(
               tooltip: 'Sil',

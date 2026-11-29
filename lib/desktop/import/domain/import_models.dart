@@ -147,6 +147,9 @@ const tableLabels = <String, String>{
   'review_states': 'Tekrar durumları',
   'ocr_results': 'Fotoğraftan okunan metinler',
   'curriculum_nodes': 'MEB konuları',
+  'koc_sohbet': 'Koç sohbeti',
+  'koc_hakkimda': 'Hakkımda',
+  'koc_gizli': 'Koçtan gizlenenler',
 };
 
 String tableLabel(String table) => tableLabels[table] ?? table;

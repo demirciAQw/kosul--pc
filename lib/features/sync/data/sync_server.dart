@@ -75,7 +75,7 @@ class SyncServer {
     this.maxActiveSessions,
     this.sessionIdle = SyncLimits.sessionIdle,
     MediaHashCache? hashCache,
-  })  : schemaVersion = schemaVersion ?? ledger?.schemaVersion ?? AppDatabase.currentSchemaVersion,
+  })  : schemaVersion = schemaVersion ?? ledger?.schemaVersion ?? AppDatabase.kSchemaVersion,
         _random = random ?? Random.secure(),
         _now = now ?? DateTime.now {
     _pairing = PairingWindow(random: _random, now: _now);

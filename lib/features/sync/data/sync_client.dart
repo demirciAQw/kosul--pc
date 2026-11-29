@@ -82,7 +82,7 @@ class SyncClient {
     Duration connectTimeout = const Duration(seconds: 5),
     this.appVersion = kocumAppVersion,
     int? schemaVersion,
-  })  : schemaVersion = schemaVersion ?? AppDatabase.currentSchemaVersion,
+  })  : schemaVersion = schemaVersion ?? AppDatabase.kSchemaVersion,
         _random = random ?? Random.secure(),
         _http = HttpClient()
           ..connectionTimeout = connectTimeout

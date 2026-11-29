@@ -51,6 +51,11 @@ part 'app_database.g.dart';
   InkFolders,
   InkPageLinks,
   InkPageItems,
+  KocSohbet,
+  KocHakkimda,
+  KocGizli,
+  KocOkumaGunlugu,
+  KocKullanim,
 ])
 class AppDatabase extends _$AppDatabase {
   /// Testlerde: `AppDatabase(NativeDatabase.memory())`
@@ -77,11 +82,12 @@ class AppDatabase extends _$AppDatabase {
   /// v21: el yazısı metni (ink_page_text): sayfa başına türev metin, çizgiler değişmez.
   /// v22: sağlık verisi (saglik_gunluk, saglik_stres, saglik_uyku_oturum); defter dışı.
   /// v23: defter klasörleri, sayfa başlığı/konu/alt sayfa/Pano konumu, sayfa bağlantıları, sayfa öğeleri.
+  /// v24: koç (koc_sohbet, koc_hakkimda, koc_gizli senkron; koc_okuma_gunlugu, koc_kullanim yerel).
   @override
-  int get schemaVersion => currentSchemaVersion;
+  int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const currentSchemaVersion = 23;
+  static const kSchemaVersion = 24;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -100,6 +106,7 @@ class AppDatabase extends _$AppDatabase {
           await _createPageTextIndexes();
           await _createHealthIndexes();
           await _createBoardIndexes();
+          await _createKocIndexes();
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
@@ -249,6 +256,15 @@ class AppDatabase extends _$AppDatabase {
             if (!pg.contains('board_h')) await m.addColumn(inkNotePages, inkNotePages.boardH);
             await _createBoardIndexes();
           }
+          // v24: koç tabloları (14/22/23 → 24 hepsi buradan); eskilere dokunulmaz.
+          if (from < 24) {
+            await m.createTable(kocSohbet);
+            await m.createTable(kocHakkimda);
+            await m.createTable(kocGizli);
+            await m.createTable(kocOkumaGunlugu);
+            await m.createTable(kocKullanim);
+            await _createKocIndexes();
+          }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);
         },
@@ -282,6 +298,12 @@ class AppDatabase extends _$AppDatabase {
     await customStatement('CREATE INDEX IF NOT EXISTS ix_saglik_gunluk_gun ON saglik_gunluk(gun)');
     await customStatement('CREATE INDEX IF NOT EXISTS ix_saglik_stres_zaman ON saglik_stres(zaman)');
     await customStatement('CREATE INDEX IF NOT EXISTS ix_saglik_uyku_bitis ON saglik_uyku_oturum(bitis)');
+  }
+
+  Future<void> _createKocIndexes() async {
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_sohbet_zaman ON koc_sohbet(created_at)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_gizli_tablo ON koc_gizli(tablo)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_okuma_zaman ON koc_okuma_gunlugu(zaman)');
   }
 
   Future<void> _createBoardIndexes() async {

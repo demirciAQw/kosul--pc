@@ -1,0 +1,49 @@
+import 'package:drift/drift.dart';
+
+import '../../../core/database/app_database.dart';
+import '../../../core/utils/id_generator.dart';
+import '../domain/koc_istek.dart';
+
+KocMesaj _mesaj(KocSohbetRow r) => KocMesaj(id: r.id, rol: r.rol, metin: r.metin, zaman: r.createdAt, kaynak: r.kaynak, model: r.model);
+
+/// Koç sohbeti (`koc_sohbet`, senkron). Silme yalnız kullanıcı eylemiyle ([sil]).
+class KocSohbetDeposu {
+  KocSohbetDeposu(this._db, {DateTime Function()? clock, IdGenerator idUreteci = const UuidV7Generator()})
+      : _clock = clock ?? DateTime.now,
+        _ids = idUreteci;
+  final AppDatabase _db;
+  final DateTime Function() _clock;
+  final IdGenerator _ids;
+
+  static const roller = {'ahmet', 'koc', 'ikinci_gorus'};
+
+  Future<KocMesaj> ekle({required String rol, required String metin, String kaynak = 'ben', String? model, String? bildirimId, DateTime? zaman}) async {
+    if (!roller.contains(rol)) throw ArgumentError.value(rol, 'rol');
+    final id = _ids.next();
+    final t = zaman ?? _clock();
+    await _db.into(_db.kocSohbet).insert(KocSohbetCompanion.insert(
+          id: id,
+          rol: rol,
+          metin: metin,
+          kaynak: Value(kaynak),
+          model: Value(model),
+          bildirimId: Value(bildirimId),
+          createdAt: t,
+        ));
+    return KocMesaj(id: id, rol: rol, metin: metin, zaman: t, kaynak: kaynak, model: model);
+  }
+
+  /// En eskiden yeniye; [son] verilirse en yeni [son] mesaj.
+  Future<List<KocMesaj>> hepsi({int? son}) async {
+    final q = _db.select(_db.kocSohbet)..orderBy([(s) => OrderingTerm.desc(s.createdAt), (s) => OrderingTerm.desc(s.id)]);
+    if (son != null) q.limit(son);
+    return [for (final r in (await q.get()).reversed) _mesaj(r)];
+  }
+
+  Stream<List<KocMesaj>> izle() {
+    final q = _db.select(_db.kocSohbet)..orderBy([(s) => OrderingTerm.asc(s.createdAt), (s) => OrderingTerm.asc(s.id)]);
+    return q.watch().map((rows) => [for (final r in rows) _mesaj(r)]);
+  }
+
+  Future<void> sil(String id) => (_db.delete(_db.kocSohbet)..where((s) => s.id.equals(id))).go();
+}

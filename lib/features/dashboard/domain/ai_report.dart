@@ -98,7 +98,11 @@ AiReport buildAiReport({
   /// Hazır sağlık özeti (Markdown). Yalnız kullanıcı "Sağlık verisini Claude raporuna dahil et"
   /// ayarını açtıysa verilir; null ise rapora hiçbir sağlık verisi girmez.
   String? healthSection,
+
+  /// "Koçtan gizle" ile gizlenen soru kimlikleri: rapora (ve fotoğraf paketine) HİÇ girmez.
+  Set<String> hiddenQuestionIds = const {},
 }) {
+  if (hiddenQuestionIds.isNotEmpty) cards = [for (final c in cards) if (!hiddenQuestionIds.contains(c.id)) c];
   final o = options;
   final since = o.since ?? (o.days == null ? null : now.subtract(Duration(days: o.days!)));
   final everything = o.since == null && o.days == null;

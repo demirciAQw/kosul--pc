@@ -22,6 +22,7 @@ const _shellPaths = [
   '/notebook',
   '/mock',
   '/insights',
+  '/koc',
 ];
 
 Widget _page(String t) => Scaffold(body: Center(child: Text('sayfa-$t')));
@@ -446,6 +447,8 @@ void main() {
           'extra ister; menüde "Karne içe aktar" dosya seçtirerek açar',
       '/saglik': 'Ayarlar > Sağlık verisi kartından açılır (yalnız Android)',
       '/saglik/huawei': 'Ayarlar > Sağlık verisi kartından açılır (yalnız Android)',
+      '/koc/gizli': 'Ayarlar > Koç kartından açılır',
+      '/koc/okuma': 'Ayarlar > Koç kartından açılır',
     };
 
     test(

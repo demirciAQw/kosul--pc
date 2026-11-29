@@ -709,7 +709,7 @@ void main() {
       final names = {for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = 'table'").get()) r.read<String>('name')};
       expect(names, containsAll(['ink_folders', 'ink_page_links', 'ink_page_items', 'ink_notebooks', 'ink_note_pages', 'anlik_notes']));
       expect((await d.select(d.anlikNotes).getSingle()).body, 'eski not');
-      expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), 23);
+      expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
       final nbCols = {for (final c in await d.customSelect('PRAGMA table_info(ink_notebooks)').get()) c.read<String>('name')};
       final pgCols = {for (final c in await d.customSelect('PRAGMA table_info(ink_note_pages)').get()) c.read<String>('name')};
       expect(nbCols, contains('folder_id'));
@@ -747,7 +747,7 @@ void main() {
       for (final i in ['ix_klasor_ust', 'ix_defter_klasor', 'ix_sayfa_konu', 'ix_sayfa_baglanti', 'ix_sayfa_ogeleri']) {
         expect(await db.customSelect("SELECT name FROM sqlite_master WHERE name = '$i'").get(), hasLength(1), reason: i);
       }
-      expect(db.schemaVersion, 23);
+      expect(db.schemaVersion, AppDatabase.kSchemaVersion);
     });
   });
 }

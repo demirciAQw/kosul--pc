@@ -1,3 +1,5 @@
+import '../../koc/koc_providers.dart';
+import '../../koc/presentation/koc_gizle.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show mapEquals;
@@ -499,6 +501,7 @@ class _InkNotebookScreenState extends ConsumerState<InkNotebookScreen> {
               'totext' => _pageToText(current!),
               'seltext' => _selectionToText(current!),
               'nbtext' => _notebookText(),
+              'kocgizle' => kocGizleDegistir(ref, 'ink_note_pages', current!.id),
               _ => null,
             },
             itemBuilder: (_) => [
@@ -512,6 +515,19 @@ class _InkNotebookScreenState extends ConsumerState<InkNotebookScreen> {
                 key: Key('note-page-info'),
                 child: Text('Sayfa bilgisi…'),
               ),
+              if (current != null)
+                PopupMenuItem(
+                  value: 'kocgizle',
+                  key: const Key('note-page-kocgizle'),
+                  // Ayrı Consumer: gizli akışı tüm defter ekranını yeniden çizmesin.
+                  child: Consumer(builder: (_, r, _) {
+                    final gizli = r.watch(kocGizliProvider).value?.gizliMi('ink_note_pages', current!.id) ?? false;
+                    return Row(children: [
+                      if (gizli) const Padding(padding: EdgeInsets.only(right: 8), child: Icon(Icons.lock, size: 16)),
+                      Text(gizli ? 'Gizliliği kaldır (koç)' : 'Koçtan gizle'),
+                    ]);
+                  }),
+                ),
               if (!wide) ...[
                 const PopupMenuItem(
                   value: 'tags',

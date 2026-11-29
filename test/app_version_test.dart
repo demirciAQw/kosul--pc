@@ -13,9 +13,9 @@ void main() {
     expect(RegExp(r'^\d+\.\d+\.\d+$').hasMatch(kocumAppVersion), isTrue);
   });
 
-  test('AppDatabase.currentSchemaVersion örnek şemasıyla aynı', () async {
+  test('AppDatabase.kSchemaVersion örnek şemasıyla aynı', () async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
-    expect(db.schemaVersion, AppDatabase.currentSchemaVersion);
+    expect(db.schemaVersion, AppDatabase.kSchemaVersion);
   });
 }

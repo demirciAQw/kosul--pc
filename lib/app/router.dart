@@ -11,6 +11,10 @@ import '../features/pdf/presentation/pdf_layer_window_page.dart';
 import '../features/pdf/presentation/pdf_solve_page.dart';
 import '../features/ledger/presentation/ledger_screens.dart';
 import '../features/home/home_screen.dart';
+import '../features/koc/presentation/gizli_kayitlar_screen.dart';
+import '../features/koc/presentation/hakkimda_screen.dart';
+import '../features/koc/presentation/koc_screen.dart';
+import '../features/koc/presentation/okuma_gunlugu_screen.dart';
 import '../features/library/presentation/book_detail_screen.dart';
 import '../features/library/presentation/books_screen.dart';
 import '../features/library/presentation/test_detail_screen.dart';
@@ -100,7 +104,29 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
             ],
           ),
+          // EN SONA: mevcut dal indeksleri bozulmasın (Koç = dal 6, çubukta 6. hedef).
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: AppRoutes.koc,
+                // `?bildirim=<id>`: G4 (koç bildirimi) dolduracak; şimdilik yok sayılır.
+                builder: (context, state) => KocScreen(bildirimId: state.uri.queryParameters['bildirim']),
+              ),
+            ],
+          ),
         ],
+      ),
+      GoRoute(
+        path: AppRoutes.kocHakkimda,
+        builder: (context, state) => const TabletFrame(selected: RailItem.diger, child: HakkimdaScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.kocGizli,
+        builder: (context, state) => const TabletFrame(selected: RailItem.diger, child: GizliKayitlarScreen()),
+      ),
+      GoRoute(
+        path: AppRoutes.kocOkuma,
+        builder: (context, state) => const TabletFrame(selected: RailItem.diger, child: OkumaGunluguScreen()),
       ),
       // Tam ekran sayfalar: alt çubuğun üstünde açılır. Sabit yollar (new,
       // incomplete) parametreli yollardan ÖNCE gelmeli.

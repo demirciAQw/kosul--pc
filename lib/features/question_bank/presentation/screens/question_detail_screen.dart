@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../koc/presentation/koc_gizle.dart';
 import '../../../../app/routes.dart';
 import '../../../../core/text/turkish_text.dart';
 import '../../../../core/utils/formatters.dart';
@@ -56,6 +57,7 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
       appBar: AppBar(
         title: Text(card.status.label),
         actions: [
+          KocGizleButton(tablo: 'question_cards', satirId: card.id),
           IconButton(
             tooltip: card.isStarred ? 'Güzel Sorular klasöründen çıkar' : 'Güzel Sorular klasörüne ekle',
             onPressed: () => ref.read(questionCardRepositoryProvider).setStarred(card.id, !card.isStarred),

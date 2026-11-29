@@ -7,6 +7,11 @@ import 'dart:convert';
 const claudeEndpoint = 'https://api.anthropic.com/v1/messages';
 const claudeApiVersion = '2026-10-21';
 const claudeModel = 'claude-opus-5-5';
+
+/// Koç sohbeti modelleri (ayarlardan seçilir; Sonnet varsayılan).
+const claudeSonnetModel = 'claude-sonnet-5-5';
+const claudeOpusModel = 'claude-opus-5-5';
+const claudeFableModel = 'claude-fable-5-2';
 const claudeFallbackBeta = 'server-side-fallback-2026-07-01';
 const claudeDefaultMaxTokens = 64000;
 
@@ -70,6 +75,65 @@ ClaudeRequest buildClaudeRequest({
     if (fallback) 'fallbacks': 'default',
     'messages': [
       {'role': 'user', 'content': prompt},
+    ],
+  };
+  return ClaudeRequest(
+    url: Uri.parse(claudeEndpoint),
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': key.reveal(),
+      'anthropic-version': claudeApiVersion,
+      if (fallback) 'anthropic-beta': claudeFallbackBeta,
+    },
+    body: jsonEncode(body),
+  );
+}
+
+/// Sistem isteminin bir bloğu. [cache] = `cache_control: {type: ephemeral}` (önbelleğe girer).
+class ClaudeSystemBlock {
+  const ClaudeSystemBlock(this.text, {this.cache = false});
+  final String text;
+  final bool cache;
+}
+
+/// Sohbet mesajı: [role] `user` | `assistant`.
+class ClaudeChatMessage {
+  const ClaudeChatMessage(this.role, this.content);
+  final String role;
+  final String content;
+}
+
+/// Çok mesajlı, sistem bloklu istek (koç sohbeti). [buildClaudeRequest] gibi
+/// `thinking`/`temperature`/`top_p`/`top_k` GÖNDERMEZ. `cache_control` yalnız
+/// [system]'in İLK bloğuna konur (değişmeyen kurallar önbelleğe girsin; sonraki
+/// bloklar her istekte değişir).
+ClaudeRequest buildClaudeChatRequest({
+  required ApiKey key,
+  required String model,
+  required List<ClaudeSystemBlock> system,
+  required List<ClaudeChatMessage> messages,
+  int maxTokens = 2048,
+  bool stream = true,
+  String effort = 'medium',
+  bool fallback = true,
+}) {
+  final body = <String, Object?>{
+    'model': model,
+    'max_tokens': maxTokens,
+    'stream': stream,
+    'output_config': {'effort': effort},
+    if (fallback) 'fallbacks': 'default',
+    if (system.isNotEmpty)
+      'system': [
+        for (var i = 0; i < system.length; i++)
+          {
+            'type': 'text',
+            'text': system[i].text,
+            if (i == 0 && system[i].cache) 'cache_control': {'type': 'ephemeral'},
+          },
+      ],
+    'messages': [
+      for (final m in messages) {'role': m.role, 'content': m.content},
     ],
   };
   return ClaudeRequest(

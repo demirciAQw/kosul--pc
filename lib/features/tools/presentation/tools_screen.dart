@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../health/health_providers.dart';
+import '../../koc/koc_providers.dart';
 import '../../../app/palette.dart';
 import '../../../app/routes.dart';
 import '../../../app/widgets/tone_icon.dart';
@@ -61,6 +62,13 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
   /// Claude paketi: [full] ise tüm veri, değilse son paketten bu yana. Görselsiz.
   Future<void> _sendClaude({required bool full}) async {
     final messenger = ScaffoldMessenger.of(context);
+    // Gizli liste yüklenmediyse paket KURULMAZ (kapalı başarısız).
+    final gizli = ref.read(kocGizliProvider).value;
+    if (gizli == null) {
+      messenger.showSnackBar(const SnackBar(content: Text('Gizli liste yükleniyor, birazdan yeniden dene.')));
+      return;
+    }
+    final hidden = kocGizliSoruKimlikleri(gizli);
     setState(() => _busy = true);
     try {
       final logRepo = ref.read(exportLogRepositoryProvider);
@@ -70,8 +78,10 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
       final number = log.isEmpty ? 1 : log.map((b) => b.number).reduce((a, b) => a > b ? a : b) + 1;
       final sessions = await ref.read(studySessionRepositoryProvider).watchHistory(limit: 5000).first;
       final settings = ref.read(settingsProvider).value;
+      final cards = await ref.read(allQuestionsProvider.future);
+      final records = ref.read(ocrRecordsProvider).value;
       final report = buildAiReport(
-        cards: await ref.read(allQuestionsProvider.future),
+        cards: cards,
         curriculum: {for (final n in ref.read(curriculumProvider).value ?? const <CurriculumNode>[]) n.id: n},
         exams: ref.read(mockExamsProvider).value ?? const <MockExam>[],
         books: ref.read(bookProgressProvider).value ?? const <BookProgress>[],
@@ -87,10 +97,11 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
         results: ref.read(testResultsProvider).value ?? const {},
         questionTexts: ocrQuestionTextsWithFigures(ref.read(ocrRecordsProvider).value ?? const {},
             tags: ref.read(autoTagsProvider)),
-        stems: ref.read(stemReportProvider),
+        stems: records == null ? null : analyzeStemsOf(cards, records, hidden: hidden),
         sessions: sessions,
         deadline: settings?.booksDeadline,
         healthSection: await ref.read(healthReportSectionProvider.future),
+        hiddenQuestionIds: hidden,
       );
       final out = await _temp('Kocum_Claude_Paket$number${full ? '_tum' : ''}_${_stamp(now)}.md');
       await out.writeAsString(report.markdown, flush: true);
@@ -202,6 +213,9 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Claude paketi için gizli liste ve okuma kayıtları canlı kalsın (yeniden çizdirmez).
+    ref.listen(kocGizliProvider, (_, _) {});
+    ref.listen(ocrRecordsProvider, (_, _) {});
     final settings = ref.watch(settingsProvider).value;
     final log = ref.watch(claudeExportLogProvider).value ?? const <ClaudeBatch>[];
     final last = log.isEmpty ? null : log.last;
@@ -339,7 +353,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                       Icons.inventory_2_outlined,
                       KocumColors.green,
                       'Tüm veriyi dışa aktar',
-                      'Her şey tek ZIP: veriler (JSON) ve tüm fotoğraflar',
+                      'Her şey tek ZIP: veriler (JSON) ve tüm fotoğraflar. Koç sohbeti yedeğe girer, API anahtarı girmez.',
                       _fullBackup,
                     ),
                   ],

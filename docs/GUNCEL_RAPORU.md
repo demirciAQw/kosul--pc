@@ -107,3 +107,30 @@ için iş görür; masaüstüne "kod gir" akışı ayrı iş. Ahmet isterse sonr
 - İnceleyici bulguları düzeltildi (N² dizin taraması, 409 metni, sahte olay, eski dosya saklama, önbellek diske,
   ilerleme paydası, klasör/symlink sırası, bozuk imzalı `bitti` testi).
 - Gerçek Wi-Fi'da iki cihazla DENENMEDİ (tablet bağlı değil) → Ahmet'in elle denemesi gerekenler listesinde.
+
+## G3: Koç (v9.25.0+89, şema 24)
+- **Saf Dart koç mantığı** `lib/features/koc/domain` + `data`: `ozet` (her metrikte n, eşik altı "veri yetersiz",
+  ≤1500 tahmini token), `iliski` (Spearman/Pearson, n<21 hesaplanmaz, nedensellik yok), `ara` (anlık, soru,
+  sayfa metni, sohbet; `normalizeTr`), `gizli` (`koc_gizli` tablosu). CLI (`ozet`, `iliski`, `ara`, `gizli liste|ekle`,
+  `okuma-gunlugu`), MCP (`koc_ozet`, `koc_iliski`, `ara`) ve uygulama AYNI `KocAraclari` kapısını kullanır.
+- **Gizli kuralı (yeni tanım):** gizli kayıt ozet/iliski/ara/Claude isteği/Claude raporu/CLI `sorgu`/`disa-aktar`/MCP
+  çıktısına girmez. CLI/MCP gizli ekleyebilir, KALDIRAMAZ (yalnız uygulama; `duzelt`, `geri-al` koç tablolarını reddeder).
+  CLI `sorgu` izin listesiyle çalışır; gizli varken içerik ve yan tabloları kapalı. Gizlenen mesaja verilen yanıt da gitmez.
+- **Okuma günlüğü:** her `ozet/iliski/ara/sohbet/ikinci_gorus` okuması `koc_okuma_gunlugu`'na (cihaza özel, eşitlenmez)
+  yazılır; Ayarlar > Koç > Okuma günlüğü.
+- **Koç sekmesi** (telefonda 6. sekme, tablette menü): Claude API doğrudan (bilgisayar gerekmez). Model Sonnet
+  varsayılan / Opus / Fable. Sistem istemi önbellekli (`cache_control`), istek = sistem + Hakkımda + ozet + son 8 mesaj.
+  Günlük token sınırı (varsayılan 300 000) dolunca istek gitmez, "bugünlük yeter". Ayarlar'da bugünkü token
+  (giriş/çıkış/önbellek) ve sohbet süresi; "Console'da aylık harcama limiti koy" uyarısı.
+- **İkinci görüş:** yalnız düğmeyle; geçmişsiz bağımsız istek (ozet + son mesaj), farklı Claude kademesi ya da
+  yerel ağdaki Ollama (uyku verisi Ollama'ya gitmez). Başka şirket API'si yok.
+- **Sistem istemi** `koc_sistem_istemi.dart`: `eski/CLAUDE.md` davranış kuralları + görevdeki "Genel sohbet." ve
+  "Hakkımda." paragrafları aynen. Kişisel bölümler (Ben, Amaçlarım, kişiler, şehir) KODA YAZILMADI (depo uzak
+  sunucuya gidiyor); bunlar Hakkımda ekranına Ahmet'in kendisi ekleyebilir.
+- **Hakkımda:** ekle/düzenle/sil/gizle; koçun önerileri onaysız eklenmez. Sohbet geçmişi yerel, eşitlenir, gizlenebilir.
+- API anahtarı yalnız `ApiKeyStore`'da (değişmedi); koç kodu anahtar deposunu görmez; hijyen testi koçu da tarar.
+- Testler: `test/koc/` (≈90 test: şema/göç, eşitleme, domain, veri, CLI/MCP, denetleyici, rapor süzgeci, arayüz).
+  Tam takım 1614/1614, analiz temiz. İnceleyici iki gerçek sızıntı buldu (rapor sağlayıcısı, `sorgu` yan tabloları),
+  düzeltildi.
+- Yapılmayan: masaüstünde Koç sekmesi yok (Linux Ayarlar'da kart görünür). Önbellek alt sınırı modele göre
+  değişebilir: ilk gerçek konuşmada Ayarlar'da `önbellek okuma > 0` görülmeli (Ahmet'in denemesi).

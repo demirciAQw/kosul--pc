@@ -1,9 +1,10 @@
 import '../../../core/database/health_tables.dart';
+import '../../../core/database/koc_tables.dart';
 import 'import_models.dart';
 
 /// İçe aktarılmayan tablo: uygulama ayarları ve bilgisayarın kendi durumu.
 /// Sağlık verisi (hassas) de varsayılan olarak alınmaz.
-const skippedTables = {'app_meta', 'degisiklikler', '_baglam', 'cakismalar', 'esitleme_durum', ...healthTables};
+const skippedTables = {'app_meta', 'degisiklikler', '_baglam', 'cakismalar', 'esitleme_durum', ...healthTables, ...kocLocalTables};
 
 /// "Telefonda silindi" sayılmayan tablolar: MEB konuları her iki tarafta da
 /// uygulamanın kendi listesinden kurulur; sürüm farkı silinme demek değildir.
@@ -15,6 +16,7 @@ const tombstoneExempt = {
   'cakismalar',
   'esitleme_durum',
   ...healthTables,
+  ...kocLocalTables,
 };
 
 /// Telefonda silinmiş kayıtların güncel listesi: şu an eksik olanlar.

@@ -1,0 +1,344 @@
+import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kocum/features/koc/domain/coach_model.dart';
+import 'package:kocum/features/koc/domain/koc_ara.dart';
+import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
+import 'package:kocum/features/koc/domain/koc_gizli.dart';
+import 'package:kocum/features/koc/domain/koc_hakkimda_oneri.dart';
+import 'package:kocum/features/koc/domain/koc_iliski.dart';
+import 'package:kocum/features/koc/domain/koc_istek.dart';
+import 'package:kocum/features/koc/domain/koc_kullanim.dart';
+import 'package:kocum/features/koc/domain/koc_ozet.dart';
+import 'package:kocum/features/koc/domain/koc_sistem_istemi.dart';
+import 'package:kocum/features/koc/domain/koc_veri.dart';
+
+final simdi = DateTime(2026, 11, 29, 12);
+
+List<OturumOzu> oturumlar(int n, {int dk = 60, int saat = 10}) =>
+    [for (var i = 0; i < n; i++) OturumOzu(basla: DateTime(2026, 11, 28 - i % 25, saat), dakika: dk)];
+
+List<SoruOzu> sorular(int n, {String ders = 'TYT Matematik', String konu = 'Türev', int hata = 0, String? neden}) => [
+      for (var i = 0; i < n; i++)
+        SoruOzu(durum: i < hata ? 'wrong' : 'correct', ders: ders, konu: konu, neden: i < hata ? neden : null, tarih: DateTime(2026, 11, 20)),
+    ];
+
+void main() {
+  group('özet', () {
+    test('eşik altında her metrik "veri yetersiz (n=…)" der', () {
+      final v = KocVeri(
+        simdi: simdi,
+        oturumlar: oturumlar(4),
+        sorular: sorular(7, hata: 3),
+        denemeler: [DenemeOzu(baslik: 'a', tarih: DateTime(2026, 11, 1), dogru: 30, yanlis: 5, bos: 5), DenemeOzu(baslik: 'b', tarih: DateTime(2026, 11, 8), dogru: 31, yanlis: 5, bos: 4)],
+        anlikNotlar: [for (var i = 0; i < 13; i++) AnlikOzu(tarih: DateTime(2026, 11, 1 + i), mood: 3)],
+      );
+      final s = kocOzet(v);
+      expect(s, contains('Çalışma: veri yetersiz (n=4 oturum'));
+      expect(s, contains('Konular: veri yetersiz (n=7'));
+      expect(s, contains('Deneme: veri yetersiz (n=2)'));
+      expect(s, contains('Ruh hali: veri yetersiz (n=13 gün'));
+      expect(s, isNot(contains('Uyku')));
+    });
+
+    test('eşikte hüküm verilir ve her metrikte n yazar', () {
+      final v = KocVeri(
+        simdi: simdi,
+        oturumlar: oturumlar(5, dk: 50),
+        sorular: sorular(8, hata: 6, neden: 'işlem hatası'),
+        denemeler: [for (var i = 0; i < 3; i++) DenemeOzu(baslik: '$i', tarih: DateTime(2026, 11, 1 + i * 7), dogru: 30 + i, yanlis: 4, bos: 6)],
+        anlikNotlar: [for (var i = 0; i < 14; i++) AnlikOzu(tarih: DateTime(2026, 11, 1 + i), mood: 2 + i % 3)],
+      );
+      final s = kocOzet(v);
+      expect(s, contains('n=5 oturum'));
+      expect(s, contains('TYT Matematik / Türev: 8 soru, 6 yanlış/boş (%75)'));
+      expect(s, contains('Deneme net (n=3'));
+      expect(s, contains('Ruh hali (1-5): ort.'));
+      expect(s, contains('(n=14 gün)'));
+      expect(s, contains('Hata nedenleri: veri yetersiz (n=6'));
+    });
+
+    test('uyku yalnız uyku listesi verilirse yazılır', () {
+      final gece = [for (var i = 0; i < 6; i++) UykuGecesi(gun: DateTime(2026, 11, 20 + i), dakika: 420)];
+      expect(kocOzet(KocVeri(simdi: simdi, uyku: gece)), contains('Uyku: ort. 7,0 saat (n=6 gece)'));
+      expect(kocOzet(KocVeri(simdi: simdi, uyku: const [])), contains('Uyku: veri yetersiz (n=0'));
+      expect(kocOzet(KocVeri(simdi: simdi)), isNot(contains('Uyku')));
+    });
+
+    test('1500 tahmini token sınırı: kısaltılır ve işaretlenir', () {
+      final dev = KocVeri(
+        simdi: simdi,
+        oturumlar: oturumlar(30),
+        sorular: [for (var k = 0; k < 40; k++) ...sorular(10, konu: 'Çok uzun bir konu adı numara $k ' * 3, hata: 8, neden: 'neden $k')],
+        denemeler: [for (var i = 0; i < 10; i++) DenemeOzu(baslik: '$i', tarih: DateTime(2026, 1, 1 + i), dogru: 20, yanlis: 5, bos: 5)],
+        planlar: [for (var i = 0; i < 3; i++) PlanOzu(baslik: 'Plan ' * 40, bitis: DateTime(2026, 12, 20), gorevToplam: 10, gorevBitti: 2)],
+        anlikNotlar: [for (var i = 0; i < 30; i++) AnlikOzu(tarih: DateTime(2026, 11, 1 + i % 28), mood: 3)],
+      );
+      final s = kocOzet(dev, sinir: 150);
+      expect(tahminiToken(s), lessThanOrEqualTo(150));
+      expect(s, contains('(kısaltıldı)'));
+      expect(tahminiToken(kocOzet(dev)), lessThanOrEqualTo(1500));
+    });
+
+    test('normal veri ~1300 token hedefinin altında ve kısaltılmaz', () {
+      final v = KocVeri(
+        simdi: simdi,
+        oturumlar: oturumlar(12),
+        sorular: [...sorular(10, hata: 5, neden: 'dikkat'), ...sorular(9, ders: 'TYT Fizik', konu: 'Kuvvet', hata: 2, neden: 'bilgi eksiği')],
+        denemeler: [for (var i = 0; i < 4; i++) DenemeOzu(baslik: '$i', tarih: DateTime(2026, 11, 1 + i), dogru: 30, yanlis: 5, bos: 5)],
+        planlar: [PlanOzu(baslik: 'Kasım', bitis: DateTime(2026, 12, 20), gorevToplam: 10, gorevBitti: 3)],
+        anlikNotlar: [for (var i = 0; i < 15; i++) AnlikOzu(tarih: DateTime(2026, 11, 1 + i), mood: 3)],
+      );
+      final s = kocOzet(v);
+      expect(tahminiToken(s), lessThan(1300));
+      expect(s, isNot(contains('(kısaltıldı)')));
+    });
+  });
+
+  group('ilişki', () {
+    test('pearson ve spearman bilinen örnekler', () {
+      expect(pearson([1, 2, 3, 4, 5], [2, 4, 6, 8, 10]), closeTo(1, 1e-12));
+      expect(pearson([1, 2, 3, 4, 5], [10, 8, 6, 4, 2]), closeTo(-1, 1e-12));
+      expect(pearson([1, 2, 3], [5, 5, 5]), isNull);
+      // Tekdüze ama doğrusal olmayan: spearman 1, pearson < 1.
+      final x = <double>[1, 2, 3, 4, 5, 6], y = <double>[1, 4, 9, 16, 25, 36];
+      expect(spearman(x, y), closeTo(1, 1e-12));
+      expect(pearson(x, y)!, lessThan(1));
+      expect(siralar([10, 20, 20, 30]), [1, 2.5, 2.5, 4]);
+      expect(spearman([1, 2, 3, 4], [1, 3, 2, 4]), closeTo(0.8, 1e-12));
+    });
+
+    test('"var" eşiği: |rho|>=0,3 ve |rho|>2/√n', () {
+      expect(iliskiVar(0.29, 100), isFalse);
+      expect(iliskiVar(0.31, 100), isTrue);
+      expect(iliskiVar(0.31, 21), isFalse); // 2/√21 = 0,436
+      expect(iliskiVar(-0.5, 21), isTrue);
+      expect(2 / math.sqrt(21), closeTo(0.4364, 1e-3));
+    });
+
+    KocVeri veriGun(int gun) => KocVeri(
+          simdi: simdi,
+          oturumlar: [for (var i = 0; i < gun; i++) OturumOzu(basla: DateTime(2026, 11, 28 - i), dakika: 30 + i * 5)],
+          anlikNotlar: [for (var i = 0; i < gun; i++) AnlikOzu(tarih: DateTime(2026, 11, 28 - i), mood: 1 + i * 4 ~/ (gun - 1))],
+        );
+
+    test('n=20 hesaplanmaz, n=21 hesaplanır; nedensellik uyarısı her zaman var', () {
+      final s20 = kocIliski(veriGun(20));
+      expect(s20, contains('hesaplanmadı (n=20'));
+      expect(s20, contains('nedensellik değildir'));
+      final s21 = kocIliski(veriGun(21));
+      expect(s21, isNot(contains('hesaplanmadı')));
+      expect(s21, contains('rho=0,9'));
+      expect(s21, contains('(n=21)'));
+      expect(s21, contains('ilişki var'));
+      expect(s21, contains('nedensellik değildir'));
+    });
+
+    test('uyku satırları yalnız uyku verilirse görünür', () {
+      expect(kocIliski(veriGun(25)), isNot(contains('uyku')));
+      final v = KocVeri(simdi: simdi, uyku: [for (var i = 0; i < 25; i++) UykuGecesi(gun: DateTime(2026, 11, 28 - i), dakika: 400 + i)]);
+      final s = kocIliski(v);
+      expect(s, contains('uyku süresi ↔ ruh hali'));
+      expect(s, contains('uyku süresi ↔ ertesi gün çalışma'));
+    });
+  });
+
+  group('ara', () {
+    test('Türkçe İ/ı ve büyük/küçük duyarsız eşleşme', () {
+      expect(araEslesir('IŞIK ve ISI', araKelimeleri('ışık isi')), isTrue);
+      expect(araEslesir('İstanbul sınavı', araKelimeleri('ISTANBUL')), isTrue);
+      expect(araEslesir('Türev çalıştım', araKelimeleri('türev integral')), isFalse);
+      expect(araEslesir('x', araKelimeleri('   ')), isFalse);
+    });
+
+    test('parça: eşleşme çevresinden kısa metin, uzunluk sınırı', () {
+      final uzun = '${'a ' * 200}İŞLEM hatası yaptım ${'b ' * 200}';
+      final p = araParcasi(uzun, 'islem hatasi');
+      expect(p.length, lessThanOrEqualTo(araParcaUzunluk + 2));
+      expect(p, contains('İŞLEM hatası'));
+      expect(araParcasi('kısa metin', 'x'), 'kısa metin');
+    });
+
+    test('sınır ve tür çözme', () {
+      expect(araSinir(null), 5);
+      expect(araSinir(0), 1);
+      expect(araSinir(999), 20);
+      expect(AraTur.coz('sayfa'), AraTur.sayfa);
+      expect(AraTur.coz('yok'), isNull);
+    });
+  });
+
+  group('gizli', () {
+    test('kimlik biçimi ve ayırma', () {
+      expect(gizliId('anlik_notes', 'abc'), 'anlik_notes:abc');
+      expect(gizliIdAyir('question_cards:x:y')?.satirId, 'x:y');
+      expect(gizliIdAyir('bozuk'), isNull);
+      expect(gizlenebilirTablolar, {'anlik_notes', 'question_cards', 'ink_note_pages', 'koc_sohbet', 'koc_hakkimda'});
+      expect(const GizliKume({'anlik_notes:a'}).gizliMi('anlik_notes', 'a'), isTrue);
+      expect(const GizliKume({'anlik_notes:a'}).gizliMi('question_cards', 'a'), isFalse);
+    });
+  });
+
+  group('sistem istemi', () {
+    test('iki paragraf AYNEN, Ahmet, ≥600 token, tarih/değişken yok', () {
+      const genel = "**Genel sohbet.** Ahmet'le YKS dışındaki konularda da (ilgi alanları, gündem, fikirler) normal, sıcak bir Claude gibi konuşabilirsin. "
+          'Sohbet uzayıp çalışma saatine, uykuya ya da gerçek insanlarla vakit geçirmesine yer bırakmıyorsa kısa kes. Gerçek arkadaşlarının yerini tutmazsın.';
+      const hakkimda = "**Hakkımda.** Ahmet'in kendi söylediği olguları (okul, hedef, ilgi alanı, takma adlı kişiler) ve veriden çıkan sayısal örüntüleri "
+          '"Hakkımda" ekranına eklemeyi önerebilirsin. Psikolojik etiket, kişilik tipi ya da teşhis yazma. '
+          'Ahmet her satırı görebilir, düzenleyebilir, silebilir, ve eklemek için onayı gerekir.';
+      expect(kocSistemIstemi, contains(genel));
+      expect(kocSistemIstemi, contains(hakkimda));
+      expect(kocSistemIstemi, contains('Ahmet'));
+      expect(tahminiToken(kocSistemIstemi), greaterThanOrEqualTo(sistemIstemiEnAzToken));
+      expect(RegExp(r'\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{4}|\d{1,2}:\d{2}').hasMatch(kocSistemIstemi), isFalse);
+      expect(RegExp(r'\$\{|\{\{|%s').hasMatch(kocSistemIstemi), isFalse);
+      expect(kocSistemIstemi, contains('<hakkimda tur="olgu">'));
+      expect(kocSistemIstemi, contains('veri yetersiz (n=…)'));
+    });
+
+    test('ikinci görüş istemi kısa ve bağımsız', () {
+      expect(kocIkinciGorusIstemi, contains('önceki konuşma verilmez'));
+    });
+  });
+
+  group('istek kurucu', () {
+    KocMesaj m(String id, String rol, int dk, {String? metin}) => KocMesaj(id: id, rol: rol, metin: metin ?? '$id metni', zaman: DateTime(2026, 11, 29, 9, dk));
+
+    test('son 8 mesaj, gizli ve ikinci_gorus atılır, roller user/assistant', () {
+      final gecmis = [
+        for (var i = 0; i < 12; i++) m('m$i', i.isEven ? 'ahmet' : 'koc', i),
+        m('ikinci', 'ikinci_gorus', 20),
+        m('gizli', 'ahmet', 21),
+      ];
+      final r = kocIstekKur(gecmis: gecmis, ozet: 'ÖZET', gizli: const GizliKume({'koc_sohbet:gizli', 'koc_sohbet:m10'}));
+      // m10 gizli: son 8 = m3..m11 arası uygun olanlar -> m4..m11 (m10 yok) + yeniden birleşme.
+      final metinler = r.mesajlar.map((t) => t.metin).join('|');
+      expect(metinler, isNot(contains('ikinci')));
+      expect(metinler, isNot(contains('gizli')));
+      expect(metinler, isNot(contains('m10')));
+      expect(r.mesajlar.first.rol, 'user');
+      expect(r.mesajlar.last.rol, 'user');
+      for (var i = 1; i < r.mesajlar.length; i++) {
+        expect(r.mesajlar[i].rol, isNot(r.mesajlar[i - 1].rol));
+      }
+      expect(r.degisken, contains('ÖZET'));
+      expect(r.kurallar, kocSistemIstemi);
+    });
+
+    test('ardışık aynı roller birleşir; baştaki koç ve sondaki koç mesajı atılır', () {
+      final r = kocIstekKur(gecmis: [
+        m('a', 'koc', 0),
+        m('b', 'ahmet', 1),
+        m('c', 'ahmet', 2),
+        m('d', 'koc', 3),
+        m('e', 'ahmet', 4),
+        m('f', 'koc', 5),
+      ], ozet: 'o');
+      expect([for (final t in r.mesajlar) t.rol], ['user', 'assistant', 'user']);
+      expect(r.mesajlar.first.metin, 'b metni\n\nc metni');
+    });
+
+    test('gizli Ahmet mesajının ardından gelen koç yanıtı(ları) da istekten atılır', () {
+      final r = kocIstekKur(gecmis: [
+        m('a', 'ahmet', 0),
+        m('b', 'koc', 1),
+        m('g', 'ahmet', 2), // gizli
+        m('gy1', 'koc', 3),
+        m('gy2', 'koc', 4),
+        m('d', 'ahmet', 5),
+        m('e', 'koc', 6),
+        m('f', 'ahmet', 7),
+      ], ozet: 'o', gizli: const GizliKume({'koc_sohbet:g'}));
+      final metin = r.mesajlar.map((t) => t.metin).join('|');
+      expect(metin, isNot(contains('g metni')));
+      expect(metin, isNot(contains('gy1')));
+      expect(metin, isNot(contains('gy2')));
+      expect(metin, contains('b metni'));
+      expect(metin, contains('e metni'));
+    });
+
+    test('hiç Ahmet mesajı yoksa mesaj listesi boş; gizli Hakkımda ve ek bağlam', () {
+      final r = kocIstekKur(
+        gecmis: [m('a', 'koc', 0)],
+        ozet: 'o',
+        hakkimda: const [HakkimdaSatiri(id: 'h1', metin: 'görünür', sira: 1), HakkimdaSatiri(id: 'h2', metin: 'GIZLI-SATIR', sira: 0)],
+        gizli: const GizliKume({'koc_hakkimda:h2'}),
+        ekBaglam: 'Saat geç.',
+      );
+      expect(r.mesajlar, isEmpty);
+      expect(r.degisken, contains('- görünür'));
+      expect(r.degisken, isNot(contains('GIZLI-SATIR')));
+      expect(r.degisken, contains('## Ek bağlam\nSaat geç.'));
+    });
+
+    test('ikinci görüş: geçmişsiz tek user mesajı', () {
+      final r = kocIkinciGorusIstekKur(soru: 'ne dersin?', ozet: 'ÖZET');
+      expect(r.mesajlar.map((t) => (t.rol, t.metin)), [('user', 'ne dersin?')]);
+      expect(r.kurallar, kocIkinciGorusIstemi);
+    });
+  });
+
+  group('Hakkımda önerisi', () {
+    test('ayıklar, etiketi metinden çıkarır, geçersizi atar', () {
+      final a = hakkimdaOnerileriniAyikla('Önce yorum.\n<hakkimda tur="olgu">Okulu 11. sınıf</hakkimda>\n'
+          '<hakkimda tur="oruntu">Pazar günleri ort. 40 dk (n=6)</hakkimda>\n<hakkimda tur="teshis">kötü</hakkimda><hakkimda tur="olgu">  </hakkimda>');
+      expect(a.oneriler, [const HakkimdaOneri('olgu', 'Okulu 11. sınıf'), const HakkimdaOneri('oruntu', 'Pazar günleri ort. 40 dk (n=6)')]);
+      expect(a.metin, 'Önce yorum.');
+    });
+
+    test('en çok 3, kapanmamış etiket gösterilmez, yinelenen tek', () {
+      final dort = [for (var i = 0; i < 4; i++) '<hakkimda tur="olgu">madde $i</hakkimda>'].join();
+      expect(hakkimdaOnerileriniAyikla(dort).oneriler, hasLength(3));
+      expect(hakkimdaOnerileriniAyikla('<hakkimda tur="olgu">a</hakkimda><hakkimda tur="olgu">a</hakkimda>').oneriler, hasLength(1));
+      final yarim = hakkimdaOnerileriniAyikla('Yanıt.\n<hakkimda tur="olgu">yarım kal');
+      expect(yarim.metin, 'Yanıt.');
+      expect(yarim.oneriler, isEmpty);
+    });
+  });
+
+  group('kullanım', () {
+    test('sinirDoldu: önbellek okuma sayılmaz, sınır 0 = sınırsız', () {
+      const g = KocKullanimGunu(gun: '2026-11-29', input: 100000, output: 150000, cacheCreation: 50000, cacheRead: 999999);
+      expect(g.sayilan, 300000);
+      expect(sinirDoldu(g, 300000), isTrue);
+      expect(sinirDoldu(g, 300001), isFalse);
+      expect(sinirDoldu(g, 0), isFalse);
+      expect(sinirDoldu(null, 300000), isFalse);
+      expect(bugunlukYeterMetni, startsWith('Bugünlük yeter'));
+      final e = const KocKullanimGunu(gun: 'x').ekle(const KocToken(input: 5, output: 6, cacheRead: 7, cacheCreation: 8));
+      expect((e.istek, e.input, e.output, e.cacheRead, e.cacheCreation), (1, 5, 6, 7, 8));
+    });
+
+    test('sohbetSuresi: 5 dk üstü boşluk sayılmaz', () {
+      final t = DateTime(2026, 11, 29, 10);
+      expect(sohbetSuresi([t, t.add(const Duration(minutes: 2)), t.add(const Duration(minutes: 5)), t.add(const Duration(minutes: 20)), t.add(const Duration(minutes: 22))]),
+          const Duration(minutes: 2 + 3 + 2));
+      expect(sohbetSuresi([t]), Duration.zero);
+      expect(sohbetSuresi(const []), Duration.zero);
+      expect(sohbetSuresi([t.add(const Duration(minutes: 3)), t]), const Duration(minutes: 3)); // sırasız
+      expect(gununSohbetSuresi([t, t.add(const Duration(minutes: 1)), t.add(const Duration(days: 1))], t), const Duration(minutes: 1));
+    });
+  });
+
+  group('model ve ayarlar', () {
+    test('ikinciGorusKademesi ve model kimlikleri', () {
+      expect(ikinciGorusKademesi(KocModelSecimi.sonnet), KocModelSecimi.opus);
+      expect(ikinciGorusKademesi(KocModelSecimi.opus), KocModelSecimi.sonnet);
+      expect(ikinciGorusKademesi(KocModelSecimi.fable), KocModelSecimi.sonnet);
+      expect(KocModelSecimi.sonnet.modelKimligi, 'claude-sonnet-5-5');
+      expect(KocModelSecimi.opus.modelKimligi, 'claude-opus-5-5');
+      expect(KocModelSecimi.fable.modelKimligi, 'claude-fable-5-2');
+      expect(KocModelSecimi.coz(null), KocModelSecimi.sonnet);
+      expect(KocModelSecimi.coz('opus'), KocModelSecimi.opus);
+    });
+
+    test('ayarlar JSON gidiş-dönüş, varsayılan 300000, bozuk girdi varsayılana düşer', () {
+      expect(const KocAyarlari().gunlukSinir, 300000);
+      final a = const KocAyarlari().copyWith(model: KocModelSecimi.fable, gunlukSinir: 5, ikinciGorus: IkinciGorusKaynagi.ollama, ollamaAdres: '192.168.1.5');
+      final b = KocAyarlari.ayristir(a.toJson());
+      expect((b.model, b.gunlukSinir, b.ikinciGorus, b.ollamaAdres), (KocModelSecimi.fable, 5, IkinciGorusKaynagi.ollama, '192.168.1.5'));
+      expect(KocAyarlari.ayristir('{bozuk').gunlukSinir, 300000);
+      expect(KocAyarlari.ayristir(null).model, KocModelSecimi.sonnet);
+    });
+  });
+}

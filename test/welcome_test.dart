@@ -80,7 +80,7 @@ void main() {
     expect(find.text('Koçum\'a hoş geldin'), findsOneWidget);
   });
 
-  testWidgets('alt çubukta 5 sekme var (Bugün ve Araçlar yok); logo ana ekrana döner', (tester) async {
+  testWidgets('alt çubukta 6 sekme var (Bugün ve Araçlar yok); logo ana ekrana döner', (tester) async {
     final (_, c) = await _setup(tester);
     Widget page(String name) => Scaffold(
           appBar: AppBar(leading: const HomeLogoButton(), leadingWidth: HomeLogoButton.width, title: Text(name)),
@@ -90,7 +90,7 @@ void main() {
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(shell: shell),
         branches: [
-          for (final p in ['/', '/anlik', '/books', '/notebook', '/mock', '/insights'])
+          for (final p in ['/', '/anlik', '/books', '/notebook', '/mock', '/insights', '/koc'])
             StatefulShellBranch(routes: [GoRoute(path: p, builder: (_, _) => page(p))]),
         ],
       ),
@@ -103,8 +103,8 @@ void main() {
     await _settle(tester);
 
     // Ana ekran: çubuk görünür, seçili sekme yok.
-    expect(find.byType(NavigationDestination), findsNWidgets(5));
-    for (final l in ['Anlık', 'Kitaplar', 'Defter', 'Deneme', 'Analiz']) {
+    expect(find.byType(NavigationDestination), findsNWidgets(6));
+    for (final l in ['Anlık', 'Kitaplar', 'Defter', 'Deneme', 'Analiz', 'Koç']) {
       expect(find.text(l), findsOneWidget);
     }
     expect(find.text('Bugün'), findsNothing);

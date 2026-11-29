@@ -34,7 +34,7 @@ ya da proje kökünde `.mcp.json`:
 
 ## Araçlar
 
-Salt okuma (her zaman): `ozet`, `yanlis_sorular` (ders/konu/baslangic/bitis/durum, `en_cok` ≤ 100, `sayfa`), `konu_analizi`, `deneme_sonuclari`, `kitap_ilerlemesi`, `ara` (Türkçe duyarsız, `normalizeTr`). **Ham SQL aracı yoktur.**
+Salt okuma (her zaman): `ozet`, `yanlis_sorular` (ders/konu/baslangic/bitis/durum, `en_cok` ≤ 100, `sayfa`), `konu_analizi`, `deneme_sonuclari`, `kitap_ilerlemesi`, `ara` (Türkçe duyarsız; soru, anlık not, sayfa metni, koç sohbeti), `koc_ozet`, `koc_iliski` (v9.25; uyku YOK, n eşikleri, nedensellik uyarısı). **Ham SQL aracı yoktur.**
 
 Yazma (yalnız `--yaz` ile listelenir): `soru_konu_duzelt`, `soru_etiket_ekle` (var olan etiket; yenisini oluşturmaz), `not_ekle`.
 
@@ -43,6 +43,8 @@ Yazma (yalnız `--yaz` ile listelenir): `soru_konu_duzelt`, `soru_etiket_ekle` (
 - **STDIO, ağ yok.** Sunucu soket açmaz; stdout yalnızca JSON-RPC, tanı iletileri stderr'e.
 - **Varsayılan salt okuma.** `--yaz` yoksa yazma araçları listelenmez ve çağrılırsa JSON-RPC hatası döner; ayrıca veritabanı bağlantısı `PRAGMA query_only = ON` ile kilitlenir (açılıştan sonra), yani bir hata olsa bile yazılamaz.
 - **Sağlık verisi yok.** `saglik_*` tabloları hiçbir araçta okunmaz; araçlar yalnızca sabit, parametreli sorgular çalıştırır (kullanıcı metni asla SQL'e eklenmez, `LIKE` joker karakterleri etkisizdir).
+- **Gizli kayıt yok.** Uygulamada "Koçtan gizle" denen kayıtlar (`koc_gizli`) `ara`, `koc_ozet`, `koc_iliski`, `yanlis_sorular` ve `konu_analizi` çıktısına girmez.
+- **Okuma günlüğü.** `ozet`, `koc_ozet`, `koc_iliski` ve `ara` her çağrıda `koc_okuma_gunlugu`'na (yerel tablo; kanal `mcp`; tür adları ve sayılar, içerik değil) bir satır yazar. Salt okuma kilidi yalnız bu tek INSERT için açılır ve `finally` ile yeniden kapanır; başka hiçbir şey yazılamaz. Kullanıcı kaydı uygulamada ya da `kocum okuma-gunlugu` ile görür.
 - **Yazmalar deftere girer.** Hepsi `kocum` aracının yolundan (`LedgerService.withSource('claude', session: …)`) geçer: uygulamadaki "Claude'un değişiklikleri" ekranında görünür, madde madde ya da oturum oturum geri alınır. Oturum adı `claude-mcp-<tarih>` (`--oturum X` ile değişir). Silme aracı yoktur.
 - Yazma araçlarında değerler `--` ile başlayamaz (komut satırı bayrağı sızdırılamaz); bilinmeyen `((etiket))`/`@kişi` hata verir.
 - Çıktı kişisel veri içerir (sorular, notlar): Claude Code'a erişim verdiğin şeyin bu olduğunu bil.

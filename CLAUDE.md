@@ -36,6 +36,7 @@ telefon (konu düzeyi) hem tablet (soru düzeyi) için tarif edilmiştir.
     `curriculum_notebook_service.dart`, `page_image_store.dart`; saf Dart `domain/board_layout.dart`,
     `page_item_geometry.dart`, `page_board.dart`. Görsel dosyası ASLA silinmez (öğe silinince de).
     Klasör silinince defter/alt klasör ebeveyne çıkar (gizlenmez). Ayrıntı `docs/TABLET_RAPORU.md` "T7 veri".
+  - `features/koc/` koç (v9.25, şema 24; ayrıntı aşağıda "Koç")
   - `features/anlik/` anlık notlar, ortak etiketler, kişiler (`((etiket))`, `@kişi`)
   - `features/ledger/` Claude'un değişiklikleri, çakışmalar, silme önerileri ekranları
   - `lib/cli/` + `bin/kocum.dart`: Claude'un veriye eli (`docs/KOCUM_ARACI.md`)
@@ -191,6 +192,22 @@ flutter build linux --release      # build/linux/x64/release/bundle/kocum
   `core/export/zip_reader.dart` (yeni paket yok); şifreli ZIP desteklenmez.
 - Elle uyku ile saat uyku çakışırsa kullanıcıya sorulur (`saglik.uyku_tercih.<gün>`); hiçbir kayıt
   otomatik silinmez/üzerine yazılmaz.
+
+## Koç (v9.25, şema 24)
+
+Plan ve kararlar `docs/PLAN_G3_G4.md`. `features/koc/domain` saf Dart, `data` yalnız drift + saf Dart (CLI/MCP de kullanır).
+- Tablolar: `koc_sohbet`, `koc_hakkimda`, `koc_gizli` SENKRON; `koc_okuma_gunlugu`, `koc_kullanim` YEREL (`kocLocalTables`:
+  `ledgerExcludedTables`, `skippedTables`, `tombstoneExempt`). Şema sürümü tek sabit `AppDatabase.kSchemaVersion`.
+- Veriye TEK KAPI `KocAraclari` (ozet/iliski/ara + okuma günlüğü); uyku yalnız uygulamada ve `saglik.rapora_dahil` açıksa.
+  Gizli (`koc_gizli`) kayıt hiçbir çıktıya girmez (MCP `ozet` sayıları dahil); CLI/MCP gizli ekleyebilir, kaldıramaz;
+  CLI `sorgu` İZİN LİSTESİDİR (`sorguHerZamanIzinli`; koç/sağlık/defter ve listede olmayan tablolar hep, gizli varken içerik
+  tabloları + yan tabloları `sorguGizliyleKapali` reddedilir); CLI `geri-al` yalnız `kaynak=claude` ve `koc_*` dışı kaydı geri alır.
+  Rapor/paket (`ai_report_sheet`, `tools_screen`) gizli liste yüklenmeden KURULMAZ; kök analizi `analyzeStemsOf(hidden:)`.
+  Ollama ikinci görüşüne uyku verisi gitmez.
+- Model: `CoachModel` (`ClaudeCoachModel`: sistem 2 blok, ilkinde `cache_control`; `OllamaCoachModel`: yalnız yerel ağ).
+  Anahtar kuralları aynen geçerli (koç kodu anahtarı tutmaz; hijyen testi `lib/features/koc`'u tarar). Günlük token sınırı
+  dolunca istek GİTMEZ ("bugünlük yeter"). Hakkımda önerileri Ahmet onaylamadan yazılmaz. İkinci görüş geçmişsiz ve ana
+  geçmişe girmez. Denetleyici: `koc_providers.dart` `KocSohbetDenetleyici`.
 
 ## Claude entegrasyonu (v9.23)
 

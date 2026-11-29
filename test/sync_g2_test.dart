@@ -373,7 +373,7 @@ void main() {
       addTearDown(fake.close);
       final c = SyncClient(allowLoopback: true);
       addTearDown(c.close);
-      const expected = 'Karşı cihaz: Koçum 9.23.1 / şema 22, bu cihaz $kocumAppVersion / şema ${AppDatabase.currentSchemaVersion}. '
+      const expected = 'Karşı cihaz: Koçum 9.23.1 / şema 22, bu cihaz $kocumAppVersion / şema ${AppDatabase.kSchemaVersion}. '
           'Eski olanı güncelleyin.';
       await expectLater(
         c.connect(fake.asPeer(), phoneId: phone.clientId),
@@ -411,7 +411,7 @@ void main() {
     });
 
     test('alıcı da eşleşme isteğinde denetler: 409 ve `rejected` olayı nedeni taşır; cihaz kaydedilmez', () async {
-      final liar = _LyingClient(good: PeerVersion(appVersion: kocumAppVersion, schema: AppDatabase.currentSchemaVersion));
+      final liar = _LyingClient(good: PeerVersion(appVersion: kocumAppVersion, schema: AppDatabase.kSchemaVersion));
       addTearDown(liar.close);
       await pcServer.openPairing();
       await expectLater(
@@ -434,7 +434,7 @@ void main() {
 
     test('alıcı oturum isteğinde de denetler (eşleşmiş cihaz güncellemeden kalmış); fotoğraf/yedek yok', () async {
       final peer = await pairTo(phone, pcServer);
-      final liar = _LyingClient(good: PeerVersion(appVersion: kocumAppVersion, schema: AppDatabase.currentSchemaVersion));
+      final liar = _LyingClient(good: PeerVersion(appVersion: kocumAppVersion, schema: AppDatabase.kSchemaVersion));
       addTearDown(liar.close);
       await expectLater(
         liar.connect(peer, phoneId: phone.clientId),
@@ -511,7 +511,7 @@ void main() {
       final res = await post.close();
       final text = await utf8.decodeStream(res);
       expect(res.statusCode, 409);
-      expect(text, contains('Alıcı: Koçum $kocumAppVersion / şema ${AppDatabase.currentSchemaVersion}; istek yapan: sürüm bilgisi yok (9.23 ya da eski). Eski olanı güncelleyin.'));
+      expect(text, contains('Alıcı: Koçum $kocumAppVersion / şema ${AppDatabase.kSchemaVersion}; istek yapan: sürüm bilgisi yok (9.23 ya da eski). Eski olanı güncelleyin.'));
       final ev = pcEvents.where((e) => e.kind == SyncEventKind.rejected).single;
       expect(ev.message, startsWith('Bir cihaz:'));
       expect(ev.message, isNot(contains('Gizli Ad')));

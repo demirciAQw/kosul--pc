@@ -72,6 +72,28 @@ class SseParser {
   }
 }
 
+/// Token kullanımı. `message_start` dört alanı verir; `message_delta` yalnız
+/// `output_tokens`'ı (toplam, kümülatif) ÜZERİNE YAZAR.
+class ClaudeUsage {
+  const ClaudeUsage({this.inputTokens = 0, this.outputTokens = 0, this.cacheCreationInputTokens = 0, this.cacheReadInputTokens = 0});
+  final int inputTokens;
+  final int outputTokens;
+  final int cacheCreationInputTokens;
+  final int cacheReadInputTokens;
+
+  ClaudeUsage copyWith({int? inputTokens, int? outputTokens, int? cacheCreationInputTokens, int? cacheReadInputTokens}) => ClaudeUsage(
+        inputTokens: inputTokens ?? this.inputTokens,
+        outputTokens: outputTokens ?? this.outputTokens,
+        cacheCreationInputTokens: cacheCreationInputTokens ?? this.cacheCreationInputTokens,
+        cacheReadInputTokens: cacheReadInputTokens ?? this.cacheReadInputTokens,
+      );
+
+  @override
+  String toString() => 'ClaudeUsage($inputTokens/$outputTokens/$cacheCreationInputTokens/$cacheReadInputTokens)';
+}
+
+int? _asInt(Object? v) => v is int ? v : (v is num ? v.toInt() : null);
+
 /// Akıştan yanıtı toplar. `thinking` blokları/deltaları YOK SAYILIR; yalnız
 /// `text_delta` metni birikir.
 class ClaudeStreamResult {
@@ -79,6 +101,10 @@ class ClaudeStreamResult {
   String? stopReason;
   String? stopCategory;
   ClaudeApiException? error;
+
+  /// Akıştan okunan kullanım ve model (yoksa null).
+  ClaudeUsage? usage;
+  String? model;
 
   bool get refused => stopReason == 'refusal';
   bool get truncated => stopReason == 'max_tokens';
@@ -99,6 +125,20 @@ class ClaudeStreamReducer {
     if (j is! Map) return null;
     final type = j['type'] ?? e.event;
     switch (type) {
+      case 'message_start':
+        final m = j['message'];
+        if (m is Map) {
+          if (m['model'] is String) result.model = m['model'] as String;
+          final u = m['usage'];
+          if (u is Map) {
+            result.usage = ClaudeUsage(
+              inputTokens: _asInt(u['input_tokens']) ?? 0,
+              outputTokens: _asInt(u['output_tokens']) ?? 0,
+              cacheCreationInputTokens: _asInt(u['cache_creation_input_tokens']) ?? 0,
+              cacheReadInputTokens: _asInt(u['cache_read_input_tokens']) ?? 0,
+            );
+          }
+        }
       case 'content_block_delta':
         final d = j['delta'];
         if (d is Map && d['type'] == 'text_delta' && d['text'] is String) {
@@ -107,6 +147,11 @@ class ClaudeStreamReducer {
           return t;
         }
       case 'message_delta':
+        final u = j['usage'];
+        if (u is Map) {
+          final out = _asInt(u['output_tokens']);
+          if (out != null) result.usage = (result.usage ?? const ClaudeUsage()).copyWith(outputTokens: out);
+        }
         final d = j['delta'];
         if (d is Map) {
           final r = d['stop_reason'];

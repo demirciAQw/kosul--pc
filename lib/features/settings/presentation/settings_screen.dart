@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../koc/presentation/koc_ayarlar_karti.dart';
 import '../../../app/palette.dart';
 import '../../../app/platform.dart';
 import '../../../app/routes.dart';
@@ -94,6 +95,7 @@ class _SettingsBody extends ConsumerWidget {
         if (isAndroid) const HandwritingSettingsCard(),
         // Claude API (anahtar yalnız Android Keystore / Linux 0600 dosyası).
         if (isAndroid || isLinuxDesktop) const ClaudeApiCard(),
+        if (isAndroid || isLinuxDesktop) const KocAyarlarKarti(),
         // Sağlık verisi (Health Connect, Huawei ZIP) yalnızca Android'de.
         if (isAndroid) const HealthSettingsCard(),
         // PDF kitaplığı ve okuyucu yalnızca Android'de (tablet için).
