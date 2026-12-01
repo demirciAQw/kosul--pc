@@ -26,6 +26,7 @@ const _tableTitles = <String, String>{
   'ink_folders': 'Klasör',
   'ink_page_links': 'Sayfa bağlantısı',
   'ink_page_items': 'Sayfa öğesi',
+  'solved_questions': 'Çözülen soru',
   'question_cards': 'Soru',
   'study_notes': 'Ders notu',
   'note_photos': 'Not fotoğrafı',

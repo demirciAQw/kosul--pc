@@ -35,7 +35,7 @@ const sorguGizliyleKapali = {
   'question_cards', 'review_states', 'ocr_results', 'question_card_tags', 'note_photos', 'study_notes',
   'anlik_notes', 'anlik_note_tags', 'anlik_note_people', 'anlik_links', 'people', 'tags',
   'ink_notebooks', 'ink_note_pages', 'ink_page_text', 'ink_page_items', 'ink_page_links',
-  'ink_page_tags', 'ink_page_people', 'ink_strokes', 'ink_notebook_tags', 'ink_notebook_people',
+  'ink_page_tags', 'ink_page_people', 'ink_strokes', 'ink_notebook_tags', 'ink_notebook_people', 'solved_questions',
 };
 
 class CliException implements Exception {

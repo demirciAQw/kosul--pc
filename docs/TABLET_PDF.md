@@ -147,6 +147,10 @@ yapıp yapmadığını göstermek. Öğrenme kanıtı budur.
   (`TestResult` + kitap şablonundaki test → konu eşlemesi). Ekranda bunun konu
   düzeyi bir tahmin olduğu yazılır.
 
+**Depo notu (v26):** tablo `solved_questions` (şema 26). Aynı soru tekrar çözülünce
+YENİ satır eklenir (benzersiz anahtar yok). Yabancı anahtar yok (eşitlemede sıra
+garanti değil; PDF silinince kayıt gitmez). `pdfPage` 0 tabanlıdır.
+
 **Nerede görünür:**
 - Soru ekranı: "Sonraki benzer sorular: 4/5 doğru · Öğrenilmiş".
 - Tekrar: "Öğrenilmiş" sorular tekrarda geri plana düşer; "Hâlâ sorunlu"

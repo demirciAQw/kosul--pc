@@ -140,6 +140,7 @@ const tableLabels = <String, String>{
   'books': 'Kitaplar',
   'content_nodes': 'Kitap bölümleri ve testler',
   'test_results': 'Test sonuçları',
+  'solved_questions': 'Çözülen sorular',
   'study_plans': 'Planlar',
   'plan_tasks': 'Plan görevleri',
   'study_notes': 'Notlar',

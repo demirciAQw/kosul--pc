@@ -23,8 +23,8 @@ Future<Set<String>> _names(AppDatabase d, String type) async =>
     {for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = '$type'").get()) r.read<String>('name')};
 
 void main() {
-  test('şema sürümü 25 ve tek sabit', () async {
-    expect(AppDatabase.kSchemaVersion, 25);
+  test('şema sürümü 26 ve tek sabit', () async {
+    expect(AppDatabase.kSchemaVersion, 26);
     final d = await _open();
     expect(d.schemaVersion, AppDatabase.kSchemaVersion);
     expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
@@ -70,10 +70,10 @@ void main() {
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'koc_sohbet'").get(), hasLength(1));
     }
 
-    test('v14 -> v25', () => migrate(14));
-    test('v22 -> v25', () => migrate(22));
-    test('v23 -> v25', () => migrate(23));
-    test('v24 -> v25', () => migrate(24));
+    test('v14 -> v26', () => migrate(14));
+    test('v22 -> v26', () => migrate(22));
+    test('v23 -> v26', () => migrate(23));
+    test('v24 -> v26', () => migrate(24));
   });
 
   test('tetikleyici: senkron koç tablolarında var, yerel tablolarda yok', () async {

@@ -16,7 +16,9 @@ telefon (konu düzeyi) hem tablet (soru düzeyi) için tarif edilmiştir.
   Domain saf Dart: test edilebilir, Flutter'a bağlı değil.
 - Ortak: `lib/core/` (database, media, export, text, notifications, di).
 - Önemli yerler:
-  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 25)
+  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 26)
+  - `solved_questions` (şema 26): tablette çözülen soru kaydı (bölüm I girdisi). GİZLİ KURAL: koç/MCP bu tabloyu
+    okursa `questionId` gizli (`koc_gizli`) bir karta aitse satırın metni ve konusu çıkmaz. Şimdilik koç/MCP okumuyor.
   - `core/ledger/` değişiklik defteri: HLC, SQLite tetikleyicileri, uygulama/çakışma/geri alma
     (`LedgerService`). Her senkron tablosu tetikleyiciyle deftere yazılır; ayrıntı
     `docs/KABLOSUZ_AKTARIM.md`

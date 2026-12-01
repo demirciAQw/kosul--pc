@@ -56,6 +56,7 @@ part 'app_database.g.dart';
   KocGizli,
   KocOkumaGunlugu,
   KocKullanim,
+  SolvedQuestions,
   KocBildirimler,
 ])
 class AppDatabase extends _$AppDatabase {
@@ -85,11 +86,12 @@ class AppDatabase extends _$AppDatabase {
   /// v23: defter klasörleri, sayfa başlığı/konu/alt sayfa/Pano konumu, sayfa bağlantıları, sayfa öğeleri.
   /// v24: koç (koc_sohbet, koc_hakkimda, koc_gizli senkron; koc_okuma_gunlugu, koc_kullanim yerel).
   /// v25: koç bildirimleri (koc_bildirimler, yerel).
+  /// v26: çözülen sorular (solved_questions, senkron): tablet "bu hatayı öğrendim mi?" girdisi.
   @override
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 25;
+  static const kSchemaVersion = 26;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -110,6 +112,7 @@ class AppDatabase extends _$AppDatabase {
           await _createBoardIndexes();
           await _createKocIndexes();
           await _createKocBildirimIndexes();
+          await _createSolvedIndexes();
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
@@ -273,6 +276,11 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(kocBildirimler);
             await _createKocBildirimIndexes();
           }
+          // v26: çözülen sorular (14/17/19/20/22/23/24/25 → 26 hepsi buradan).
+          if (from < 26) {
+            await m.createTable(solvedQuestions);
+            await _createSolvedIndexes();
+          }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);
         },
@@ -310,6 +318,11 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> _createKocBildirimIndexes() =>
       customStatement('CREATE INDEX IF NOT EXISTS ix_koc_bildirim_zaman ON koc_bildirimler(zaman)');
+
+  Future<void> _createSolvedIndexes() async {
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_solved_pdf ON solved_questions(pdf_document_id, pdf_page, number)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_solved_zaman ON solved_questions(solved_at)');
+  }
 
   Future<void> _createKocIndexes() async {
     await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_sohbet_zaman ON koc_sohbet(created_at)');

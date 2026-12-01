@@ -173,6 +173,19 @@ void main() {
       expect(await service.describeTombstones(), isEmpty);
     });
 
+    test('telefonda silinen çözülen soru: etiket metinden ya da sayfadan', () async {
+      const ins = "INSERT INTO solved_questions (id, pdf_document_id, pdf_page, number, result, types, text, solved_at) VALUES ";
+      final a = ["$ins('a1', 'd', 4, 7, 'wrong', '', 'Kısa metin', 1)", "$ins('a2', 'd', 4, 7, 'wrong', '', NULL, 2)"];
+      await service.run(await service.prepare(_backupZip(dir, '1.zip', database: await _phoneDb(dir, 'tel1.db', a)).path));
+      await service.run(await service.prepare(_backupZip(dir, '2.zip',
+              database: await _phoneDb(dir, 'tel2.db', const []), exportedAt: '2026-11-13T10:00:00.000')
+          .path));
+      final labels = {for (final v in await service.describeTombstones()) v.tombstone.key: v.label};
+      expect(labels['solved_questions/a1'], 'Kısa metin');
+      expect(labels['solved_questions/a2'], 'Sayfa 5 · 7. soru');
+      expect(tableLabel('solved_questions'), 'Çözülen sorular');
+    });
+
     test('eski yedek önce sorulur; veritabanı kopyası olmayan ya da yabancı dosya reddedilir', () async {
       await service.state.setLastExportedAt(DateTime.parse('2026-11-12T12:00:00.000'));
       final job = await service.prepare(_backupZip(dir, 'eski.zip', database: await _phoneDb(dir, 't.db', const [])).path);

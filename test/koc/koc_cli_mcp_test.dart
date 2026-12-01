@@ -126,6 +126,7 @@ void main() {
         'SELECT * FROM review_states',
         'SELECT * FROM ink_page_tags',
         'SELECT * FROM ink_page_people',
+        'SELECT text FROM solved_questions',
         'SELECT 1 FROM books b JOIN ocr_results o ON 1=1',
         'WITH a AS (SELECT * FROM ocr_results) SELECT * FROM a',
         'SELECT * FROM books, "OCR_RESULTS"',
@@ -140,6 +141,7 @@ void main() {
     test('sorgu İZİN LİSTESİ: gizli yokken izinli tablo çalışır; listede olmayan tablo hep reddedilir', () async {
       expect((await kocum(['sorgu', 'SELECT COUNT(*) FROM ocr_results'])).code, 0);
       expect((await kocum(['sorgu', 'SELECT COUNT(*) FROM people'])).code, 0);
+      expect((await kocum(['sorgu', 'SELECT COUNT(*) FROM solved_questions'])).code, 0);
       for (final sql in [
         'SELECT * FROM app_meta',
         'SELECT * FROM pdf_documents',

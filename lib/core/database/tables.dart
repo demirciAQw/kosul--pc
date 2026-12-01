@@ -1104,3 +1104,36 @@ class KocBildirimler extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+// ───────────── Çözülen sorular (v26) ─────────────
+
+/// Tablette çözülen HER sorunun (doğrular dahil) hafif kaydı: "bu hatayı öğrendim mi?"
+/// hesabının soru düzeyi girdisi (docs/TABLET_PDF.md, bölüm I). Görsel ve kart yok.
+///
+/// Benzersizlik kararı: (belge, sayfa, soru no) üzerinde benzersiz anahtar YOK. Aynı soru
+/// tekrar çözülünce YENİ satır eklenir (her deneme ayrı öğrenme kanıtıdır; zaman sırası
+/// `solvedAt`). Kimlik UUIDv7'dir. Yabancı anahtar YOK: kablosuz eşitlemede satır, PDF belgesi
+/// satırından önce gelebilir ve belge silinince öğrenme kanıtı sessizce silinmemeli.
+/// `result`: `correct` | `wrong` | `blank` (depo doğrular). `types`: virgülle ayrılmış
+/// soru türü anahtarları. `topicKey`: `topicOfCard` ile aynı anahtar (`meb:<id>` ya da
+/// `txt:<ders>:<katlanmış ad>`). `text`: kısa soru metni (en çok 1000 karakter; depo keser).
+/// `questionId`: varsa yanlış kartın kimliği.
+/// GİZLİ KURAL: koç/MCP bu tabloyu okursa `questionId` gizli (`koc_gizli`) bir karta aitse
+/// satırın metni ve konusu çıkmaz. Koç/MCP bu tabloyu şimdilik OKUMUYOR.
+@DataClassName('SolvedQuestionRow')
+class SolvedQuestions extends Table {
+  TextColumn get id => text()();
+  TextColumn get pdfDocumentId => text()();
+  IntColumn get pdfPage => integer()();
+  IntColumn get number => integer().nullable()();
+  TextColumn get result => text()();
+  IntColumn get seconds => integer().nullable()();
+  TextColumn get topicKey => text().nullable()();
+  TextColumn get types => text().withDefault(const Constant(''))();
+  TextColumn get questionText => text().named('text').nullable()();
+  DateTimeColumn get solvedAt => dateTime()();
+  TextColumn get questionId => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

@@ -270,3 +270,10 @@ Tabletteki üçüncü denemeden gelen şikâyetler ve karşılıkları:
 - `inceleyici` bulguları düzeltildi: kelime kümesi kayıt başına bir kez, `at` sıralı ikili arama, konu kovası (kovalı yol tam taramayla rastgele 300 kayıtta aynı sonuç), 2000x5000 sentetik veri testte < 3 sn; birikimli telefon satırı (`correctN/wrongN/blankN`, bir test satırı = tek W); konu durumu toplam orandan.
 - Karar: konu genel durumu W başına durumlardan değil toplam orandan (belgede kural yoktu).
 - Kalan: `solved_questions` tablosu (şema 26), telefon `TestResult` -> `AttemptRecord` uyarlayıcısı, soru ekranı/tekrar/analiz/Claude raporu arayüzü. Cihazda denenmedi.
+
+## I2 (01.12.2026): `solved_questions` tablosu, depo, telefon uyarlayıcısı (şema 26, sürüm 9.27.0+91)
+- Tablo `solved_questions` (SENKRON, hassas değil): id PK, pdfDocumentId, pdfPage (0 tabanlı), number?, result correct|wrong|blank, seconds?, topicKey?, types, text (SQL adı `text`, <=1000 karakter), solvedAt, questionId?. Görsel/kart yok. Yabancı anahtar ve CHECK yok (eşitlemede sıra bozuk gelebilir). Tekrar çözüm = YENİ satır (öğrenme kanıtı). Göç `from < 26` (14/17/19/20/22/23/24/25 testli, eski veri korunur). Defter, birleştirici, tam durum, masaüstü birleştirme otomatik; "Çözülen soru" etiketi.
+- Depo `question_bank/data/solved_question_repository.dart`; saf `domain/phone_attempts.dart` (`TestResults` -> birikimli `AttemptRecord`, `meb:` denetimi `topicOfCard` ile aynı, 0/0/0 atlanır).
+- Gizli kural: koç/MCP bu tabloyu şimdilik OKUMUYOR; ileride okursa `questionId` gizli karta aitse satırın metni/konusu çıkmaz (tablo yorumunda ve CLAUDE.md'de yazılı). CLI `sorgu` gizliyken tabloyu reddeder (testli).
+- `inceleyici` bulguları düzeltildi. Eksik: emoji kesimi için ayrı test yok.
+- Kalan (I3): çözüm ekranından `add` çağrısı, soru ekranı satırı, tekrar önceliği, analiz tablosu, Claude raporu. Cihazda denenmedi; şema 26 olduğu için eşitlemeden önce tüm cihazlar 9.27.0'a çıkmalı (sürüm denetimi).

@@ -251,6 +251,8 @@ class ImportService {
 const _labelSql = <String, String>{
   'question_cards':
       "subject || ' · ' || COALESCE(test_label, source_name) || COALESCE(' · ' || question_no || '. soru', '')",
+  'solved_questions':
+      "COALESCE(\"text\", 'Sayfa ' || (pdf_page + 1) || COALESCE(' · ' || number || '. soru', ''))",
   'books': 'title',
   'content_nodes': 'title',
   'test_results':
