@@ -298,3 +298,16 @@ Tabletteki üçüncü denemeden gelen şikâyetler ve karşılıkları:
 - `inceleyici` 9 bulgu (1 yüksek: tablo bayatlıyordu), hepsi düzeltildi.
 - Bilinen: tablo üstteki 7/30/90 gün aralığından etkilenmez (tüm kayıtlar). Cihazda DENENMEDİ.
 - TAM TAKIM: 1805 test geçti (`--concurrency=2`), `flutter analyze` yalnız eski `TableMigration` uyarısı.
+
+## ÖZET: I. Benzer sorularda gelişim (v9.27.0, 01.12.2026) — kod bitti, cihazda DENENMEDİ
+Commit'ler: `cdc5c9f` I1 (saf hesap), `1a46ccc` I2 (`solved_questions`, şema 26), `21ae876` I3a (işaretleme kaydı + soru ekranı satırı), `350a1e2` I3b-1 (tekrar önceliği + Claude raporu), `1ca4b95` I3b-2 (konu × tür tablosu). Her adım `inceleyici`'den geçti, bulgular düzeltildi. Tam takım 1805 test, analyze temiz.
+- **Cihaz:** `adb devices` boştu (tablet/telefon bağlı değil): kurulum, ekran görüntüsü, ölçüm YAPILMADI. `tool/kur_hepsi.sh` ile kurulur. Şema 26: tüm cihazlar 9.27.0 olmadan eşitleme sürüm denetiminde durur. Telefon kurulumu için Ahmet "yedek aldım" demeli.
+### Ahmet elle denesin
+1. Tablette PDF'ten birkaç soruyu (doğru ve yanlış) işaretle; yanlış kartın ayrıntısında "Sonraki benzer sorular" satırı görünüyor mu (3'ten az benzer soruda "Henüz veri yok").
+2. Aynı konudan 3+ soru daha çöz: durum Öğrenilmiş / Gelişiyor / Hâlâ sorunlu doğru mu?
+3. Tekrar ekranı: öğrenilmiş yanlışlar sona, sorunlular öne geçiyor mu (açılış gecikmesi var mı, 1,5 sn aşımı)?
+4. Analiz > "Konu × soru türü": yeni işaretleme tabloya anında yansıyor mu; ok yönleri mantıklı mı.
+5. Claude raporu önizlemesinde "Öğrenilmiş / hâlâ sorunlu" bölümü var mı, gizli yapılan kart sayılara girmiyor mu.
+6. Telefonda aynı satır "(konu düzeyinde tahmin)" ibaresiyle çıkıyor mu; eşleşmeyle gelen çözümler tabloya düşüyor mu.
+### Açık
+Tablo 7/30/90 gün aralığından etkilenmez; telefonda test günlüğü gün düzeyinde (aynı gün çözülen "sonra" sayılmaz); emoji kesim testi yok; kartın birden çok satırı olursa son satır seçilir; eşik değerleri (3 soru, %80, %50, 10 puan) belgedeki gibi, gerçek veriyle ayarlanmadı.
