@@ -22,6 +22,7 @@ import '../../../../app/widgets/tone_icon.dart';
 import '../../../ocr/auto_tag_providers.dart';
 import '../../similar_providers.dart';
 import '../../domain/similar_questions.dart';
+import '../../domain/progress_text.dart';
 
 class QuestionDetailScreen extends ConsumerStatefulWidget {
   const QuestionDetailScreen({super.key, required this.cardId});
@@ -110,6 +111,7 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
           ),
           const SizedBox(height: 12),
           CardTagsSection(cardId: card.id),
+          _SimilarProgressRow(cardId: card.id),
           SolveTimeSection(questionId: card.id),
           const SizedBox(height: 16),
           if (!card.hasSolution)
@@ -446,6 +448,33 @@ class _SimilarSection extends ConsumerWidget {
             if (result.correct.isNotEmpty) group('Doğru yaptıkların', result.correct, KocumColors.correct),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// "Sonraki benzer sorular: 4/5 doğru · Öğrenilmiş" (yalnız yanlış/boş kartta; kanıt yoksa görünmez).
+class _SimilarProgressRow extends ConsumerWidget {
+  const _SimilarProgressRow({required this.cardId});
+  final String cardId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = ref.watch(cardProgressProvider(cardId)).value;
+    if (p == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        key: const Key('similar-progress'),
+        children: [
+          const Icon(Icons.trending_up_rounded, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(similarProgressText(p.progress, topicLevel: p.topicLevel),
+                style: Theme.of(context).textTheme.bodyMedium),
+          ),
+        ],
       ),
     );
   }

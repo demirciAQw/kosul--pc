@@ -1,11 +1,18 @@
+import 'dart:isolate';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/database/app_database.dart';
 import '../../core/di/core_providers.dart';
 import '../curriculum/curriculum_providers.dart';
 import '../curriculum/domain/curriculum.dart';
 import '../library/domain/library.dart';
 import '../library/library_providers.dart';
 import 'data/question_card_repository_impl.dart';
+import 'data/solved_question_repository.dart';
+import 'domain/learning_progress.dart';
+import 'domain/phone_attempts.dart';
+import 'domain/recurrence.dart';
 import 'domain/question_bank.dart';
 import 'domain/question_card.dart';
 import 'domain/question_grouping.dart';
@@ -270,3 +277,89 @@ Map<int, String> similarTitlesFor(Map<String, int> groups, List<QuestionCard> ca
   }
   return out;
 }
+
+
+// ───────────────────── Benzer sorularda gelişim (bölüm I) ─────────────────────
+
+final solvedQuestionRepositoryProvider =
+    Provider((ref) => SolvedQuestionRepository(ref.watch(appDatabaseProvider)));
+
+/// Kartın kendi `solved_questions` satırları (genelde 0 ya da 1).
+final _mineRowsProvider = StreamProvider.autoDispose.family<List<SolvedQuestionRow>, String>(
+    (ref, cardId) => ref.watch(solvedQuestionRepositoryProvider).watchByQuestionId(cardId));
+
+/// [mine]'dan sonraki aday satırlar (dar sorgu; tüm tablo yüklenmez).
+final _laterRowsProvider = StreamProvider.autoDispose.family<List<SolvedQuestionRow>, SolvedQuestionRow>(
+    (ref, mine) => ref.watch(solvedQuestionRepositoryProvider).watchCandidatesAfter(mine));
+
+/// Bu kayıt sayısından büyük hesap ayrı Isolate'te yapılır (ana iş parçacığı kilitlenmesin).
+const int kProgressIsolateThreshold = 1500;
+
+/// Testte düşürmek için geçersiz kılınır.
+final progressIsolateThresholdProvider = Provider<int>((ref) => kProgressIsolateThreshold);
+
+List<WrongProgress> _computeTablet(List<AttemptRecord> r) => computeWrongProgress(r);
+List<WrongProgress> _computeTopic(List<AttemptRecord> r) => computeWrongProgress(r, similar: topicLevelSimilar);
+
+Future<List<WrongProgress>> _compute(List<AttemptRecord> records, {required bool topicLevel, required int threshold}) {
+  if (records.length <= threshold) {
+    return Future.value(topicLevel ? _computeTopic(records) : _computeTablet(records));
+  }
+  return Isolate.run(() => topicLevel ? _computeTopic(records) : _computeTablet(records));
+}
+
+/// Bir kartın "bu hatayı öğrendim mi?" sonucu; [topicLevel] telefon (konu düzeyi tahmin).
+typedef CardProgress = ({WrongProgress progress, bool topicLevel});
+
+AttemptResult _resultOf(QuestionCard c) => AttemptResult.values.byName(c.status.name);
+
+/// Yalnız yanlış/boş kart için; doğru kartta, kanıt yoksa ya da (telefonda) konusuz kartta null.
+///
+/// Kaynak VERİYE göre seçilir (platform sorulmaz): kartın `solved_questions` satırı varsa
+/// (tablet/PDF) soru düzeyi + `tabletSimilar`; yoksa (telefon, PDF'siz kart) kartın kendisi
+/// `createdAt` anında bir W sayılır ve `phoneAttempts` (test sonuçları) ile `topicLevelSimilar`.
+/// Yalnız BU kart için hesaplanır: `[W, ...sonrakiler]` (dar sorgular; tüm tablo yüklenmez).
+/// Tablet W'si kartın GÜNCEL durumuyla kurulur: ilk işaretleme "doğru" olup kart sonradan
+/// yanlışa çevrilmişse de satır görünür (satır kanıt olarak kalır, düzenleme yeni satır yazmaz).
+/// KARAR: konusuz kartta (telefon) satır GİZLENİR; konu yoksa benzer soru tanımsızdır.
+/// Kayıtlar değişince yeniden hesaplanır; büyük hesap Isolate'te.
+final cardProgressProvider = FutureProvider.autoDispose.family<CardProgress?, String>((ref, cardId) async {
+  final card = await ref.watch(questionByIdProvider(cardId).future);
+  if (card == null || card.status == QuestionStatus.correct) return null;
+  final threshold = ref.watch(progressIsolateThresholdProvider);
+  final mineRows = await ref.watch(_mineRowsProvider(cardId).future);
+  final mine = mineRows.lastOrNull;
+  if (mine != null) {
+    final later = await ref.watch(_laterRowsProvider(mine).future);
+    final w = AttemptRecord(
+      id: mine.id,
+      at: mine.solvedAt,
+      result: _resultOf(card),
+      topicKey: mine.topicKey,
+      types: attemptRecordsOf([mine]).firstOrNull?.types ?? const <String>{},
+      text: mine.questionText ?? '',
+    );
+    final list = await _compute([w, ...attemptRecordsOf(later)], topicLevel: false, threshold: threshold);
+    final p = list.where((x) => x.wrong.id == mine.id).firstOrNull;
+    return p == null ? null : (progress: p, topicLevel: false);
+  }
+  final books = await ref.watch(libraryProvider.future);
+  final results = await ref.watch(testResultsProvider.future);
+  final nodes = await ref.watch(curriculumProvider.future);
+  final cur = {for (final n in nodes) n.id: n};
+  final topic = topicOfCard(card, cur);
+  if (topic == null) return null;
+  final self = AttemptRecord(id: 'kart:${card.id}', at: card.createdAt, result: _resultOf(card), topicKey: topic.key);
+  final later = [
+    for (final a in phoneAttempts(
+      books,
+      results.values.where((r) => r.solvedAt.isAfter(card.createdAt)),
+      curriculum: cur,
+    ))
+      // Kartın kendi testinin sonucu "sonraki benzer" sayılmaz.
+      if (a.id != card.contentNodeId && a.topicKey == topic.key) a,
+  ];
+  final list = await _compute([self, ...later], topicLevel: true, threshold: threshold);
+  final p = list.where((x) => x.wrong.id == self.id).firstOrNull;
+  return p == null ? null : (progress: p, topicLevel: true);
+});

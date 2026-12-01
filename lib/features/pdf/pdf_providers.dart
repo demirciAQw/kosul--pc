@@ -98,6 +98,8 @@ final pdfQuestionServiceProvider = FutureProvider<PdfQuestionService>((ref) asyn
     lexicon: () => ref.read(topicLexiconProvider.future),
     ocr: isAndroid ? ref.watch(ocrEngineProvider) : null,
     ocrRepository: ref.watch(ocrRepositoryProvider),
+    solved: ref.watch(solvedQuestionRepositoryProvider),
+    transaction: <T>(body) => ref.read(appDatabaseProvider).transaction(body),
     ocrEngineVersion: OcrQueue.engineVersion,
   );
 });

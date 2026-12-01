@@ -98,6 +98,15 @@ class _PdfQuestionPanelState extends ConsumerState<PdfQuestionPanel> {
     });
     try {
       final svc = await ref.read(pdfQuestionServiceProvider.future);
+      // Müfredat yüklenmeden yazılırsa konu anahtarı yanlış (txt:) çıkar: yüklenmesini bekle.
+      // (Dinleyicisiz akış duraklar: yükleme süresince geçici dinleyici tutulur.)
+      final sub = ref.listenManual(curriculumProvider, (_, _) {});
+      final List<CurriculumNode> curriculum;
+      try {
+        curriculum = await ref.read(curriculumProvider.future);
+      } finally {
+        sub.close();
+      }
       final topic = _topic.text.trim();
       final suggested = _analysis?.suggestion;
       // Önerilen MEB konusu yalnızca konu metni önerilenle aynıysa geçerlidir.
@@ -113,6 +122,7 @@ class _PdfQuestionPanelState extends ConsumerState<PdfQuestionPanel> {
         book: _book,
         topicText: topic,
         mebNodeId: keepMeb ? suggested.mebNodeId : null,
+        curriculumById: {for (final n in curriculum) n.id: n},
       );
       if (mounted) widget.onSaved(card);
     } catch (e) {

@@ -21,6 +21,8 @@ import 'package:kocum/features/pdf/domain/pdf_engine.dart';
 import 'package:kocum/features/pdf/domain/question_box.dart';
 import 'package:kocum/features/question_bank/data/question_card_json.dart';
 import 'package:kocum/features/question_bank/data/question_card_repository_impl.dart';
+import 'package:kocum/features/question_bank/data/solved_question_repository.dart';
+import 'package:kocum/features/question_bank/domain/learning_progress.dart';
 import 'package:kocum/features/question_bank/domain/question_bank.dart';
 import 'package:kocum/features/question_bank/domain/question_card.dart';
 import 'package:kocum/features/question_bank/domain/srs.dart';
@@ -118,6 +120,23 @@ Future<AppDatabase> _open([String source = 'telefon']) async {
   return db;
 }
 
+class _FailingSolved extends SolvedQuestionRepository {
+  _FailingSolved(super.db);
+  @override
+  Future<String> add({
+    required String pdfDocumentId,
+    required int pdfPage,
+    required AttemptResult result,
+    required DateTime solvedAt,
+    int? number,
+    int? seconds,
+    String? topicKey,
+    Set<String> types = const {},
+    String? text,
+    String? questionId,
+  }) async => throw StateError('yazılamadı');
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tmp;
@@ -130,7 +149,7 @@ void main() {
   });
   tearDown(() => tmp.delete(recursive: true));
 
-  PdfQuestionService service(AppDatabase db, _Engine engine, {OcrEngine? ocr, QuestionCardRepository? cards}) {
+  PdfQuestionService service(AppDatabase db, _Engine engine, {OcrEngine? ocr, QuestionCardRepository? cards, bool solved = true, SolvedQuestionRepository? solvedRepo}) {
     return PdfQuestionService(
       engine: engine,
       cards: cards ?? DriftQuestionCardRepository(db),
@@ -141,6 +160,8 @@ void main() {
       lexicon: () async => lexicon,
       ocr: ocr,
       ocrRepository: DriftOcrRepository(db),
+      solved: solvedRepo ?? (solved ? SolvedQuestionRepository(db) : null),
+      transaction: <T>(b) => db.transaction(b),
     );
   }
 
@@ -210,6 +231,54 @@ void main() {
   });
 
   group('servis', () {
+    test('işaretleme solved_questions satırı yazar (doğru dahil); düzenleme yeni satır yazmaz', () async {
+      final db = await _open();
+      final svc = service(db, _Engine(_text));
+      final a = await svc.analyze('x.pdf', 1, _box);
+      final wrong = await svc.save(
+        document: _doc, pdfPath: 'x.pdf', page: 1, box: _box,
+        status: QuestionStatus.wrong, subject: 'TYT Matematik', analysis: a, topicText: 'Türev',
+      );
+      final ok = await svc.save(
+        document: _doc, pdfPath: 'x.pdf', page: 2, box: _box,
+        status: QuestionStatus.correct, subject: 'TYT Matematik',
+      );
+      final rows = await SolvedQuestionRepository(db).list();
+      expect(rows, hasLength(2));
+      final w = rows.firstWhere((r) => r.questionId == wrong.id);
+      expect([w.pdfDocumentId, w.pdfPage, w.result, w.topicKey], ['d1', 1, 'wrong', 'txt:TYT Matematik:turev']);
+      expect(w.questionText, isNotEmpty);
+      expect(w.seconds, isNull);
+      final c = rows.firstWhere((r) => r.questionId == ok.id);
+      expect([c.pdfPage, c.result, c.topicKey], [2, 'correct', isNull]);
+      // Durum düzenlenince yeni satır yazılmaz.
+      await UpdateQuestionCard(
+          repository: DriftQuestionCardRepository(db), media: _DirMedia(Directory('${tmp.path}/media')), clock: () => DateTime(2026, 11, 2))(
+        wrong,
+        const QuestionDraft(
+            status: QuestionStatus.correct, origin: QuestionOrigin.independent, sourceName: 'x', subject: 'TYT Matematik'),
+      );
+      expect(await SolvedQuestionRepository(db).list(), hasLength(2));
+    });
+
+    test('satır yazılamazsa kart da yazılmaz (tek işlem), önizleme dosyası silinir', () async {
+      final db = await _open();
+      final svc = service(db, _Engine(_text), solvedRepo: _FailingSolved(db));
+      await expectLater(
+        svc.save(document: _doc, pdfPath: 'x.pdf', page: 1, box: _box, status: QuestionStatus.wrong, subject: 'TYT Matematik'),
+        throwsA(isA<StateError>()),
+      );
+      expect(await db.select(db.questionCards).get(), isEmpty);
+      expect(await db.select(db.reviewStates).get(), isEmpty);
+    });
+
+    test('depo verilmezse yalnız kart yazılır', () async {
+      final db = await _open();
+      final svc = service(db, _Engine(_text), solved: false);
+      await svc.save(document: _doc, pdfPath: 'x.pdf', page: 1, box: _box, status: QuestionStatus.wrong, subject: 'TYT Matematik');
+      expect(await SolvedQuestionRepository(db).list(), isEmpty);
+    });
+
     test('metin katmanı: öneri, önizleme, kart, okuma kaydı ve tekrar durumu', () async {
       final db = await _open();
       final engine = _Engine(_text);

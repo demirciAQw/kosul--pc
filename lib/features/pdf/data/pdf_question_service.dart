@@ -10,8 +10,11 @@ import '../../library/domain/library.dart';
 import '../../ocr/domain/auto_tags.dart';
 import '../../ocr/domain/ocr.dart';
 import '../../ocr/domain/question_text.dart';
+import '../../question_bank/data/solved_question_repository.dart';
+import '../../question_bank/domain/learning_progress.dart';
 import '../../question_bank/domain/question_bank.dart';
 import '../../question_bank/domain/question_card.dart';
+import '../../question_bank/domain/recurrence.dart';
 import '../../question_bank/domain/srs.dart';
 import '../domain/pdf_document_record.dart';
 import '../domain/pdf_engine.dart';
@@ -44,6 +47,8 @@ class PdfQuestionService {
     required this.lexicon,
     this.ocr,
     this.ocrRepository,
+    this.solved,
+    this.transaction = _noTransaction,
     this.ocrEngineVersion = 'kocum-okuyucu-2.2',
   });
 
@@ -61,6 +66,16 @@ class PdfQuestionService {
   /// Varsa metin okuma kaydı da yazılır: otomatik etiketler fotoğraf akışıyla aynı çalışır.
   final OcrRepository? ocrRepository;
   final String ocrEngineVersion;
+
+  /// Varsa her işaretleme (doğru/yanlış/boş) hafif bir `solved_questions` satırı da yazar
+  /// ("bu hatayı öğrendim mi?" kanıtı; docs/TABLET_PDF.md bölüm I).
+  final SolvedQuestionRepository? solved;
+
+  /// Kart + `solved_questions` satırını TEK işlemde yazmak için (aynı veritabanı:
+  /// `(b) => db.transaction(b)`). Biri yazılamazsa ikisi de geri alınır.
+  final Future<T> Function<T>(Future<T> Function() body) transaction;
+
+  static Future<T> _noTransaction<T>(Future<T> Function() body) => body();
 
   static const previewWidth = 480;
   static const ocrWidth = 1400;
@@ -131,6 +146,28 @@ class PdfQuestionService {
     }
   }
 
+  /// KARAR: PDF'ten bir soru işaretlenince (kart ilk kez oluşurken) BİR satır yazılır;
+  /// doğrular da dahil. Kartın durumu sonradan değiştirilirse yeni satır YAZILMAZ
+  /// (ilk işaretleme kanıt olarak kalır; her işaretleme ayrı bir kart = ayrı satır).
+  /// Süre yok: kart yeni, çözüm çizgisi henüz yok. Kart ve satır AYNI işlemde yazılır:
+  /// satır yazılamazsa kart da yazılmaz (hata yukarı çıkar, önizleme dosyası silinir).
+  Future<void> _recordSolved(QuestionCard card, BoxAnalysis? analysis, Map<String, CurriculumNode> curriculum) async {
+    final repo = solved;
+    final docId = card.pdfDocumentId, page = card.pdfPage;
+    if (repo == null || docId == null || page == null) return;
+    await repo.add(
+      pdfDocumentId: docId,
+      pdfPage: page,
+      number: card.questionNo,
+      result: AttemptResult.values.byName(card.status.name),
+      solvedAt: card.createdAt,
+      topicKey: topicOfCard(card, curriculum)?.key,
+      types: {for (final t in analysis?.suggestion.types ?? const <String>[]) if (!t.contains(',')) t},
+      text: analysis?.text,
+      questionId: card.id,
+    );
+  }
+
   /// Kutuyu sayfadan kırpılmış RGBA olarak verir.
   Future<({Uint8List rgba, int width, int height})> _crop(
     PdfEngineDocument doc,
@@ -175,6 +212,7 @@ class PdfQuestionService {
     Book? book,
     String? topicText,
     String? mebNodeId,
+    Map<String, CurriculumNode>? curriculumById,
   }) async {
     final context = book == null
         ? null
@@ -225,12 +263,15 @@ class PdfQuestionService {
         pdfPage: page,
         pdfBox: box,
       );
-      await cards.insert(
-        card,
-        review: status == QuestionStatus.correct
-            ? null
-            : ReviewState.initial(now),
-      );
+      await transaction(() async {
+        await cards.insert(
+          card,
+          review: status == QuestionStatus.correct
+              ? null
+              : ReviewState.initial(now),
+        );
+        await _recordSolved(card, analysis, curriculumById ?? const {});
+      });
       final repo = ocrRepository;
       if (repo != null && analysis != null && analysis.text.isNotEmpty) {
         final lines = analysis.lines.isNotEmpty

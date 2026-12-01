@@ -277,3 +277,11 @@ Tabletteki üçüncü denemeden gelen şikâyetler ve karşılıkları:
 - Gizli kural: koç/MCP bu tabloyu şimdilik OKUMUYOR; ileride okursa `questionId` gizli karta aitse satırın metni/konusu çıkmaz (tablo yorumunda ve CLAUDE.md'de yazılı). CLI `sorgu` gizliyken tabloyu reddeder (testli).
 - `inceleyici` bulguları düzeltildi. Eksik: emoji kesimi için ayrı test yok.
 - Kalan (I3): çözüm ekranından `add` çağrısı, soru ekranı satırı, tekrar önceliği, analiz tablosu, Claude raporu. Cihazda denenmedi; şema 26 olduğu için eşitlemeden önce tüm cihazlar 9.27.0'a çıkmalı (sürüm denetimi).
+
+## I3a (01.12.2026): işaretleme kaydı + soru ekranında "Sonraki benzer sorular"
+- PDF'ten soru işaretlenince kart ve `solved_questions` satırı TEK transaction'da yazılır (doğrular da); satır yazılamazsa kart da yazılmaz, hata panele çıkar. Durum sonradan düzenlenirse yeni satır yazılmaz; W kartın güncel durumuyla kurulur. Müfredat yüklenmeden yazılmaz (konu anahtarı bozulmasın).
+- `cardProgressProvider(cardId)` (autoDispose): kartın solved satırı varsa tablet yolu (`tabletSimilar`), yoksa telefon yolu (`phoneAttempts` + konu); yalnız kartın kendisi + sonraki adaylar okunur (dar sorgu, tam hesapla eşdeğerlik testli); >1500 kayıt `Isolate.run`. Telefonda kartın kendi testi "sonraki" sayılmaz; konusuz kartta satır gizli.
+- Soru ayrıntısında: "Sonraki benzer sorular: 4/5 doğru · Öğrenilmiş" / "Henüz veri yok (3 benzer soru gerek)"; telefonda "(konu düzeyinde tahmin)".
+- `inceleyici` 9 bulgu, hepsi düzeltildi. Test: 337 (pdf, question_bank, question_actions).
+- Bilinen: telefonda test günlüğü gün düzeyinde (aynı gün çözülen test "sonra" sayılmaz); kartın birden çok satırı olursa son satır seçilir. Cihazda DENENMEDİ.
+- Kalan (I3b): tekrar önceliği, analiz tablosu, Claude raporu.

@@ -75,6 +75,32 @@ class SolvedQuestionRepository {
     return q.get();
   }
 
+  /// Bir kartın satırları (`questionId`), zamana göre artan; değişince yeniden yayar.
+  Stream<List<SolvedQuestionRow>> watchByQuestionId(String questionId) => (_db.select(_db.solvedQuestions)
+        ..where((t) => t.questionId.equals(questionId))
+        ..orderBy([(t) => OrderingTerm.asc(t.solvedAt), (t) => OrderingTerm.asc(t.id)]))
+      .watch();
+
+  /// [mine]'dan KESİN sonra çözülen ve `tabletSimilar` adayı olabilecek satırlar (zamana göre artan).
+  /// Aday = aynı `topicKey` (boş değilse) YA DA metni olan satır (metin yolu); gerçek benzerliği
+  /// hesap ([computeWrongProgress]) karar verir, bu yalnız tüm tabloyu taramayı önleyen SUPERSET'tir:
+  /// sonuç tam tablodan hesapla aynıdır (testle sınanır).
+  Stream<List<SolvedQuestionRow>> watchCandidatesAfter(SolvedQuestionRow mine) {
+    final k = mine.topicKey;
+    final hasText = (mine.questionText ?? '').trim().isNotEmpty;
+    if (k == null && !hasText) return Stream.value(const <SolvedQuestionRow>[]);
+    return (_db.select(_db.solvedQuestions)
+          ..where((t) {
+            final cand = <Expression<bool>>[
+              if (k != null) t.topicKey.equals(k),
+              if (hasText) t.questionText.isNotNull(),
+            ];
+            return t.solvedAt.isBiggerThanValue(mine.solvedAt) & cand.reduce((a, b) => a | b);
+          })
+          ..orderBy([(t) => OrderingTerm.asc(t.solvedAt), (t) => OrderingTerm.asc(t.id)]))
+        .watch();
+  }
+
   Future<SolvedQuestionRow?> byId(String id) =>
       (_db.select(_db.solvedQuestions)..where((t) => t.id.equals(id))).getSingleOrNull();
 

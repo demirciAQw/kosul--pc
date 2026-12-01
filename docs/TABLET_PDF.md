@@ -151,6 +151,12 @@ yapıp yapmadığını göstermek. Öğrenme kanıtı budur.
 YENİ satır eklenir (benzersiz anahtar yok). Yabancı anahtar yok (eşitlemede sıra
 garanti değil; PDF silinince kayıt gitmez). `pdfPage` 0 tabanlıdır.
 
+**İşaretleme kaydı notu (I3a):** PDF'ten ilk işaretleme kanıt olarak kalır; düzenleme yeni satır
+yazmaz. Kart sonradan doğruya çevrilse de ilk satır W sayımında kartın GÜNCEL durumuyla
+değerlendirilir (kart hatalıysa satır "doğru" yazılmış olsa bile W sayılır). Kart ve satır tek
+işlemde yazılır (biri başarısız olursa ikisi de yazılmaz). Konusuz telefon kartında satır gizlenir.
+Kartın kendi testinin `TestResult` satırı "sonraki benzer" sayılmaz.
+
 **Nerede görünür:**
 - Soru ekranı: "Sonraki benzer sorular: 4/5 doğru · Öğrenilmiş".
 - Tekrar: "Öğrenilmiş" sorular tekrarda geri plana düşer; "Hâlâ sorunlu"
