@@ -55,3 +55,24 @@ String _upperFirstTr(String w) {
   final up = first == 'i' ? 'İ' : (first == 'ı' ? 'I' : first.toUpperCase());
   return up + w.substring(1);
 }
+
+const _alphabetTr = 'abcçdefgğhıijklmnoöprsştuüvyz';
+
+int _rankTr(int unit) {
+  final i = _alphabetTr.indexOf(String.fromCharCode(unit));
+  // Alfabe dışı (rakam, boşluk, q/w/x...) harflerden önce, kod sırasıyla.
+  return i < 0 ? unit : 0x10000 + i;
+}
+
+/// Türkçe sözlük sırası: abcçdefgğhıijklmnoöprsştuüvyz. [lowerTr] sonrası harf harf karşılaştırır
+/// ('ç' c'den sonra, 'ı' i'den ÖNCE); kısa önek önce gelir; eşitse ham dizgeye göre (kararlı).
+int compareTr(String a, String b) {
+  final x = lowerTr(a).codeUnits, y = lowerTr(b).codeUnits;
+  final n = x.length < y.length ? x.length : y.length;
+  for (var i = 0; i < n; i++) {
+    final c = _rankTr(x[i]).compareTo(_rankTr(y[i]));
+    if (c != 0) return c;
+  }
+  final c = x.length.compareTo(y.length);
+  return c != 0 ? c : a.compareTo(b);
+}

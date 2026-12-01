@@ -291,3 +291,10 @@ Tabletteki üçüncü denemeden gelen şikâyetler ve karşılıkları:
 - Claude raporu: konu başına yanlış sayısı, 4 durum dağılımı, sonraki benzerlerde doğru/toplam (soru metni YOK). `reportCardProgressProvider`: gizli liste yüklenmeden kurulmaz; gizli kartın satırları ve kendi sonucu sayımdan çıkar (inceleyici bulgusu, DB düzeyinde testli). Hesap hatasında rapora "Öğrenme özeti hesaplanamadı." yazılır. Önizleme = gönderilen metin.
 - `inceleyici` 8 bulgu (1 yüksek: gizli sızıntı; 1 orta: tools paketinde özet sessizce düşüyordu), hepsi düzeltildi. Test: question_bank+pdf+koc+claude_api+tools = 578 geçti.
 - Kalan: konu × soru türü analiz tablosu (I3b-2). Cihazda DENENMEDİ; ReviewScreen gerçek cihazda görülmedi.
+
+## I3b-2 (01.12.2026): analizde konu × soru türü tablosu
+- Saf `question_bank/domain/topic_type_matrix.dart`: hücre = toplam, doğru oranı, ilk yarı → son yarı yönü (zamana göre kayıt sayısıyla ikiye bölünür; her yarıda >=3 soru yoksa yön yok; fark >=+10 puan iyileşiyor, <=-10 geriliyor, tam sayı aritmetiği; toplam <3 "az veri", yorum yok). Çok türlü kayıt her türde ayrı sayılır, satır toplamında bir kez. Tür adları `lowerTr` ile tekilleştirilir; Türkçe alfabe sırası için `compareTr` (`core/text/turkish_text.dart`; `normalizeTr` katlaması sırayı bozuyordu).
+- Arayüz `dashboard/presentation/topic_type_section.dart`: kaydırılabilir tablo, hücrede "%72 ↑" ve ipucunda "+9 puan", ilk 30 satır + "Tümünü göster", yalnız-telefon (türsüz) satırlar ayrı liste, "N soru konusuz", "N gizli soru bu tabloda yok". Canlı akış (`watchAll`): yeni işaretleme tabloyu günceller. Gizli kartların satırları dışlanır ve gizli liste yüklenmeden tablo kurulmaz. Hesap Isolate'te (eşik 1500).
+- `inceleyici` 9 bulgu (1 yüksek: tablo bayatlıyordu), hepsi düzeltildi.
+- Bilinen: tablo üstteki 7/30/90 gün aralığından etkilenmez (tüm kayıtlar). Cihazda DENENMEDİ.
+- TAM TAKIM: 1805 test geçti (`--concurrency=2`), `flutter analyze` yalnız eski `TableMigration` uyarısı.

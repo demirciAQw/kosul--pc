@@ -65,6 +65,11 @@ class SolvedQuestionRepository {
     return q.get();
   }
 
+  /// Tüm kayıtlar, zamana (sonra kimliğe) göre artan; her ekleme/silmede yeniden yayar.
+  Stream<List<SolvedQuestionRow>> watchAll() => (_db.select(_db.solvedQuestions)
+        ..orderBy([(t) => OrderingTerm.asc(t.solvedAt), (t) => OrderingTerm.asc(t.id)]))
+      .watch();
+
   /// Bir PDF belgesinin kayıtları (isteğe bağlı tek sayfa), zamana göre artan.
   Future<List<SolvedQuestionRow>> listForDocument(String pdfDocumentId, {int? page, DateTime? since}) {
     final q = _db.select(_db.solvedQuestions)
@@ -112,7 +117,8 @@ class SolvedQuestionRepository {
 }
 
 /// Satırları [AttemptRecord]'a çevirir (saf). Bilinmeyen sonuç değeri atlanır (eski/bozuk satır).
-List<AttemptRecord> attemptRecordsOf(Iterable<SolvedQuestionRow> rows) {
+/// [withText] false ise metin boş geçer (metne ihtiyaç duymayan hesaplar için).
+List<AttemptRecord> attemptRecordsOf(Iterable<SolvedQuestionRow> rows, {bool withText = true}) {
   final out = <AttemptRecord>[];
   for (final r in rows) {
     final res = AttemptResult.values.where((v) => v.name == r.result).firstOrNull;
@@ -123,7 +129,7 @@ List<AttemptRecord> attemptRecordsOf(Iterable<SolvedQuestionRow> rows) {
       result: res,
       topicKey: r.topicKey,
       types: {for (final t in r.types.split(',')) if (t.isNotEmpty) t},
-      text: r.questionText ?? '',
+      text: withText ? (r.questionText ?? '') : '',
     ));
   }
   return out;

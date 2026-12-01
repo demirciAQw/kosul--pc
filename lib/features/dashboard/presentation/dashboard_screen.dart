@@ -9,6 +9,7 @@ import '../domain/dashboard.dart';
 import '../domain/patterns.dart';
 import 'ai_report_sheet.dart';
 import 'deep_analysis_section.dart';
+import 'topic_type_section.dart';
 import 'stem_analysis_section.dart';
 import '../../../app/widgets/home_logo_button.dart';
 
@@ -68,6 +69,7 @@ class DashboardContent extends ConsumerWidget {
         const SizedBox(height: 20),
         const DeepAnalysisSection(),
         const StemAnalysisSection(),
+        const TopicTypeSection(),
         const SizedBox(height: 28),
         Text('Derslere göre örüntüler', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
