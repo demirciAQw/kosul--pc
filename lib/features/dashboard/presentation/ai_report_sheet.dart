@@ -52,6 +52,9 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
     final gizli = ref.read(kocGizliProvider).value;
     if (gizli == null) return null;
     final hidden = kocGizliSoruKimlikleri(gizli);
+    // Öğrenme özeti hesaplanırken rapor kurulmaz: önizleme ile gönderilen metin hep aynı olsun.
+    final learning = ref.read(reportCardProgressProvider);
+    if (learning.isLoading && !learning.hasValue && !learning.hasError) return null;
     final cards = ref.read(allQuestionsProvider).value;
     final records = ref.read(ocrRecordsProvider).value;
     return buildAiReport(
@@ -69,6 +72,8 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
         stems: cards == null || records == null ? null : analyzeStemsOf(cards, records, hidden: hidden),
         healthSection: ref.read(healthReportSectionProvider).value,
         hiddenQuestionIds: hidden,
+        learning: learning.value,
+        learningFailed: learning.hasError,
       );
   }
 
@@ -143,6 +148,7 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
     ref.watch(healthReportSectionProvider); // ayar açıksa özet hazır olsun
     final cards = ref.watch(allQuestionsProvider).value ?? const <QuestionCard>[];
     final subjects = {for (final c in cards) c.subject}.toList()..sort();
+    ref.watch(reportCardProgressProvider); // öğrenme özeti hazır olsun
     ref.watch(kocGizliProvider); // gizli liste canlı kalsın; yüklenince rapor kurulur
     ref.watch(ocrRecordsProvider);
     final preview = _build();

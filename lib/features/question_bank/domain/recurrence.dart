@@ -1,5 +1,6 @@
 import '../../../core/text/turkish_text.dart';
 import '../../curriculum/domain/curriculum.dart';
+import 'learning_progress.dart';
 import 'question_bank.dart';
 import 'question_card.dart';
 
@@ -72,16 +73,27 @@ Map<String, Recurrence> recurrenceOf(Iterable<QuestionCard> cards, Map<String, C
   };
 }
 
-/// Tekrar kuyruğu: tekrarlayan hatalar önce (ağırlığa göre), diğerleri eski
-/// sırasıyla arkadan. Sıralama kararlıdır.
-List<DueReview> prioritizeDue(List<DueReview> due, Map<String, Recurrence> rec) {
+/// Tekrar kuyruğu: "Hâlâ sorunlu" kartlar en önde, "Öğrenilmiş" kartlar en geride (silinmez,
+/// gizlenmez); ortadakiler (gelişiyor / veri yok / durumsuz) arasında tekrarlayan hatalar önce
+/// (ağırlığa göre), diğerleri eski sırasıyla. Her katman içinde tekrarlayan hata ağırlığı, sonra
+/// eski sıra. [status] boşsa davranış eskisiyle aynıdır. Sıralama kararlıdır.
+List<DueReview> prioritizeDue(List<DueReview> due, Map<String, Recurrence> rec,
+    {Map<String, LearnStatus> status = const {}}) {
   final indexed = [for (final (i, d) in due.indexed) (i, d)];
   int weight(DueReview d) {
     final r = rec[d.card.id];
     return r != null && r.isRecurring ? r.score : 0;
   }
 
+  int tier(DueReview d) => switch (status[d.card.id]) {
+        LearnStatus.struggling => 2,
+        LearnStatus.learned => 0,
+        _ => 1,
+      };
+
   indexed.sort((a, b) {
+    final t = tier(b.$2).compareTo(tier(a.$2));
+    if (t != 0) return t;
     final w = weight(b.$2).compareTo(weight(a.$2));
     return w != 0 ? w : a.$1.compareTo(b.$1);
   });

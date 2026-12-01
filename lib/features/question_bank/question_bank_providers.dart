@@ -7,9 +7,14 @@ import '../../core/di/core_providers.dart';
 import '../curriculum/curriculum_providers.dart';
 import '../curriculum/domain/curriculum.dart';
 import '../library/domain/library.dart';
+import '../library/domain/progress.dart';
 import '../library/library_providers.dart';
+import '../koc/domain/koc_gizli.dart';
+import '../koc/koc_providers.dart';
 import 'data/question_card_repository_impl.dart';
 import 'data/solved_question_repository.dart';
+import 'domain/card_progress_bulk.dart';
+export 'domain/card_progress_bulk.dart' show CardProgress;
 import 'domain/learning_progress.dart';
 import 'domain/phone_attempts.dart';
 import 'domain/recurrence.dart';
@@ -308,9 +313,6 @@ Future<List<WrongProgress>> _compute(List<AttemptRecord> records, {required bool
   return Isolate.run(() => topicLevel ? _computeTopic(records) : _computeTablet(records));
 }
 
-/// Bir kartın "bu hatayı öğrendim mi?" sonucu; [topicLevel] telefon (konu düzeyi tahmin).
-typedef CardProgress = ({WrongProgress progress, bool topicLevel});
-
 AttemptResult _resultOf(QuestionCard c) => AttemptResult.values.byName(c.status.name);
 
 /// Yalnız yanlış/boş kart için; doğru kartta, kanıt yoksa ya da (telefonda) konusuz kartta null.
@@ -363,3 +365,126 @@ final cardProgressProvider = FutureProvider.autoDispose.family<CardProgress?, St
   final p = list.where((x) => x.wrong.id == self.id).firstOrNull;
   return p == null ? null : (progress: p, topicLevel: true);
 });
+
+
+/// Isolate'e (ya da doğrudan) giden tüm girdi: yalnız düz veri.
+class _ProgressJob {
+  const _ProgressJob({
+    required this.misses,
+    required this.rows,
+    required this.books,
+    required this.results,
+    required this.curriculum,
+    required this.hidden,
+  });
+  final List<QuestionCard> misses;
+  final List<SolvedQuestionRow> rows;
+  final List<Book> books;
+  final List<TestResult> results;
+  final Map<String, CurriculumNode> curriculum;
+  final Set<String> hidden;
+}
+
+/// Satırlardan kart girdilerini kurar ve tek geçişte hesaplar (saf; Isolate içinde de çalışır).
+Map<String, CardProgress> _progressJob(_ProgressJob j) {
+  final lastRow = <String, SolvedQuestionRow>{}; // satırlar zamana göre artan: sonuncu kazanır
+  for (final r in j.rows) {
+    final q = r.questionId;
+    if (q != null) lastRow[q] = r;
+  }
+  final wRows = <String, String>{};
+  final noRow = <QuestionCard>[];
+  for (final c in j.misses) {
+    final r = lastRow[c.id];
+    if (r != null) {
+      wRows[c.id] = r.id;
+    } else {
+      noRow.add(c);
+    }
+  }
+  var phoneRecords = const <AttemptRecord>[];
+  final phoneCards = <PhoneCardInput>[];
+  if (noRow.isNotEmpty) {
+    phoneRecords = phoneAttempts(j.books, j.results, curriculum: j.curriculum);
+    for (final c in noRow) {
+      final t = topicOfCard(c, j.curriculum);
+      if (t == null) continue; // konusuz telefon kartı: gizli (tek kart sürümüyle aynı)
+      phoneCards.add(PhoneCardInput(
+        cardId: c.id,
+        excludeAttemptId: c.contentNodeId,
+        self: AttemptRecord(
+          id: phoneSelfId(c.id),
+          at: c.createdAt,
+          result: _resultOf(c),
+          topicKey: t.key,
+          correctN: 0,
+          wrongN: 0,
+          blankN: 0,
+        ),
+      ));
+    }
+  }
+  return bulkCardProgress(
+    tabletRecords: attemptRecordsOf(j.rows),
+    tabletWRows: wRows,
+    phoneRecords: phoneRecords,
+    phoneCards: phoneCards,
+    excludeQuestionIds: j.hidden,
+    tabletQuestionOf: {
+      if (j.hidden.isNotEmpty)
+        for (final r in j.rows)
+          if (r.questionId != null) r.id: r.questionId!,
+    },
+  );
+}
+
+/// Önce TÜM girdiler okunur (ilk await'ten sonra `ref.watch` yok), sonra hesap yapılır; büyükse Isolate'te.
+Future<Map<String, CardProgress>> _allProgress(Ref ref, {required bool hideSecret}) async {
+  final cardsF = ref.watch(allQuestionsProvider.future);
+  final gizliF = hideSecret ? ref.watch(kocGizliProvider.future) : Future<GizliKume?>.value(null);
+  final threshold = ref.watch(progressIsolateThresholdProvider);
+  final repo = ref.watch(solvedQuestionRepositoryProvider);
+  final booksF = ref.watch(libraryProvider.future);
+  final resultsF = ref.watch(testResultsProvider.future);
+  final nodesF = ref.watch(curriculumProvider.future);
+  final (cards, gizli, books, results, nodes) = await (cardsF, gizliF, booksF, resultsF, nodesF).wait;
+  final hidden = kocGizliSoruKimlikleri(gizli);
+  final misses = [for (final c in cards) if (c.status != QuestionStatus.correct) c];
+  if (misses.isEmpty) return const <String, CardProgress>{};
+  final rows = await repo.list();
+  final job = _ProgressJob(
+    misses: misses,
+    rows: rows,
+    books: books,
+    results: results.values.toList(),
+    curriculum: {for (final n in nodes) n.id: n},
+    hidden: hidden,
+  );
+  if (rows.length + job.results.length <= threshold) return _progressJob(job);
+  return Isolate.run(() => _progressJob(job));
+}
+
+/// TÜM yanlış/boş kartların "bu hatayı öğrendim mi?" sonucu, tek geçişte (kart başına sağlayıcı yok).
+/// Tek kart için [cardProgressProvider] ile AYNI sonuç. YEREL kullanım (tekrar sırası): gizli liste
+/// beklenmez. Claude raporu/paketi bunu KULLANMAZ: [reportCardProgressProvider]. Büyük hesap
+/// (satır dönüştürme + telefon kayıtları dahil) Isolate'te.
+final allCardProgressProvider =
+    FutureProvider.autoDispose<Map<String, CardProgress>>((ref) => _allProgress(ref, hideSecret: false));
+
+/// Rapor/paket için: gizli liste (`koc_gizli`) YÜKLENMEDEN kurulmaz; gizli kartların sonucu ve onların
+/// `solved_questions` satırları (başka kartların "sonraki benzer" sayısına bile) girmez.
+final reportCardProgressProvider =
+    FutureProvider.autoDispose<Map<String, CardProgress>>((ref) => _allProgress(ref, hideSecret: true));
+
+/// Tekrar sıralaması için kart -> durum (kanıtı olmayan kart yok).
+Map<String, LearnStatus> learnStatusOf(Map<String, CardProgress> m) =>
+    {for (final e in m.entries) e.key: e.value.progress.status};
+
+/// Tekrar ekranı bekleme sınırı; testte kısaltılır.
+final reviewLearnTimeoutProvider = Provider<Duration>((ref) => const Duration(milliseconds: 1500));
+
+/// Hesabı [timeout] kadar bekler; hata ya da zaman aşımında BOŞ harita (eski sıra) döner. Hiçbir zaman fırlatmaz.
+Future<Map<String, LearnStatus>> learnStatusOrEmpty(Future<Map<String, CardProgress>> f, Duration timeout) =>
+    f.then(learnStatusOf).timeout(timeout, onTimeout: () => const <String, LearnStatus>{}).catchError(
+          (Object _) => const <String, LearnStatus>{},
+        );

@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/core/di/core_providers.dart';
+import 'package:kocum/features/dashboard/domain/ai_report.dart';
+import 'package:kocum/features/koc/data/koc_gizli_deposu.dart';
 import 'package:kocum/features/library/data/library_data.dart';
 import 'package:kocum/features/library/data/test_progress_repository_impl.dart';
 import 'package:kocum/features/library/domain/library.dart';
@@ -301,6 +303,105 @@ void main() {
       expect(p!.topicLevel, isTrue);
       expect(p.progress.total, 2);
       expect(p.progress.correct, 2);
+    });
+
+    test('toplu hesap, tek kart sağlayıcısıyla aynı (tablet + telefon + konusuz + doğru kart)', () async {
+      await open();
+      final cards = DriftQuestionCardRepository(db);
+      await cards.insert(_card('p1', nodeId: 't1')); // telefon
+      await cards.insert(_card('p2', topic: null)); // konusuz telefon
+      await cards.insert(_card('ok', status: QuestionStatus.correct));
+      await cards.insert(_card('tb', pdf: true)); // tablet
+      await seedBook([tr(1, 1, 5), tr(2, 2, 2, wrong: 1), tr(3, 3, 4)]);
+      await addRow('wrong', 0, qid: 'tb');
+      for (var i = 1; i <= 3; i++) {
+        await addRow('correct', i);
+      }
+      final sub = c.listen(allCardProgressProvider, (_, _) {});
+      addTearDown(sub.close);
+      Map<String, CardProgress>? all;
+      for (var i = 0; i < 100 && all == null; i++) {
+        await Future.delayed(const Duration(milliseconds: 50));
+        all = sub.read().value;
+      }
+      expect(all!.keys.toSet(), {'p1', 'tb'});
+      for (final id in ['p1', 'tb']) {
+        final one = await read(id, until: (v) => v != null);
+        expect(all[id]!.topicLevel, one!.topicLevel);
+        expect([all[id]!.progress.correct, all[id]!.progress.wrongCount, all[id]!.progress.blankCount],
+            [one.progress.correct, one.progress.wrongCount, one.progress.blankCount]);
+        expect(all[id]!.progress.status, one.progress.status);
+      }
+    });
+
+    Future<Map<String, CardProgress>> readAll(FutureProvider<Map<String, CardProgress>> p) async {
+      final sub = c.listen(p, (_, _) {});
+      addTearDown(sub.close);
+      for (var i = 0; i < 100; i++) {
+        await Future.delayed(const Duration(milliseconds: 50));
+        final v = sub.read();
+        if (v.hasValue) return v.value!;
+        if (v.hasError) throw v.error!;
+      }
+      throw StateError('sağlayıcı yanıt vermedi');
+    }
+
+    test('toplu hesap Isolate yolunda da aynı (eşik 0; tablet + telefon)', () async {
+      await open(threshold: 0);
+      final cards = DriftQuestionCardRepository(db);
+      await cards.insert(_card('p1', nodeId: 't1'));
+      await cards.insert(_card('tb', pdf: true));
+      await seedBook([tr(1, 1, 5), tr(2, 2, 2, wrong: 1), tr(3, 3, 4)]);
+      await addRow('wrong', 0, qid: 'tb');
+      for (var i = 1; i <= 3; i++) {
+        await addRow('correct', i);
+      }
+      final all = await readAll(allCardProgressProvider);
+      expect(all.keys.toSet(), {'p1', 'tb'});
+      expect(all['tb']!.progress.status, LearnStatus.learned);
+      expect(all['p1']!.topicLevel, isTrue);
+    });
+
+    test('gizli kartın tablet satırı görünür kartın sonucunu ve rapor metnini değiştirmez', () async {
+      await open();
+      final cards = DriftQuestionCardRepository(db);
+      await cards.insert(_card('v', pdf: true));
+      await cards.insert(_card('h', pdf: true, topic: 'GIZLI-KONU-XYZ'));
+      await KocGizliDeposu(db).ekle('question_cards', 'h');
+      await addRow('wrong', 0, qid: 'v');
+      await addRow('wrong', 1, qid: 'h'); // gizli kartın satırı: aynı konu anahtarı, "sonraki benzer" gibi görünür
+      for (var i = 2; i <= 4; i++) {
+        await addRow('correct', i);
+      }
+      final local = await readAll(allCardProgressProvider);
+      expect(local['v']!.progress.wrongCount, 1); // yerel ekran gizliyi de sayar
+      expect(local['v']!.progress.status, LearnStatus.improving);
+
+      final report = await readAll(reportCardProgressProvider);
+      expect(report.containsKey('h'), isFalse);
+      final v = report['v']!.progress;
+      expect([v.correct, v.wrongCount, v.blankCount], [3, 0, 0]);
+      expect(v.status, LearnStatus.learned);
+
+      final md = buildAiReport(
+        cards: [_card('v', pdf: true), _card('h', pdf: true, topic: 'GIZLI-KONU-XYZ')],
+        curriculum: const {},
+        exams: const [],
+        books: const [],
+        now: _t0,
+        learning: report,
+        hiddenQuestionIds: const {'h'},
+      ).markdown;
+      expect(md.toLowerCase(), isNot(contains('gizli-konu-xyz')));
+      expect(md, contains('| Türev | 1 | 1 | 0 | 0 | 0 | 3/3 |'));
+    });
+
+    test('rapor sağlayıcısı gizli liste yüklenmeden kurulmaz (akış gelene dek bekler)', () async {
+      await open();
+      await DriftQuestionCardRepository(db).insert(_card('v', pdf: true));
+      await addRow('wrong', 0, qid: 'v');
+      final all = await readAll(reportCardProgressProvider);
+      expect(all.keys, contains('v'));
     });
 
     test('telefon: konusuz kartta satır yok (gizli)', () async {

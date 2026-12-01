@@ -285,3 +285,9 @@ Tabletteki üçüncü denemeden gelen şikâyetler ve karşılıkları:
 - `inceleyici` 9 bulgu, hepsi düzeltildi. Test: 337 (pdf, question_bank, question_actions).
 - Bilinen: telefonda test günlüğü gün düzeyinde (aynı gün çözülen test "sonra" sayılmaz); kartın birden çok satırı olursa son satır seçilir. Cihazda DENENMEDİ.
 - Kalan (I3b): tekrar önceliği, analiz tablosu, Claude raporu.
+
+## I3b-1 (01.12.2026): tekrar önceliği + Claude raporunda öğrenme özeti
+- Tekrar: `prioritizeDue(..., status:)`: Hâlâ sorunlu öne, Öğrenilmiş sona (kart ASLA gizlenmez/silinmez), eski "benzer hatalar öne" kuralı ortada. Durum açılışta bir kez toplu hesaplanır (`bulkCardProgress`, tek geçiş, Isolate); hata ya da 1,5 sn aşımında eski sıra. Tekrar ekranı yerel, gizli kartı sayar.
+- Claude raporu: konu başına yanlış sayısı, 4 durum dağılımı, sonraki benzerlerde doğru/toplam (soru metni YOK). `reportCardProgressProvider`: gizli liste yüklenmeden kurulmaz; gizli kartın satırları ve kendi sonucu sayımdan çıkar (inceleyici bulgusu, DB düzeyinde testli). Hesap hatasında rapora "Öğrenme özeti hesaplanamadı." yazılır. Önizleme = gönderilen metin.
+- `inceleyici` 8 bulgu (1 yüksek: gizli sızıntı; 1 orta: tools paketinde özet sessizce düşüyordu), hepsi düzeltildi. Test: question_bank+pdf+koc+claude_api+tools = 578 geçti.
+- Kalan: konu × soru türü analiz tablosu (I3b-2). Cihazda DENENMEDİ; ReviewScreen gerçek cihazda görülmedi.

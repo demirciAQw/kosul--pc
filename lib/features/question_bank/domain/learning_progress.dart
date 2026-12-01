@@ -177,9 +177,14 @@ int _firstAfter(List<AttemptRecord> list, DateTime t) {
 /// anahtarlarda ([topicLevelSimilar], [topicAndTypeSimilar], [tabletSimilar])
 /// adaylar konu kovasından (tablet için ek olarak yeterli metni olanlardan)
 /// alınır; özel [similar] verilirse tüm sonraki kayıtlar taranır.
+///
+/// [forceMiss]: sonucu "doğru" olsa bile W sayılacak kayıt kimlikleri (kart sonradan yanlışa
+/// çevrilmişse ilk işaretleme satırı gibi); bu kayıtlar "sonraki benzer" olarak yine kendi
+/// sonucuyla sayılır.
 List<WrongProgress> computeWrongProgress(
   Iterable<AttemptRecord> records, {
   SimilarityKey similar = tabletSimilar,
+  Set<String> forceMiss = const <String>{},
 }) {
   final sorted = records.toList()..sort(_byTimeThenId);
   final byTopic = <String, List<AttemptRecord>>{};
@@ -198,7 +203,7 @@ List<WrongProgress> computeWrongProgress(
   }
   final out = <WrongProgress>[];
   for (final w in sorted) {
-    if (!w.isMiss) continue;
+    if (!w.isMiss && !forceMiss.contains(w.id)) continue;
     var c = 0, x = 0, b = 0;
     void visit(List<AttemptRecord> list, {String? skipTopic}) {
       for (var i = _firstAfter(list, w.at); i < list.length; i++) {

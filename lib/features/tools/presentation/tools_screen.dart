@@ -31,6 +31,7 @@ import '../../notes/domain/notes.dart';
 import '../../notes/notes_providers.dart';
 import '../../planning/domain/planning.dart';
 import '../../planning/planning_providers.dart';
+import '../../question_bank/domain/card_progress_bulk.dart';
 import '../../question_bank/question_bank_providers.dart';
 import '../../settings/settings_providers.dart';
 import '../../study_session/study_session_providers.dart';
@@ -80,6 +81,13 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
       final settings = ref.read(settingsProvider).value;
       final cards = await ref.read(allQuestionsProvider.future);
       final records = ref.read(ocrRecordsProvider).value;
+      Map<String, CardProgress>? learning;
+      var learningFailed = false;
+      try {
+        learning = await ref.read(reportCardProgressProvider.future);
+      } on Object {
+        learningFailed = true; // özet hesaplanamazsa paket bölümsüz kurulur, rapora not düşülür
+      }
       final report = buildAiReport(
         cards: cards,
         curriculum: {for (final n in ref.read(curriculumProvider).value ?? const <CurriculumNode>[]) n.id: n},
@@ -102,6 +110,8 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
         deadline: settings?.booksDeadline,
         healthSection: await ref.read(healthReportSectionProvider.future),
         hiddenQuestionIds: hidden,
+        learning: learning,
+        learningFailed: learningFailed,
       );
       final out = await _temp('Kocum_Claude_Paket$number${full ? '_tum' : ''}_${_stamp(now)}.md');
       await out.writeAsString(report.markdown, flush: true);
@@ -215,6 +225,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
   Widget build(BuildContext context) {
     // Claude paketi için gizli liste ve okuma kayıtları canlı kalsın (yeniden çizdirmez).
     ref.listen(kocGizliProvider, (_, _) {});
+    ref.listen(reportCardProgressProvider, (_, _) {}); // autoDispose düşmesin (paket .future ile okur)
     ref.listen(ocrRecordsProvider, (_, _) {});
     final settings = ref.watch(settingsProvider).value;
     final log = ref.watch(claudeExportLogProvider).value ?? const <ClaudeBatch>[];
