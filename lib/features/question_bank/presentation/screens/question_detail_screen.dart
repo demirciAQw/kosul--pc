@@ -1,15 +1,19 @@
+import '../../../anlik/presentation/widgets/card_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../koc/presentation/koc_gizle.dart';
 import '../../../../app/routes.dart';
 import '../../../../core/text/turkish_text.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../curriculum/curriculum_providers.dart';
 import '../../../curriculum/domain/curriculum.dart';
+import '../../../pdf/presentation/solve_time_section.dart';
 import '../../domain/question_card.dart';
 import '../../question_bank_providers.dart';
 import '../widgets/media_image.dart';
+import '../widgets/question_actions.dart';
 import '../../../../app/palette.dart';
 import '../../../settings/settings_providers.dart';
 import '../../../ocr/ocr_providers.dart';
@@ -18,6 +22,7 @@ import '../../../../app/widgets/tone_icon.dart';
 import '../../../ocr/auto_tag_providers.dart';
 import '../../similar_providers.dart';
 import '../../domain/similar_questions.dart';
+import '../../domain/progress_text.dart';
 
 class QuestionDetailScreen extends ConsumerStatefulWidget {
   const QuestionDetailScreen({super.key, required this.cardId});
@@ -53,6 +58,7 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
       appBar: AppBar(
         title: Text(card.status.label),
         actions: [
+          KocGizleButton(tablo: 'question_cards', satirId: card.id),
           IconButton(
             tooltip: card.isStarred ? 'Güzel Sorular klasöründen çıkar' : 'Güzel Sorular klasörüne ekle',
             onPressed: () => ref.read(questionCardRepositoryProvider).setStarred(card.id, !card.isStarred),
@@ -61,16 +67,8 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
               color: card.isStarred ? KocumColors.star : null,
             ),
           ),
-          IconButton(
-            tooltip: 'Düzenle',
-            onPressed: () => context.push(AppRoutes.editQuestion(card.id)),
-            icon: const Icon(Icons.edit_outlined),
-          ),
-          PopupMenuButton<String>(
-            onSelected: (_) => _confirmDelete(card),
-            itemBuilder: (context) => const [PopupMenuItem(value: 'delete', child: Text('Soruyu sil'))],
-          ),
         ],
+        bottom: QuestionActionBar(card: card, keyPrefix: 'detail', onAction: (a) => _onAction(card, a)),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
@@ -111,6 +109,10 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
               meta(formatShortDate(card.createdAt)),
             ],
           ),
+          const SizedBox(height: 12),
+          CardTagsSection(cardId: card.id),
+          _SimilarProgressRow(cardId: card.id),
+          SolveTimeSection(questionId: card.id),
           const SizedBox(height: 16),
           if (!card.hasSolution)
             OutlinedButton.icon(
@@ -162,22 +164,20 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
     );
   }
 
-  Future<void> _confirmDelete(QuestionCard card) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Soruyu sil?'),
-        content: const Text('Soru, çözümü ve fotoğrafları kalıcı olarak silinir.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Vazgeç')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Sil')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
+  Future<void> _onAction(QuestionCard card, QuestionAction action) async {
     final router = GoRouter.of(context);
-    await ref.read(deleteQuestionCardProvider).call(card.id);
-    if (router.canPop()) router.pop();
+    final deleted = await performQuestionAction(context, ref, card, action);
+    if (!mounted) return;
+    if (action == QuestionAction.select) {
+      final n = ref.read(questionSelectionProvider).length;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(n == 0 ? 'Seçim kalktı.' : '$n soru seçili. Defterde devam edebilirsin.'),
+          duration: const Duration(seconds: 2),
+        ));
+    }
+    if (deleted && router.canPop()) router.pop();
   }
 }
 
@@ -448,6 +448,33 @@ class _SimilarSection extends ConsumerWidget {
             if (result.correct.isNotEmpty) group('Doğru yaptıkların', result.correct, KocumColors.correct),
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// "Sonraki benzer sorular: 4/5 doğru · Öğrenilmiş" (yalnız yanlış/boş kartta; kanıt yoksa görünmez).
+class _SimilarProgressRow extends ConsumerWidget {
+  const _SimilarProgressRow({required this.cardId});
+  final String cardId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = ref.watch(cardProgressProvider(cardId)).value;
+    if (p == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        key: const Key('similar-progress'),
+        children: [
+          const Icon(Icons.trending_up_rounded, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(similarProgressText(p.progress, topicLevel: p.topicLevel),
+                style: Theme.of(context).textTheme.bodyMedium),
+          ),
+        ],
       ),
     );
   }

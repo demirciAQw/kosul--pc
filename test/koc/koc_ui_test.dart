@@ -1,0 +1,298 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:kocum/app/app_shell.dart';
+import 'package:kocum/app/tablet.dart';
+import 'package:kocum/core/database/app_database.dart';
+import 'package:kocum/core/di/core_providers.dart';
+import 'package:kocum/features/claude_api/claude_providers.dart';
+import 'package:kocum/features/claude_api/data/api_key_store.dart';
+import 'package:kocum/features/claude_api/data/claude_client.dart';
+import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/domain/coach_model.dart';
+import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
+import 'package:kocum/features/koc/presentation/hakkimda_screen.dart';
+import 'package:kocum/features/koc/presentation/koc_ayarlar_karti.dart';
+import 'package:kocum/features/koc/presentation/koc_gizle.dart';
+import 'package:kocum/features/koc/presentation/koc_screen.dart';
+import 'package:kocum/features/question_bank/question_bank_providers.dart';
+
+const key = ApiKey('sk-ant-api03-SIRRIN-TAMAMI-1234567890abcd');
+
+class _Transport implements ClaudeTransport {
+  final istekler = <Map<String, dynamic>>[];
+  StreamController<List<int>>? akis;
+  String? hazir;
+  @override
+  Future<ClaudeHttpResponse> send(ClaudeRequest request, {required Duration connectTimeout}) async {
+    istekler.add(jsonDecode(request.body) as Map<String, dynamic>);
+    akis = StreamController<List<int>>();
+    if (hazir != null) {
+      akis!.add(utf8.encode(parcalar(hazir!)));
+      unawaited(akis!.close());
+    }
+    return ClaudeHttpResponse(status: 200, headers: const {}, body: akis!.stream);
+  }
+}
+
+String _ev(String n, Object o) => 'event: $n\ndata: ${jsonEncode(o)}\n\n';
+String parcalar(String metin) =>
+    _ev('message_start', {'type': 'message_start', 'message': {'model': 'm', 'usage': {'input_tokens': 10, 'output_tokens': 1}}}) +
+    _ev('content_block_delta', {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': metin}}) +
+    _ev('message_delta', {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {'output_tokens': 5}});
+
+Widget _sayfa(String t) => Scaffold(body: Center(child: Text('sayfa-$t')));
+
+/// Drift akışları kapanırken 0 sn'lik zamanlayıcı bırakır: ağaç söküldükten sonra bir kare daha işlenir.
+void uiTest(String ad, Future<void> Function(WidgetTester) govde) => testWidgets(ad, (t) async {
+      await govde(t);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(milliseconds: 50));
+    });
+
+void main() {
+  late AppDatabase db;
+  late _Transport tr;
+
+  setUp(() async {
+    db = AppDatabase(NativeDatabase.memory());
+    await db.customSelect('SELECT 1').get();
+    tr = _Transport();
+  });
+  tearDown(() async => db.close());
+
+  Future<void> settle(WidgetTester t) async {
+    for (var i = 0; i < 3; i++) {
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 120)));
+      await t.pump();
+    }
+  }
+
+  List<dynamic> overrides({bool anahtar = true}) => [
+        appDatabaseProvider.overrideWithValue(db),
+        apiKeyStoreProvider.overrideWithValue(FakeApiKeyStore(anahtar ? key : null)),
+        claudeClientProvider.overrideWithValue(ClaudeClient(transport: tr)),
+        dueCountProvider.overrideWith((ref) => Stream.value(0)),
+      ];
+
+  GoRouter router() => GoRouter(routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (c, s, shell) => AppShell(shell: shell),
+          branches: [
+            for (final p in ['/', '/anlik', '/books', '/notebook', '/mock', '/insights'])
+              StatefulShellBranch(routes: [GoRoute(path: p, builder: (c, s) => _sayfa(p))]),
+            StatefulShellBranch(routes: [GoRoute(path: '/koc', builder: (c, s) => KocScreen(bildirimId: s.uri.queryParameters['bildirim']))]),
+          ],
+        ),
+        GoRoute(path: '/koc/hakkimda', builder: (c, s) => const HakkimdaScreen()),
+        GoRoute(path: '/settings', builder: (c, s) => _sayfa('ayar')),
+      ]);
+
+  Future<GoRouter> pumpKoc(WidgetTester t, {Size size = const Size(360, 800), bool anahtar = true}) async {
+    debugAndroidOverride = true;
+    addTearDown(() => debugAndroidOverride = null);
+    t.view.physicalSize = size;
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final r = router();
+    addTearDown(r.dispose);
+    await t.pumpWidget(ProviderScope(overrides: overrides(anahtar: anahtar).cast(), child: MaterialApp.router(routerConfig: r)));
+    await t.pump();
+    r.go('/koc');
+    await t.pumpAndSettle();
+    await settle(t);
+    return r;
+  }
+
+  uiTest('Koç sekmesi altı hedefli çubukta görünür, 360 dp\'de taşmaz ve açılır', (t) async {
+    debugAndroidOverride = true;
+    addTearDown(() => debugAndroidOverride = null);
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final r = router();
+    addTearDown(r.dispose);
+    await t.pumpWidget(ProviderScope(overrides: overrides().cast(), child: MaterialApp.router(routerConfig: r)));
+    await t.pumpAndSettle();
+    for (final l in ['Anlık', 'Kitaplar', 'Defter', 'Deneme', 'Analiz', 'Koç']) {
+      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text(l)), findsOneWidget, reason: l);
+    }
+    expect(t.takeException(), isNull); // RenderFlex taşması yok
+    await t.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text('Koç')));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(r.state.uri.path, '/koc');
+    expect(find.byKey(const Key('koc-input')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('mesaj gönder: akan yanıt görünür, bitince mesaj olur; <hakkimda> etiketi gösterilmez', (t) async {
+    await pumpKoc(t);
+    await t.enterText(find.byKey(const Key('koc-input')), 'Merhaba koç');
+    await t.tap(find.byKey(const Key('koc-gonder')));
+    await settle(t);
+    // Akış açık: yalnız ilk parça gelsin.
+    expect(tr.akis, isNotNull);
+    tr.akis!.add(utf8.encode(_ev('message_start', {'type': 'message_start', 'message': {'model': 'm', 'usage': {'input_tokens': 10, 'output_tokens': 1}}}) +
+        _ev('content_block_delta', {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': 'Selam, '}})));
+    await settle(t);
+    expect(find.byKey(const Key('koc-akan')), findsOneWidget);
+    expect(find.textContaining('Selam,'), findsWidgets);
+    tr.akis!.add(utf8.encode(_ev('content_block_delta', {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': 'bugün ne var?<hakkimda tur="olgu">Okul: lise</hakkimda>'}}) +
+        _ev('message_delta', {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {'output_tokens': 5}})));
+    await t.runAsync(() => tr.akis!.close());
+    await settle(t);
+    expect(find.byKey(const Key('koc-akan')), findsNothing);
+    expect(find.text('Selam, bugün ne var?'), findsOneWidget);
+    expect(find.textContaining('<hakkimda'), findsNothing);
+    expect(find.text('Merhaba koç'), findsOneWidget);
+    expect(find.byKey(const Key('koc-oneri-ekle')), findsOneWidget);
+  });
+
+  uiTest('öneri "Ekle": Hakkımda ekranında satır görünür; "Geç" hiçbir şey yazmaz', (t) async {
+    tr.hazir = 'Yorum.<hakkimda tur="olgu">Okul: lise</hakkimda><hakkimda tur="oruntu">Pazar 40 dk (n=6)</hakkimda>';
+    final r = await pumpKoc(t);
+    await t.enterText(find.byKey(const Key('koc-input')), 'selam');
+    await t.tap(find.byKey(const Key('koc-gonder')));
+    await settle(t);
+    expect(find.byKey(const Key('koc-oneri-ekle')), findsNWidgets(2));
+    expect(await t.runAsync(() => db.select(db.kocHakkimda).get()), isEmpty);
+    await t.tap(find.byKey(const Key('koc-oneri-gec')).last);
+    await settle(t);
+    await t.tap(find.byKey(const Key('koc-oneri-ekle')));
+    await settle(t);
+    expect((await t.runAsync(() => db.select(db.kocHakkimda).get()))!.map((h) => h.metin), ['Okul: lise']);
+    await t.tap(find.byKey(const Key('koc-hakkimda')));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(r.state.uri.path, '/koc/hakkimda');
+    expect(find.text('Okul: lise'), findsOneWidget);
+  });
+
+  uiTest('uzun basış: "Koçtan gizle" kilit koyar, "Gizliliği kaldır" alır; Sil onaylı', (t) async {
+    final m = await t.runAsync(() => KocSohbetDeposuHelper(db).ekle());
+    await pumpKoc(t);
+    expect(find.byKey(Key('koc-kilit-${m!}')), findsNothing);
+    await t.longPress(find.byKey(Key('koc-mesaj-$m')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('koc-menu-gizle')));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(find.byKey(Key('koc-kilit-$m')), findsOneWidget);
+    expect(await t.runAsync(() => db.select(db.kocGizli).get()), hasLength(1));
+    await t.longPress(find.byKey(Key('koc-mesaj-$m')));
+    await t.pumpAndSettle();
+    expect(find.text('Gizliliği kaldır'), findsOneWidget);
+    await t.tap(find.byKey(const Key('koc-menu-gizle')));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(find.byKey(Key('koc-kilit-$m')), findsNothing);
+    // Silme onay ister.
+    await t.longPress(find.byKey(Key('koc-mesaj-$m')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('koc-menu-sil')));
+    await t.pumpAndSettle();
+    expect(await t.runAsync(() => db.select(db.kocSohbet).get()), hasLength(1));
+    await t.tap(find.byKey(const Key('koc-sil-onay')));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(await t.runAsync(() => db.select(db.kocSohbet).get()), isEmpty);
+  });
+
+  uiTest('sınır doluyken "bugünlük yeter" yerel mesajı; taşıyıcı çağrılmaz', (t) async {
+    await t.runAsync(() async {
+      await db.into(db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: 'koc.ayarlar', metaValue: const KocAyarlari(gunlukSinir: 50).toJson()));
+    });
+    await pumpKoc(t);
+    await t.runAsync(() => db.customStatement(
+        "INSERT INTO koc_kullanim (id, istek, input) VALUES ('${DateTime.now().year.toString().padLeft(4, '0')}-${DateTime.now().month.toString().padLeft(2, '0')}-${DateTime.now().day.toString().padLeft(2, '0')}', 1, 60)"));
+    await t.enterText(find.byKey(const Key('koc-input')), 'devam');
+    await t.tap(find.byKey(const Key('koc-gonder')));
+    await settle(t);
+    expect(find.textContaining('Bugünlük yeter'), findsOneWidget);
+    expect(tr.istekler, isEmpty);
+  });
+
+  uiTest('anahtar yoksa Ayarlar\'a yönlendiren kart; ilk kullanım bilgisi bir kez', (t) async {
+    final r = await pumpKoc(t, anahtar: false);
+    expect(find.byKey(const Key('koc-anahtar-yok')), findsOneWidget);
+    expect(find.textContaining('Anthropic\'e gider'), findsOneWidget);
+    await t.tap(find.byKey(const Key('koc-bilgi-tamam')));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(find.byKey(const Key('koc-bilgi')), findsNothing);
+    await t.tap(find.byKey(const Key('koc-anahtar-yok')));
+    await t.pumpAndSettle();
+    expect(r.state.uri.path, '/settings');
+  });
+
+  uiTest('Ayarlar kartı: sayaçlar, sohbet süresi, Console uyarısı, Fable notu, Ollama alanları', (t) async {
+    t.view.physicalSize = const Size(360, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final now = DateTime.now();
+    String gun(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    await t.runAsync(() async {
+      await db.customStatement("INSERT INTO koc_kullanim (id, istek, input, output, cache_read, cache_creation) VALUES ('${gun(now)}', 3, 12345, 678, 900, 50)");
+      final h = KocSohbetDeposuHelper(db);
+      await h.ekle(zaman: now.subtract(const Duration(minutes: 4)));
+      await h.ekle(zaman: now);
+    });
+    await t.pumpWidget(ProviderScope(overrides: overrides().cast(), child: const MaterialApp(home: Scaffold(body: SingleChildScrollView(child: KocAyarlarKarti())))));
+    await settle(t);
+    expect(find.textContaining('console.anthropic.com'), findsOneWidget);
+    expect(find.textContaining('aylık harcama limiti'), findsOneWidget);
+    final sayac = find.byKey(const Key('koc-sayac'));
+    for (final s in ['12.345', '678', '900', '50', '13.073', '4 dk']) {
+      expect(find.descendant(of: sayac, matching: find.text(s)), findsOneWidget, reason: s);
+    }
+    expect(find.byKey(const Key('koc-fable-not')), findsNothing);
+    await t.tap(find.text('Fable'));
+    await settle(t);
+    expect(find.byKey(const Key('koc-fable-not')), findsOneWidget);
+    expect(find.textContaining('30 gün'), findsOneWidget);
+    await t.tap(find.text('Ollama'));
+    await settle(t);
+    expect(find.byKey(const Key('koc-ollama-adres')), findsOneWidget);
+    expect(find.textContaining('ŞİFRESİZ'), findsOneWidget);
+    expect(find.byKey(const Key('koc-ollama-dene')), findsOneWidget);
+    await t.enterText(find.byKey(const Key('koc-sinir')), '1000');
+    await t.tap(find.byKey(const Key('koc-ayar-kaydet')));
+    await settle(t);
+    final kayit = KocAyarlari.ayristir((await t.runAsync(() => db.select(db.appMeta).get()))!.firstWhere((e) => e.metaKey == 'koc.ayarlar').metaValue);
+    expect((kayit.model, kayit.gunlukSinir, kayit.ikinciGorus), (KocModelSecimi.fable, 1000, IkinciGorusKaynagi.ollama));
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('KocGizleButton: gizleyince kilit simgesi, tekrar basınca kaldırır', (t) async {
+    await t.pumpWidget(ProviderScope(overrides: overrides().cast(), child: MaterialApp(home: Scaffold(appBar: AppBar(actions: const [KocGizleButton(tablo: 'anlik_notes', satirId: 'n1')])))));
+    await settle(t);
+    expect(find.byIcon(Icons.lock_open_outlined), findsOneWidget);
+    await t.tap(find.byType(IconButton));
+    await settle(t);
+    expect(find.byIcon(Icons.lock), findsOneWidget);
+    expect(await t.runAsync(() => db.select(db.kocGizli).get()), hasLength(1));
+    await t.pump(const Duration(seconds: 5));
+    await t.tap(find.byType(IconButton));
+    await settle(t);
+    expect(find.byIcon(Icons.lock_open_outlined), findsOneWidget);
+    expect(await t.runAsync(() => db.select(db.kocGizli).get()), isEmpty);
+  });
+}
+
+/// Testte hızlı mesaj ekleme (depo üzerinden, sabit kimlik).
+class KocSohbetDeposuHelper {
+  KocSohbetDeposuHelper(this.db);
+  final AppDatabase db;
+  Future<String> ekle({DateTime? zaman}) async {
+    final id = 'm${DateTime.now().microsecondsSinceEpoch}${zaman?.microsecond ?? 0}';
+    await db.into(db.kocSohbet).insert(KocSohbetCompanion.insert(id: id, rol: 'ahmet', metin: 'eski mesaj', createdAt: zaman ?? DateTime.now()));
+    return id;
+  }
+}

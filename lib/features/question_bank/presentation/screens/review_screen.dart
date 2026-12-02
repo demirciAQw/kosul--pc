@@ -6,6 +6,7 @@ import '../../../../app/routes.dart';
 import '../../../../core/di/core_providers.dart';
 import '../../../curriculum/curriculum_providers.dart';
 import '../../../curriculum/domain/curriculum.dart';
+import '../../domain/learning_progress.dart';
 import '../../domain/question_bank.dart';
 import '../../domain/question_card.dart';
 import '../../domain/srs.dart';
@@ -15,11 +16,27 @@ import '../../../../app/palette.dart';
 import '../../domain/recurrence.dart';
 
 /// "Yanlışlarımı Göster": günü gelen kartlar SM-2'ye göre çözümleriyle getirilir.
-class ReviewScreen extends ConsumerWidget {
+class ReviewScreen extends ConsumerStatefulWidget {
   const ReviewScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ReviewScreen> createState() => _ReviewScreenState();
+}
+
+class _ReviewScreenState extends ConsumerState<ReviewScreen> {
+  /// "Öğrendim mi?" durumu EKRAN AÇILIRKEN BİR KEZ istenir ve sabitlenir: kart notlandıkça kuyruk
+  /// yeniden hesaplanmaz. Hata ya da zaman aşımında boş (eski sıra); kuyruk oturum ortasında değişmez.
+  late final Future<Map<String, LearnStatus>> _learn = _loadLearn();
+
+  Future<Map<String, LearnStatus>> _loadLearn() {
+    // autoDispose sağlayıcı sonuç gelene dek canlı tutulur; sonra bırakılır (canlı akış izlenmez).
+    final sub = ref.listenManual(allCardProgressProvider, (_, _) {});
+    final f = ref.read(allCardProgressProvider.future).whenComplete(sub.close);
+    return learnStatusOrEmpty(f, ref.read(reviewLearnTimeoutProvider));
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final due = ref.watch(dueReviewsProvider);
     // Benzerlik için tüm defter: aynı konuda sık tekrarlanan hatalar öne alınır.
     final all = ref.watch(allQuestionsProvider);
@@ -33,7 +50,16 @@ class ReviewScreen extends ConsumerWidget {
           if (list.isEmpty) return const _NothingDue();
           if (all.isLoading && !all.hasValue) return const Center(child: CircularProgressIndicator());
           final rec = recurrenceOf(all.value ?? const <QuestionCard>[], {for (final n in curriculum) n.id: n});
-          return _ReviewSession(initial: prioritizeDue(list, rec), recurrence: rec);
+          return FutureBuilder<Map<String, LearnStatus>>(
+            future: _learn,
+            builder: (context, snap) {
+              if (snap.connectionState != ConnectionState.done) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              // Öğrenilmiş yanlışlar geri plana, hâlâ sorunlular öne (silinmez).
+              return _ReviewSession(initial: prioritizeDue(list, rec, status: snap.data ?? const {}), recurrence: rec);
+            },
+          );
         },
       ),
     );

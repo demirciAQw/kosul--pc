@@ -1,4 +1,5 @@
 import '../../../core/export/zip_writer.dart';
+import '../../../core/text/turkish_text.dart';
 import '../../../core/utils/formatters.dart';
 import '../../curriculum/domain/curriculum.dart';
 import '../../curriculum/domain/yks.dart';
@@ -6,6 +7,8 @@ import '../../library/domain/library.dart';
 import '../../library/domain/progress.dart';
 import '../../planning/domain/plan_import.dart' show planJsonSchema;
 import '../../mock_exam/domain/mock_exam.dart';
+import '../../question_bank/domain/card_progress_bulk.dart';
+import '../../question_bank/domain/learning_progress.dart';
 import '../../question_bank/domain/question_card.dart';
 import '../../question_bank/domain/question_export.dart' show ExportMedia;
 import '../../question_bank/domain/recurrence.dart';
@@ -94,7 +97,22 @@ AiReport buildAiReport({
   Map<String, String> questionTexts = const {},
   /// Soru kökü analizi (olumsuz, öncüllü, "en …" kökler; tekrar eden kalıplar).
   StemReport? stems,
+
+  /// Hazır sağlık özeti (Markdown). Yalnız kullanıcı "Sağlık verisini Claude raporuna dahil et"
+  /// ayarını açtıysa verilir; null ise rapora hiçbir sağlık verisi girmez.
+  String? healthSection,
+
+  /// "Koçtan gizle" ile gizlenen soru kimlikleri: rapora (ve fotoğraf paketine) HİÇ girmez.
+  Set<String> hiddenQuestionIds = const {},
+
+  /// Kart -> "bu hatayı öğrendim mi?" sonucu (`allCardProgressProvider`). Null ise bölüm yazılmaz.
+  /// Gizli kartlar ve kapsam dışı kartlar özete girmez.
+  Map<String, CardProgress>? learning,
+
+  /// Öğrenme özeti hesaplanmaya çalışıldı ama başarısız oldu: rapora tek satır not düşülür.
+  bool learningFailed = false,
 }) {
+  if (hiddenQuestionIds.isNotEmpty) cards = [for (final c in cards) if (!hiddenQuestionIds.contains(c.id)) c];
   final o = options;
   final since = o.since ?? (o.days == null ? null : now.subtract(Duration(days: o.days!)));
   final everything = o.since == null && o.days == null;
@@ -370,6 +388,23 @@ AiReport buildAiReport({
     }
   }
 
+  // ── Öğrenilmiş / hâlâ sorunlu ──
+  if (learning == null && learningFailed) {
+    b
+      ..writeln()
+      ..writeln('## Öğrenilmiş / hâlâ sorunlu (benzer sorularda gelişim)')
+      ..writeln()
+      ..writeln('Öğrenme özeti hesaplanamadı.');
+  }
+  if (learning != null) {
+    final section = learningSection(mistakes, learning, curriculum);
+    if (section != null) {
+      b
+        ..writeln()
+        ..write(section);
+    }
+  }
+
   // ── Son yanlışlar ──
   final shown = mistakes.take(o.maxQuestions).toList();
   final photos = <ExportMedia>[];
@@ -418,6 +453,11 @@ AiReport buildAiReport({
       ..writeln()
       ..writeln('_Bu kapsamda kayıtlı soru yok._');
   }
+  if (healthSection != null && healthSection.trim().isNotEmpty) {
+    b
+      ..writeln()
+      ..write(healthSection);
+  }
   return AiReport(markdown: b.toString(), photos: photos, questionCount: shown.length);
 }
 
@@ -432,4 +472,56 @@ String _clip(String? s, {int max = 320}) {
   if (s == null || s.trim().isEmpty) return '-';
   final t = s.replaceAll(RegExp(r'\s+'), ' ').trim();
   return t.length > max ? '${t.substring(0, max)}…' : t;
+}
+
+/// "Öğrenilmiş / hâlâ sorunlu" bölümü: konu başına sayılar ve durum. Soru metni YOK.
+/// [mistakes] zaten gizli kartlardan arındırılmış kapsamdaki yanlış/boş kartlardır; yalnız bunlar
+/// sayılır. Konusuz kart ve kanıtı (benzer soru verisi) olmayan kart atlanır. Hiç satır yoksa null.
+String? learningSection(
+  Iterable<QuestionCard> mistakes,
+  Map<String, CardProgress> learning,
+  Map<String, CurriculumNode> curriculum,
+) {
+  final byTopic = <String, ({String label, List<CardProgress> items})>{};
+  var topicLevel = false;
+  for (final c in mistakes) {
+    final p = learning[c.id];
+    final t = topicOfCard(c, curriculum);
+    if (p == null || t == null) continue;
+    if (p.topicLevel) topicLevel = true;
+    byTopic.putIfAbsent(t.key, () => (label: t.label, items: <CardProgress>[])).items.add(p);
+  }
+  if (byTopic.isEmpty) return null;
+  int n(List<CardProgress> l, LearnStatus s) => l.where((p) => p.progress.status == s).length;
+  final rows = [
+    for (final e in byTopic.values)
+      (
+        label: e.label,
+        total: e.items.length,
+        learned: n(e.items, LearnStatus.learned),
+        struggling: n(e.items, LearnStatus.struggling),
+        improving: n(e.items, LearnStatus.improving),
+        noData: n(e.items, LearnStatus.noData),
+        correct: e.items.fold(0, (a, p) => a + p.progress.correct),
+        all: e.items.fold(0, (a, p) => a + p.progress.total),
+      ),
+  ]..sort((a, b) {
+      final c = b.struggling.compareTo(a.struggling);
+      return c != 0 ? c : normalizeTr(a.label).compareTo(normalizeTr(b.label));
+    });
+  final b = StringBuffer()
+    ..writeln('## Öğrenilmiş / hâlâ sorunlu (benzer sorularda gelişim)')
+    ..writeln()
+    ..writeln('Her yanlış/boş soru için o sorudan SONRA çözülen benzer sorular sayıldı: en az '
+        '$kMinSimilarForVerdict benzer soruda %80 ve üstü doğru = Öğrenilmiş, %50 altı = Hâlâ sorunlu, arası = '
+        'Gelişiyor, daha az benzer soru = Henüz veri yok.${topicLevel ? ' Telefon kayıtlarında benzerlik yalnız '
+            'konu düzeyindedir (tahmin).' : ''}')
+    ..writeln()
+    ..writeln('| Konu | Yanlış/boş | Öğrenilmiş | Hâlâ sorunlu | Gelişiyor | Henüz veri yok | Sonraki benzerlerde doğru | Durum |')
+    ..writeln('|---|---|---|---|---|---|---|---|');
+  for (final r in rows) {
+    b.writeln('| ${_c(r.label)} | ${r.total} | ${r.learned} | ${r.struggling} | ${r.improving} | ${r.noData} | '
+        '${r.all == 0 ? '-' : '${r.correct}/${r.all}'} | ${statusFor(r.correct, r.all).label} |');
+  }
+  return b.toString();
 }

@@ -1,5 +1,9 @@
+import 'dart:isolate';
+
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/database/app_database.dart';
 import '../../core/di/core_providers.dart';
 import '../../core/utils/enum_x.dart';
 import '../curriculum/curriculum_providers.dart';
@@ -18,6 +22,12 @@ import '../library/library_providers.dart';
 import '../ocr/ocr_providers.dart';
 import '../ocr/domain/ocr.dart';
 import 'domain/stem_analysis.dart';
+import '../koc/koc_providers.dart';
+import '../library/domain/library.dart';
+import '../library/domain/progress.dart';
+import '../question_bank/data/solved_question_repository.dart';
+import '../question_bank/domain/phone_attempts.dart';
+import '../question_bank/domain/topic_type_matrix.dart';
 
 final dashboardRepositoryProvider = Provider<DashboardRepository>(
     (ref) => DriftDashboardRepository(ref.watch(appDatabaseProvider)));
@@ -130,13 +140,12 @@ final deepAnalysisProvider = Provider<AsyncValue<DeepAnalysis>>((ref) {
   return lines.isEmpty ? null : (prompt: lines.last.trim(), hasStatements: false);
 }
 
-/// Soru kökü analizi: okunmuş soru cümleleri + kartın durumu ve hata nedeni.
-final stemReportProvider = Provider<StemReport?>((ref) {
-  final cards = ref.watch(allQuestionsProvider).value;
-  final records = ref.watch(ocrRecordsProvider).value;
-  if (cards == null || records == null) return null;
+/// Soru kökü analizi girdisi: [hidden] ("Koçtan gizle") kartlar HİÇ örneklenmez, böylece
+/// `t.example` gibi alanlar gizli sorunun kökünü yazamaz.
+StemReport analyzeStemsOf(Iterable<QuestionCard> cards, Map<String, OcrRecord> records, {Set<String> hidden = const {}}) {
   final samples = <StemSample>[];
   for (final c in cards) {
+    if (hidden.contains(c.id)) continue;
     final r = records[OcrJob.questionId(c.id)];
     if (r == null || !r.ok || r.imagePath != c.questionImage) continue;
     final p = questionPromptOf(r);
@@ -150,4 +159,75 @@ final stemReportProvider = Provider<StemReport?>((ref) {
     ));
   }
   return analyzeStems(samples);
+}
+
+/// Soru kökü analizi: okunmuş soru cümleleri + kartın durumu ve hata nedeni.
+final stemReportProvider = Provider<StemReport?>((ref) {
+  final cards = ref.watch(allQuestionsProvider).value;
+  final records = ref.watch(ocrRecordsProvider).value;
+  if (cards == null || records == null) return null;
+  return analyzeStemsOf(cards, records);
+});
+
+
+/// Tüm çözülen soru satırları (canlı): yeni işaretleme tabloyu yeniler.
+final _solvedAllProvider = StreamProvider.autoDispose<List<SolvedQuestionRow>>(
+    (ref) => ref.watch(solvedQuestionRepositoryProvider).watchAll());
+
+/// Tablo + gizli olduğu için tabloya girmeyen soru sayısı.
+typedef TopicTypeTable = ({TopicTypeMatrix matrix, int hidden});
+
+/// Isolate'e (ya da doğrudan) giden tüm girdi: yalnız düz veri.
+class _TopicTypeJob {
+  const _TopicTypeJob({
+    required this.rows,
+    required this.books,
+    required this.results,
+    required this.nodes,
+    required this.hidden,
+  });
+  final List<SolvedQuestionRow> rows;
+  final List<Book> books;
+  final List<TestResult> results;
+  final List<CurriculumNode> nodes;
+  final Set<String> hidden;
+}
+
+/// Gizli kartlara ait satırlar dışlanır ve sayılır; dönüşüm + hesap burada (Isolate içinde de çalışır).
+TopicTypeTable _topicTypeJob(_TopicTypeJob j) {
+  final visible = [
+    for (final r in j.rows)
+      if (r.questionId == null || !j.hidden.contains(r.questionId)) r,
+  ];
+  final tablet = attemptRecordsOf(visible, withText: false);
+  final phone = phoneAttempts(j.books, j.results, curriculum: {for (final n in j.nodes) n.id: n});
+  final matrix = buildTopicTypeMatrix(
+    tablet,
+    phone: phone,
+    mebTitles: {for (final n in j.nodes) n.id: n.title},
+    mebCourses: {for (final n in j.nodes) n.id: n.subject},
+  );
+  return (matrix: matrix, hidden: j.rows.length - visible.length);
+}
+
+/// "Konu × soru türü" tablosu. Gizli (`koc_gizli`) liste YÜKLENMEDEN kurulmaz (fail-closed); gizli
+/// kartlara ait satırlar (questionId) dışlanır. Önce TÜM girdiler okunur (ilk await'ten sonra
+/// `ref.watch` yok); büyük girdi ayrı Isolate'te hesaplanır.
+final topicTypeMatrixProvider = FutureProvider.autoDispose<TopicTypeTable>((ref) async {
+  final gizliF = ref.watch(kocGizliProvider.future);
+  final rowsF = ref.watch(_solvedAllProvider.future);
+  final booksF = ref.watch(libraryProvider.future);
+  final resultsF = ref.watch(testResultsProvider.future);
+  final nodesF = ref.watch(curriculumProvider.future);
+  final threshold = ref.watch(progressIsolateThresholdProvider);
+  final (gizli, rows, books, results, nodes) = await (gizliF, rowsF, booksF, resultsF, nodesF).wait;
+  final job = _TopicTypeJob(
+    rows: rows,
+    books: books,
+    results: results.values.toList(),
+    nodes: nodes,
+    hidden: kocGizliSoruKimlikleri(gizli),
+  );
+  if (rows.length + job.results.length <= threshold) return _topicTypeJob(job);
+  return Isolate.run(() => _topicTypeJob(job));
 });

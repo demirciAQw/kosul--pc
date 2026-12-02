@@ -1,3 +1,7 @@
+import '../../../core/pen_diag.dart';
+import '../../../core/pen_diag_store.dart';
+import '../../../app/platform.dart';
+import '../../ink/data/ink_overlay_host.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,6 +10,8 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../health/health_providers.dart';
+import '../../koc/koc_providers.dart';
 import '../../../app/palette.dart';
 import '../../../app/routes.dart';
 import '../../../app/widgets/tone_icon.dart';
@@ -25,6 +31,7 @@ import '../../notes/domain/notes.dart';
 import '../../notes/notes_providers.dart';
 import '../../planning/domain/planning.dart';
 import '../../planning/planning_providers.dart';
+import '../../question_bank/domain/card_progress_bulk.dart';
 import '../../question_bank/question_bank_providers.dart';
 import '../../settings/settings_providers.dart';
 import '../../study_session/study_session_providers.dart';
@@ -56,6 +63,13 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
   /// Claude paketi: [full] ise tüm veri, değilse son paketten bu yana. Görselsiz.
   Future<void> _sendClaude({required bool full}) async {
     final messenger = ScaffoldMessenger.of(context);
+    // Gizli liste yüklenmediyse paket KURULMAZ (kapalı başarısız).
+    final gizli = ref.read(kocGizliProvider).value;
+    if (gizli == null) {
+      messenger.showSnackBar(const SnackBar(content: Text('Gizli liste yükleniyor, birazdan yeniden dene.')));
+      return;
+    }
+    final hidden = kocGizliSoruKimlikleri(gizli);
     setState(() => _busy = true);
     try {
       final logRepo = ref.read(exportLogRepositoryProvider);
@@ -65,8 +79,17 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
       final number = log.isEmpty ? 1 : log.map((b) => b.number).reduce((a, b) => a > b ? a : b) + 1;
       final sessions = await ref.read(studySessionRepositoryProvider).watchHistory(limit: 5000).first;
       final settings = ref.read(settingsProvider).value;
+      final cards = await ref.read(allQuestionsProvider.future);
+      final records = ref.read(ocrRecordsProvider).value;
+      Map<String, CardProgress>? learning;
+      var learningFailed = false;
+      try {
+        learning = await ref.read(reportCardProgressProvider.future);
+      } on Object {
+        learningFailed = true; // özet hesaplanamazsa paket bölümsüz kurulur, rapora not düşülür
+      }
       final report = buildAiReport(
-        cards: await ref.read(allQuestionsProvider.future),
+        cards: cards,
         curriculum: {for (final n in ref.read(curriculumProvider).value ?? const <CurriculumNode>[]) n.id: n},
         exams: ref.read(mockExamsProvider).value ?? const <MockExam>[],
         books: ref.read(bookProgressProvider).value ?? const <BookProgress>[],
@@ -82,9 +105,13 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
         results: ref.read(testResultsProvider).value ?? const {},
         questionTexts: ocrQuestionTextsWithFigures(ref.read(ocrRecordsProvider).value ?? const {},
             tags: ref.read(autoTagsProvider)),
-        stems: ref.read(stemReportProvider),
+        stems: records == null ? null : analyzeStemsOf(cards, records, hidden: hidden),
         sessions: sessions,
         deadline: settings?.booksDeadline,
+        healthSection: await ref.read(healthReportSectionProvider.future),
+        hiddenQuestionIds: hidden,
+        learning: learning,
+        learningFailed: learningFailed,
       );
       final out = await _temp('Kocum_Claude_Paket$number${full ? '_tum' : ''}_${_stamp(now)}.md');
       await out.writeAsString(report.markdown, flush: true);
@@ -196,7 +223,10 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    // Claude paketi için gizli liste ve okuma kayıtları canlı kalsın (yeniden çizdirmez).
+    ref.listen(kocGizliProvider, (_, _) {});
+    ref.listen(reportCardProgressProvider, (_, _) {}); // autoDispose düşmesin (paket .future ile okur)
+    ref.listen(ocrRecordsProvider, (_, _) {});
     final settings = ref.watch(settingsProvider).value;
     final log = ref.watch(claudeExportLogProvider).value ?? const <ClaudeBatch>[];
     final last = log.isEmpty ? null : log.last;
@@ -271,12 +301,32 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
               ),
               const _Section('Bilgisayar'),
               Card(
-                child: tile(
-                  Icons.computer,
-                  KocumColors.blue,
-                  'Bilgisayara gönder',
-                  'Aynı Wi-Fi\'daki bilgisayardaki Koçum\'a (Linux); yalnızca eksik fotoğraflar gider',
-                  () => context.push(AppRoutes.sendToComputer),
+                child: Column(
+                  children: [
+                    tile(
+                      Icons.computer,
+                      KocumColors.blue,
+                      'Bilgisayarla eşitle',
+                      'Aynı Wi-Fi\'daki bilgisayardaki Koçum\'la (Linux) iki yönlü; ilkinde tam yedek, sonra yalnızca değişiklikler',
+                      () => context.push(AppRoutes.sendToComputer),
+                    ),
+                    const Divider(indent: 72),
+                    tile(
+                      Icons.auto_fix_high_outlined,
+                      KocumColors.green,
+                      'Claude\'un değişiklikleri',
+                      'Oturum oturum; madde ya da oturum başına geri al',
+                      () => context.push(AppRoutes.claudeChanges),
+                    ),
+                    const Divider(indent: 72),
+                    tile(
+                      Icons.merge_type_rounded,
+                      KocumColors.amber,
+                      'Çakışmalar',
+                      'İki cihazda da değişen satırların kaybeden sürümü',
+                      () => context.push(AppRoutes.conflicts),
+                    ),
+                  ],
                 ),
               ),
               const _Section('Dışa aktar'),
@@ -314,7 +364,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                       Icons.inventory_2_outlined,
                       KocumColors.green,
                       'Tüm veriyi dışa aktar',
-                      'Her şey tek ZIP: veriler (JSON) ve tüm fotoğraflar',
+                      'Her şey tek ZIP: veriler (JSON) ve tüm fotoğraflar. Koç sohbeti yedeğe girer, API anahtarı girmez.',
                       _fullBackup,
                     ),
                   ],
@@ -349,6 +399,12 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                   () => context.push(AppRoutes.settings),
                 ),
               ),
+              if (isAndroid) ...[
+                const _Section('Kalem'),
+                const Card(child: _InkNativeTile()),
+              ],
+              const _Section('Tanı'),
+              const Card(child: _PenDiagTile()),
               if (log.isNotEmpty) ...[
                 const _Section('Claude paket geçmişi'),
                 Card(
@@ -386,5 +442,50 @@ class _Section extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(4, 18, 4, 6),
         child: Text(text,
             style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
+      );
+}
+
+
+/// "Kalem giriş tanısı": açıkken işaretçi olayları günlüğe yazılır
+/// (`adb logcat -s flutter | grep KocumPen`). Kapalı varsayılan.
+class _PenDiagTile extends ConsumerStatefulWidget {
+  const _PenDiagTile();
+
+  @override
+  ConsumerState<_PenDiagTile> createState() => _PenDiagTileState();
+}
+
+class _PenDiagTileState extends ConsumerState<_PenDiagTile> {
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        key: const Key('pen-diag-switch'),
+        secondary: const Icon(Icons.edit_note_rounded),
+        title: const Text('Kalem giriş tanısı'),
+        subtitle: const Text('Kalem ve parmak olaylarını günlüğe yazar (avuç/kalem takılma incelemesi). Kapalıyken hiçbir şey yapmaz.'),
+        value: PenDiag.enabled,
+        onChanged: (v) async {
+          await savePenDiag(ref.read(appDatabaseProvider), v);
+          if (mounted) setState(() {});
+        },
+      );
+}
+
+
+/// "Yerel Ink kalemi": Android'de kalem çizgisini Google Ink (yerel ıslak çizim) çizer.
+/// Varsayılan AÇIK; sorun olursa kapatılınca Flutter çizim yolu kullanılır.
+class _InkNativeTile extends ConsumerWidget {
+  const _InkNativeTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ValueListenableBuilder<bool>(
+        valueListenable: InkOverlayHost.nativeEnabled,
+        builder: (context, on, _) => SwitchListTile(
+          key: const Key('ink-native-switch'),
+          secondary: const Icon(Icons.draw_outlined),
+          title: const Text('Yerel Ink kalemi'),
+          subtitle: const Text('Kalem çizgisini Google Ink çizer (daha düşük gecikme). Kalem takılır ya da yanlış çizerse kapat.'),
+          value: on,
+          onChanged: (v) => saveInkNative(ref.read(appDatabaseProvider), v),
+        ),
       );
 }

@@ -71,7 +71,7 @@ Her aşama ayrı sürüm, ayrı testler; telefon akışı her aşamada çalış�
 - Sayfa küçük resimleri, akıcı kaydırma ve yakınlaştırma, son kalınan sayfa.
 - Kabul: 300 sayfalık PDF'te sayfa açılışı < 300 ms (orta seviye tablet).
 
-### C. Saydam kalem katmanı ("filigran")
+### C. Saydam kalem katmanı (katman)
 - Kalem çizer, parmak kaydırır (`PointerDeviceKind.stylus`); ayarda "parmakla da
   çiz". Avuç içi temasları yok sayılır.
 - Araçlar: kalem, fosforlu kalem, silgi (çizgi silme), geri al / yinele, renk.
@@ -147,6 +147,16 @@ yapıp yapmadığını göstermek. Öğrenme kanıtı budur.
   (`TestResult` + kitap şablonundaki test → konu eşlemesi). Ekranda bunun konu
   düzeyi bir tahmin olduğu yazılır.
 
+**Depo notu (v26):** tablo `solved_questions` (şema 26). Aynı soru tekrar çözülünce
+YENİ satır eklenir (benzersiz anahtar yok). Yabancı anahtar yok (eşitlemede sıra
+garanti değil; PDF silinince kayıt gitmez). `pdfPage` 0 tabanlıdır.
+
+**İşaretleme kaydı notu (I3a):** PDF'ten ilk işaretleme kanıt olarak kalır; düzenleme yeni satır
+yazmaz. Kart sonradan doğruya çevrilse de ilk satır W sayımında kartın GÜNCEL durumuyla
+değerlendirilir (kart hatalıysa satır "doğru" yazılmış olsa bile W sayılır). Kart ve satır tek
+işlemde yazılır (biri başarısız olursa ikisi de yazılmaz). Konusuz telefon kartında satır gizlenir.
+Kartın kendi testinin `TestResult` satırı "sonraki benzer" sayılmaz.
+
 **Nerede görünür:**
 - Soru ekranı: "Sonraki benzer sorular: 4/5 doğru · Öğrenilmiş".
 - Tekrar: "Öğrenilmiş" sorular tekrarda geri plana düşer; "Hâlâ sorunlu"
@@ -162,6 +172,15 @@ tablet verisi aynı fonksiyondan geçer (yalnızca benzerlik anahtarı değişir
 - El yazısında arama (Digital Ink, `tr`; sonuçlar sayfaya gider ve vurgular).
 - Video çözüm bağlantısı: soru başına bağlantı + saniye ("Çözümü izle").
 - Benzer soru bağlama, bir görseli birden çok soruya bağlama.
+
+## Soru nasıl saklanır (PDF'ten seçilen soru)
+
+- Kaynak gerçek: `question_cards.pdfDocumentId` (PDF'in sha256'sı) + `pdfPage` (0'dan) + `pdfBox` (PDF sayfa birimi, sol-üst, y aşağı). Soru PDF'e bu üçlüyle bağlıdır; kırpılmış büyük resim saklanmaz.
+- `questionImage`: kutudan kırpılmış yaklaşık 480 px genişliğinde küçük önizleme (WebP/PNG, `media/questions/`). Galeri, telefon ve PDF'i olmayan cihaz bunu gösterir; PDF dosyası cihazlar arası gitmez, yalnızca satır eşitlenir.
+- PDF bu cihazdaysa dokunuş/çözüm PDF sayfasını açar (çözüm arka planı sayfanın kutu çevresi); yoksa önizleme kutunun yerine oturur ve çizgiler yine PDF birimindedir, PDF sonradan eklenince çizgiler yerinde durur.
+- Fotoğraflı (PDF'siz) kartta çözüm çizgileri `ink_strokes` satırlarında `questionId` + `attemptNo` ile saklanır, `pdfDocumentId/pdfPage/noteId` boştur. Koordinat: görüntü genişliği 1000 birim, yükseklik orantılı (`photoUnitWidth`); görüntü başka çözünürlükte olsa da oran aynıysa çizgi yerinde kalır. Fotoğraf başka bir oranlı resimle değiştirilirse eski çizgiler kayar (ele alınmadı).
+- Bağlam karttan türer (`solveSpaceOf`): PDF bağı varsa PDF birimi, yoksa fotoğraf birimi; iki uzay aynı soruda karışmaz. Çözüm ekranı: `/soru/:questionId/coz`; giriş: soru ayrıntısındaki "Çiz / Çöz" (telefonda da; yalnız kalem çizer) ve tablette kart köşesindeki kalem simgesi.
+- Kart silinince çizgiler yumuşak silinir (`deleted`), satır kalır.
 
 ## Kapsam dışı
 

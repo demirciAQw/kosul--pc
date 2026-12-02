@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../health/health_providers.dart';
 import '../../../core/di/core_providers.dart';
 import '../../../core/export/zip_writer.dart';
 import '../../curriculum/curriculum_providers.dart';
@@ -21,6 +22,8 @@ import '../dashboard_providers.dart';
 import '../domain/ai_report.dart';
 import '../../ocr/ocr_providers.dart';
 import '../../ocr/auto_tag_providers.dart';
+import '../../claude_api/presentation/claude_reply_sheet.dart';
+import '../../koc/koc_providers.dart';
 
 /// "Yapay zekâ raporu": istatistikleri ve yanlışları bir yapay zekâ sohbetine
 /// (Claude, ChatGPT…) yapıştırılacak metne çevirir. API anahtarı gerekmez.
@@ -42,8 +45,20 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
   var _o = const AiReportOptions();
   bool _busy = false;
 
-  AiReport _build() => buildAiReport(
-        cards: ref.read(allQuestionsProvider).value ?? const <QuestionCard>[],
+  static const _yukleniyor = 'Gizli liste yükleniyor, birazdan yeniden dene.';
+
+  /// Gizli liste yüklenmediyse rapor KURULMAZ (kapalı başarısız): gizli soru sızmasın.
+  AiReport? _build() {
+    final gizli = ref.read(kocGizliProvider).value;
+    if (gizli == null) return null;
+    final hidden = kocGizliSoruKimlikleri(gizli);
+    // Öğrenme özeti hesaplanırken rapor kurulmaz: önizleme ile gönderilen metin hep aynı olsun.
+    final learning = ref.read(reportCardProgressProvider);
+    if (learning.isLoading && !learning.hasValue && !learning.hasError) return null;
+    final cards = ref.read(allQuestionsProvider).value;
+    final records = ref.read(ocrRecordsProvider).value;
+    return buildAiReport(
+      cards: cards ?? const <QuestionCard>[],
         curriculum: {for (final n in ref.read(curriculumProvider).value ?? const <CurriculumNode>[]) n.id: n},
         exams: ref.read(mockExamsProvider).value ?? const <MockExam>[],
         books: ref.read(bookProgressProvider).value ?? const <BookProgress>[],
@@ -54,18 +69,37 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
         results: ref.read(testResultsProvider).value ?? const {},
         questionTexts: ocrQuestionTextsWithFigures(ref.read(ocrRecordsProvider).value ?? const {},
             tags: ref.read(autoTagsProvider)),
-        stems: ref.read(stemReportProvider),
+        stems: cards == null || records == null ? null : analyzeStemsOf(cards, records, hidden: hidden),
+        healthSection: ref.read(healthReportSectionProvider).value,
+        hiddenQuestionIds: hidden,
+        learning: learning.value,
+        learningFailed: learning.hasError,
       );
+  }
 
   Future<void> _copy() async {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final report = _build();
+    if (report == null) {
+      messenger.showSnackBar(const SnackBar(content: Text(_yukleniyor)));
+      return;
+    }
     await Clipboard.setData(ClipboardData(text: report.markdown));
     navigator.pop();
     messenger.showSnackBar(const SnackBar(
       content: Text('Rapor kopyalandı. Yapay zekâ sohbetine yapıştır.'),
     ));
+  }
+
+  /// Raporun AYNI metni önizlenir, açık onaydan sonra Claude'a gönderilir.
+  Future<void> _sendToClaude() async {
+    final report = _build();
+    if (report == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(_yukleniyor)));
+      return;
+    }
+    await sendReportToClaude(context, ref, report.markdown);
   }
 
   Future<void> _share() async {
@@ -75,6 +109,10 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
     setState(() => _busy = true);
     try {
       final report = _build();
+      if (report == null) {
+        messenger.showSnackBar(const SnackBar(content: Text(_yukleniyor)));
+        return;
+      }
       final now = DateTime.now();
       String two(int n) => n.toString().padLeft(2, '0');
       final stamp = '${now.year}-${two(now.month)}-${two(now.day)}';
@@ -107,9 +145,14 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    ref.watch(healthReportSectionProvider); // ayar açıksa özet hazır olsun
     final cards = ref.watch(allQuestionsProvider).value ?? const <QuestionCard>[];
     final subjects = {for (final c in cards) c.subject}.toList()..sort();
+    ref.watch(reportCardProgressProvider); // öğrenme özeti hazır olsun
+    ref.watch(kocGizliProvider); // gizli liste canlı kalsın; yüklenince rapor kurulur
+    ref.watch(ocrRecordsProvider);
     final preview = _build();
+    final hazir = preview != null;
     return ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -178,7 +221,9 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
         ),
         const SizedBox(height: 4),
         Text(
-          '${preview.questionCount} soru, yaklaşık ${(preview.markdown.length / 1000).toStringAsFixed(1)} bin karakter',
+          preview == null
+              ? _yukleniyor
+              : '${preview.questionCount} soru, yaklaşık ${(preview.markdown.length / 1000).toStringAsFixed(1)} bin karakter',
           style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 12),
@@ -186,7 +231,7 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
           children: [
             Expanded(
               child: OutlinedButton.icon(
-                onPressed: _busy ? null : _copy,
+                onPressed: _busy || !hazir ? null : _copy,
                 icon: const Icon(Icons.copy_rounded),
                 label: const Text('Metni kopyala'),
               ),
@@ -194,7 +239,7 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
             const SizedBox(width: 12),
             Expanded(
               child: FilledButton.icon(
-                onPressed: _busy ? null : _share,
+                onPressed: _busy || !hazir ? null : _share,
                 icon: _busy
                     ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.ios_share_rounded),
@@ -202,6 +247,16 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.tonalIcon(
+            key: const Key('claude-send'),
+            onPressed: _busy || !hazir ? null : _sendToClaude,
+            icon: const Icon(Icons.auto_awesome_rounded),
+            label: const Text('Claude\'a gönder'),
+          ),
         ),
       ],
     );
