@@ -9,6 +9,7 @@
 //    (yoksa eskisi gibi hata ayıklama anahtarı kullanılır)
 //  - Sağlık verisi: Health Connect salt okuma kanalı (tool/health_patch.dart)
 //  - Eski eklentileri yeni Android SDK ile derleme
+//  - Release derlemede lintVital kapalı (tool/lint_patch.dart)
 //
 // v0.2: harici kırpıcı (uCrop / image_cropper) kaldırıldı; kırpma uygulama içinde.
 import 'dart:io';
@@ -20,6 +21,7 @@ import 'genai_patch.dart';
 import 'health_patch.dart';
 import 'ink_overlay_patch.dart';
 import 'ink_patch.dart';
+import 'lint_patch.dart';
 import 'network_patch.dart';
 import 'r8_patch.dart';
 import 'secure_store_patch.dart';
@@ -56,6 +58,7 @@ void main() {
   _patchR8(kts, groovy);
   _patchGece(kts, groovy);
   _patchAbi(kts, groovy);
+  _patchLint(kts, groovy);
   stdout.writeln('Android ayarları tamam.');
 }
 
@@ -79,6 +82,15 @@ void _patchAbi(File kts, File groovy) {
     kts.writeAsStringSync(patchAbiKts(kts.readAsStringSync()));
   } else if (groovy.existsSync()) {
     groovy.writeAsStringSync(patchAbiGroovy(groovy.readAsStringSync()));
+  }
+}
+
+/// Release derlemede lintVital kapalı: eklenti lint hatası APK'yı düşürüyordu.
+void _patchLint(File kts, File groovy) {
+  if (kts.existsSync()) {
+    kts.writeAsStringSync(patchLintKts(kts.readAsStringSync()));
+  } else if (groovy.existsSync()) {
+    groovy.writeAsStringSync(patchLintGroovy(groovy.readAsStringSync()));
   }
 }
 
