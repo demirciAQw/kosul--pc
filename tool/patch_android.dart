@@ -16,6 +16,7 @@ import 'dart:io';
 
 import 'abi_patch.dart';
 import 'camera_patch.dart';
+import 'ekran_suresi_patch.dart';
 import 'gece_patch.dart';
 import 'lint_patch.dart';
 import 'main_activity_patch.dart';
@@ -49,6 +50,7 @@ void main() {
   _copyLauncherIcons();
   _patchMainActivityBase();
   _patchSecureStore();
+  _patchEkranSuresi();
   _patchR8(kts, groovy);
   _patchGece(kts, groovy);
   _patchAbi(kts, groovy);
@@ -113,6 +115,18 @@ File? _mainActivity() {
   final root = Directory('android/app/src/main/kotlin');
   if (!root.existsSync()) return null;
   return root.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('MainActivity.kt')).firstOrNull;
+}
+
+/// Ekran süresi kanalı (tool/ekran_suresi_patch.dart). _patchMainActivityBase'den SONRA.
+void _patchEkranSuresi() {
+  final activity = _mainActivity();
+  final pkg = activity == null ? null : packageOf(activity.readAsStringSync());
+  if (activity == null || pkg == null) {
+    stderr.writeln('Uyarı: MainActivity.kt bulunamadı; ekran süresi eklenmedi.');
+    return;
+  }
+  File('${activity.parent.path}/KocumEkran.kt').writeAsStringSync(ekranKotlin(pkg));
+  activity.writeAsStringSync(patchEkranMainActivity(activity.readAsStringSync()));
 }
 
 /// Claude API anahtarı için Keystore korumalı depo (kanal kocum/secure).
@@ -191,8 +205,10 @@ void _patchManifest(File file) {
   s = patchGeceManifest(s);
   // Kamera eklentisinin eklediği mikrofon izni (ses kaydı yok).
   s = removeAudioPermission(s);
-  // Kablosuz aktarım: yalnızca yerel ağdaki eşleşmiş bilgisayara.
+  // İnternet: koç Claude API'ye doğrudan bağlanır.
   s = addInternetPermission(s);
+  // Ekran süresi: kullanıcı Ayarlar > Kullanım erişimi'nden açar.
+  s = addUsageStatsPermission(s);
   file.writeAsStringSync(s);
 }
 

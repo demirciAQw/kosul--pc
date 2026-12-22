@@ -5,7 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/routes.dart';
-import '../../../../app/widgets/home_logo_button.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+
+import '../../../anlik/anlik_providers.dart';
+import '../../../anlik/domain/anlik.dart';
+import '../../../anlik/presentation/anlik_screens.dart' show AnlikListesi;
+import '../../../anlik/presentation/widgets/pickers.dart' show ensureTagPath;
+import '../../../defter/defter_menuleri.dart';
+import '../../../defter/etiket_sekmesi.dart';
 import '../../domain/question_card.dart';
 import '../../domain/question_grouping.dart';
 import '../../question_bank_providers.dart';
@@ -29,15 +36,88 @@ class NotebookScreen extends ConsumerStatefulWidget {
   ConsumerState<NotebookScreen> createState() => _NotebookScreenState();
 }
 
-class _NotebookScreenState extends ConsumerState<NotebookScreen> with SingleTickerProviderStateMixin {
-  /// Sorular ve Notlar sekmeleri; düğme ve araçlar seçili sekmeye göre değişir.
-  late final TabController _tabs = TabController(length: 2, vsync: this)..addListener(_onTab);
+class _NotebookScreenState extends ConsumerState<NotebookScreen> with TickerProviderStateMixin {
+  /// Menüler: Yanlış sorular, Ders notları, Günlük ve Ahmet'in eklediği etiket menüleri.
+  /// Düğme ve araçlar seçili menüye göre değişir. Menü sayısı değişince denetleyici yenilenir.
+  late TabController _tabs = TabController(length: 3, vsync: this)..addListener(_onTab);
+  List<String> _menuler = const [];
 
   void _onTab() {
     if (!_tabs.indexIsChanging) setState(() {});
   }
 
+  void _menuleriGuncelle(List<String> yeni) {
+    if (listEquals(yeni, _menuler)) return;
+    final eski = _tabs;
+    final eskiIndeks = eski.index;
+    eski.removeListener(_onTab);
+    // Eski denetleyici bu karede hâlâ sekme çubuğuna bağlı: kare bitince bırakılır.
+    WidgetsBinding.instance.addPostFrameCallback((_) => eski.dispose());
+    _menuler = yeni;
+    _tabs = TabController(length: 3 + yeni.length, vsync: this, initialIndex: eskiIndeks < 3 + yeni.length ? eskiIndeks : 0)
+      ..addListener(_onTab);
+  }
+
+  bool get _onQuestions => _tabs.index == 0;
   bool get _onNotes => _tabs.index == 1;
+  bool get _onGunluk => _tabs.index == 2;
+
+  Future<void> _menuEkle() async {
+    final etiketler = ref.read(tagsProvider).value ?? const <Tag>[];
+    final yeniAd = TextEditingController();
+    final secim = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
+            child: ListView(shrinkWrap: true, children: [
+              const ListTile(title: Text('Menü ekle'), subtitle: Text('Her menü bir etikettir; o etiketi taşıyan notlar ve sorular orada görünür.')),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: TextField(
+                  controller: yeniAd,
+                  decoration: InputDecoration(
+                    labelText: 'Yeni menü adı',
+                    hintText: 'Örn. Formüller, Paragraf taktikleri',
+                    suffixIcon: IconButton(icon: const Icon(Icons.check_rounded), onPressed: () => Navigator.pop(c, '+')),
+                  ),
+                  onSubmitted: (_) => Navigator.pop(c, '+'),
+                ),
+              ),
+              for (final t in etiketler)
+                if (!_menuler.contains(t.id))
+                  ListTile(leading: const Icon(Icons.sell_outlined), title: Text(t.label), onTap: () => Navigator.pop(c, t.id)),
+            ]),
+          ),
+        ),
+      ),
+    );
+    String? etiketId = secim;
+    if (secim == '+') {
+      etiketId = yeniAd.text.trim().isEmpty ? null : await ensureTagPath(ref, yeniAd.text.trim());
+    }
+    yeniAd.dispose();
+    if (etiketId != null) await ref.read(defterMenuDeposuProvider).ekle(etiketId);
+  }
+
+  Future<void> _menuKaldir(String etiketId, String ad) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('"$ad" menüsü kaldırılsın mı?'),
+        content: const Text('Yalnız menü kalkar; etiket ve kayıtlar silinmez.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Kaldır')),
+        ],
+      ),
+    );
+    if (ok == true) await ref.read(defterMenuDeposuProvider).kaldir(etiketId);
+  }
 
   /// Araçlar'dan "Yanlış defteri (PDF)" istendiyse paylaş paneli PDF'le açılır.
   bool _pdfScheduled = false;
@@ -167,6 +247,8 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> with SingleTick
   Widget build(BuildContext context) {
     ref.watch(notebookPdfRequestProvider);
     _handlePdfRequest();
+    _menuleriGuncelle(ref.watch(defterMenuleriProvider).value ?? const []);
+    final etiketAdlari = {for (final t in ref.watch(tagsProvider).value ?? const <Tag>[]) t.id: t.label};
     final theme = Theme.of(context);
     final filter = ref.watch(questionFilterProvider);
     final groupBy = ref.watch(questionGroupByProvider);
@@ -217,23 +299,36 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> with SingleTick
               ],
             )
           : AppBar(
-        leading: const HomeLogoButton(),
-        leadingWidth: HomeLogoButton.width,
-        title: const Text('Defterim'),
+        title: const Text('Defter'),
         bottom: TabBar(
           controller: _tabs,
-          tabs: const [
-            Tab(icon: Icon(Icons.quiz_outlined), text: 'Sorular'),
-            Tab(icon: Icon(Icons.sticky_note_2_outlined), text: 'Notlar'),
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: [
+            const Tab(text: 'Yanlış sorular'),
+            const Tab(text: 'Ders notları'),
+            const Tab(text: 'Günlük'),
+            for (final id in _menuler)
+              GestureDetector(
+                onLongPress: () => _menuKaldir(id, etiketAdlari[id] ?? 'Menü'),
+                child: Tab(text: etiketAdlari[id] ?? 'Menü'),
+              ),
           ],
         ),
         actions: [
+          IconButton(
+            key: const Key('defter-menu-ekle'),
+            tooltip: 'Menü ekle',
+            icon: const Icon(Icons.playlist_add_rounded),
+            onPressed: _menuEkle,
+          ),
+          if (_onQuestions || _onNotes)
           IconButton(
             tooltip: 'Dışa aktar',
             icon: const Icon(Icons.ios_share_rounded),
             onPressed: _onNotes ? _exportNotes : () => _exportQuestions(),
           ),
-          if (!_onNotes)
+          if (_onQuestions)
           IconButton(
             tooltip: 'Filtrele',
             onPressed: () => showQuestionFilterSheet(context),
@@ -245,9 +340,16 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> with SingleTick
           ),
         ],
       ),
-      floatingActionButton: selection.isNotEmpty
+      floatingActionButton: selection.isNotEmpty || _tabs.index >= 3
           ? null
-          : _onNotes
+          : _onGunluk
+              ? FloatingActionButton.extended(
+                  heroTag: 'notebook-gunluk',
+                  onPressed: () => context.push(AppRoutes.newAnlik),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Yaz'),
+                )
+              : _onNotes
               ? FloatingActionButton.extended(
                   heroTag: 'notebook-note',
                   onPressed: () => context.push(AppRoutes.newNote, extra: ref.read(noteSubjectFilterProvider)),
@@ -391,6 +493,8 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> with SingleTick
         ],
       ),
       const NotesView(),
+      const AnlikListesi(),
+      for (final id in _menuler) EtiketSekmesi(key: ValueKey('menu-$id'), etiketId: id),
         ],
       ),
     ),

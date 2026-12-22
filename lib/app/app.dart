@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/di/core_providers.dart';
+import '../features/ekran/ekran_providers.dart';
 import '../features/koc/koc_bildirim_servisi.dart';
 import '../features/koc/koc_providers.dart';
 import 'routes.dart';
@@ -48,7 +49,10 @@ class _KocumAppState extends ConsumerState<KocumApp> {
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(
-      onResume: () => _kocYenidenPlanla(),
+      onResume: () {
+        _kocYenidenPlanla();
+        unawaited(ref.read(ekranSuresiniOlcProvider)());
+      },
       onHide: () => _kocYenidenPlanla(hemen: true),
     );
     // Bildirim, veritabanındaki gerçeğin yansımasıdır (tek doğruluk kaynağı).
@@ -110,6 +114,7 @@ class _KocumAppState extends ConsumerState<KocumApp> {
       } catch (_) {}
     });
     _kocYenidenPlanla();
+    unawaited(ref.read(ekranSuresiniOlcProvider)());
   }
 
   void _kocYenidenPlanla({bool hemen = false}) {

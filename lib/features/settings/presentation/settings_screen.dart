@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../ekran/presentation/ekran_suresi_karti.dart';
+
 import '../../koc/presentation/koc_ayarlar_karti.dart';
 import '../../koc/presentation/koc_mesaj_ayarlari_karti.dart';
 import '../../../app/palette.dart';
@@ -82,6 +84,7 @@ class _SettingsBody extends ConsumerWidget {
         if (isAndroid || isLinuxDesktop) const KocAyarlarKarti(),
         // Koçtan gelen yerel bildirimler yalnızca Android'de (masaüstünde yok).
         if (isAndroid) const KocMesajAyarlariKarti(),
+        if (isAndroid) const EkranSuresiKarti(),
         _Section('Hatırlatıcılar'),
         Card(
           child: Column(

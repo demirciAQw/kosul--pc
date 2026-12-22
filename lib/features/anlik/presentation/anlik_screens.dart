@@ -11,7 +11,6 @@ import 'widgets/anlik_editor.dart';
 import 'widgets/anlik_tile.dart';
 import 'widgets/filter_sheet.dart';
 import 'widgets/people_tags_manage.dart';
-import '../../../app/widgets/home_logo_button.dart';
 
 /// Kayıttan sonra kısa onay ve "Geri al".
 void showSavedSnack(ScaffoldMessengerState messenger, String text, Future<void> Function() undo) {
@@ -33,6 +32,45 @@ class AnlikScreen extends ConsumerStatefulWidget {
 }
 
 class _AnlikScreenState extends ConsumerState<AnlikScreen> {
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Günlük'),
+        actions: [
+          IconButton(
+            tooltip: 'Kişiler',
+            onPressed: () => context.push(AppRoutes.people),
+            icon: const Icon(Icons.people_outline),
+          ),
+          IconButton(
+            tooltip: 'Etiketler',
+            onPressed: () => context.push(AppRoutes.tags),
+            icon: const Icon(Icons.sell_outlined),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        key: const ValueKey('anlik-yaz'),
+        onPressed: () => context.push(AppRoutes.newAnlik),
+        icon: const Icon(Icons.edit_outlined),
+        label: const Text('Yaz'),
+      ),
+      body: const AnlikListesi(),
+    );
+  }
+}
+
+/// Günlük (eski Anlık) notlarının aranabilir, süzülebilir listesi. Defter'in Günlük sekmesi
+/// ve Günlük ekranı kullanır.
+class AnlikListesi extends ConsumerStatefulWidget {
+  const AnlikListesi({super.key});
+
+  @override
+  ConsumerState<AnlikListesi> createState() => _AnlikListesiState();
+}
+
+class _AnlikListesiState extends ConsumerState<AnlikListesi> {
   final _search = TextEditingController();
 
   @override
@@ -60,31 +98,7 @@ class _AnlikScreenState extends ConsumerState<AnlikScreen> {
     final async = ref.watch(filteredAnlikProvider);
     final all = ref.watch(anlikNotesProvider).value ?? const <AnlikNote>[];
     final subjects = {for (final n in all) if (n.subject != null) n.subject!};
-    return Scaffold(
-      appBar: AppBar(
-        leading: const HomeLogoButton(),
-        leadingWidth: HomeLogoButton.width,
-        title: const Text('Anlık'),
-        actions: [
-          IconButton(
-            tooltip: 'Kişiler',
-            onPressed: () => context.push(AppRoutes.people),
-            icon: const Icon(Icons.people_outline),
-          ),
-          IconButton(
-            tooltip: 'Etiketler',
-            onPressed: () => context.push(AppRoutes.tags),
-            icon: const Icon(Icons.sell_outlined),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const ValueKey('anlik-yaz'),
-        onPressed: () => context.push(AppRoutes.newAnlik),
-        icon: const Icon(Icons.edit_outlined),
-        label: const Text('Yaz'),
-      ),
-      body: Column(
+    return Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
@@ -154,8 +168,7 @@ class _AnlikScreenState extends ConsumerState<AnlikScreen> {
             ),
           ),
         ],
-      ),
-    );
+      );
   }
 }
 

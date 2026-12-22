@@ -7,6 +7,7 @@ import '../../core/di/core_providers.dart';
 import '../claude_api/claude_providers.dart';
 import '../claude_api/domain/claude_error.dart';
 import '../anlik/anlik_providers.dart';
+import '../ekran/ekran_providers.dart';
 import '../library/library_providers.dart';
 import '../takvim/takvim_providers.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
@@ -261,6 +262,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
         for (final k in kitaplar) KocKitapSatiri(id: k.id, ad: k.title, ders: '${k.examType} ${k.subject}', sayfa: k.pageCount),
       ],
       hedef: await ref.read(kocHedefDeposuProvider).oku(),
+      ekranSuresi: await kocEkranOzeti(ref),
     );
   }
 
