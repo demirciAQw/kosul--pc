@@ -173,7 +173,7 @@ void main() {
       expect(gizliId('anlik_notes', 'abc'), 'anlik_notes:abc');
       expect(gizliIdAyir('question_cards:x:y')?.satirId, 'x:y');
       expect(gizliIdAyir('bozuk'), isNull);
-      expect(gizlenebilirTablolar, {'anlik_notes', 'question_cards', 'ink_note_pages', 'koc_sohbet', 'koc_hakkimda'});
+      expect(gizlenebilirTablolar, {'anlik_notes', 'question_cards', 'ink_note_pages', 'koc_sohbet', 'koc_hakkimda', 'study_notes'});
       expect(const GizliKume({'anlik_notes:a'}).gizliMi('anlik_notes', 'a'), isTrue);
       expect(const GizliKume({'anlik_notes:a'}).gizliMi('question_cards', 'a'), isFalse);
     });

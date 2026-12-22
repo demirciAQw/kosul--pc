@@ -16,6 +16,7 @@ import '../../library/library_providers.dart';
 import '../domain/notes.dart';
 import '../notes_providers.dart';
 import 'notes_view.dart' show deleteNoteWithUndo;
+import '../../koc/presentation/koc_gizle.dart';
 import '../../question_bank/presentation/widgets/media_image.dart';
 import '../../../core/media/photo_flow.dart';
 
@@ -274,6 +275,7 @@ class _NoteEditorScreenState extends ConsumerState<NoteEditorScreen> {
           title: Text(_editing ? 'Notu düzenle' : 'Yeni not'),
           leading: IconButton(tooltip: 'Vazgeç', icon: const Icon(Icons.close_rounded), onPressed: _close),
           actions: [
+            if (_editing) KocGizleButton(tablo: 'study_notes', satirId: widget.noteId!),
             if (_editing)
               IconButton(tooltip: 'Notu sil', onPressed: _delete, icon: const Icon(Icons.delete_outline_rounded)),
           ],

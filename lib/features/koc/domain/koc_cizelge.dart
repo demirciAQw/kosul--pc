@@ -110,10 +110,12 @@ String cizelgeOzeti(List<CizelgeKaydi> kayitlar, DateTime simdi) {
         '· ${k.kaynak.ad}, güven ${_guvenAdi[k.guven] ?? 'orta'}'
         '${cel.isEmpty ? '' : ' · ÇELİŞKİ: ${cel.map((o) => o.id).join(', ')}'}');
   }
-  // Bilinmeyen aralıklar: kayıtların kapsamadığı 45 dakikadan uzun boşluklar.
+  // Bilinmeyen aralıklar: kayıtların kapsamadığı 45 dakikadan uzun boşluklar. Telefon kullanımı
+  // "ne yapıyordu" sorusunu cevaplamaz (etütte de olabilir), boşluğu kapatmaz.
   final bosluklar = <String>[];
   var imlec = bas;
   for (final k in son) {
+    if (k.tur == CizelgeTuru.telefon) continue;
     if (k.baslangic.difference(imlec).inMinutes > 45) {
       bosluklar.add('${_gunSaat(imlec, simdi)}–${_gunSaat(k.baslangic, simdi)}');
     }

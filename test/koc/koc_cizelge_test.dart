@@ -1,19 +1,23 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/core/media/media_storage.dart';
 import 'package:kocum/features/anlik/data/anlik_repository_impl.dart';
 import 'package:kocum/features/koc/data/koc_arac_yurutucu.dart';
+import 'package:kocum/features/koc/data/koc_arama_deposu.dart';
 import 'package:kocum/features/koc/data/koc_araclari.dart';
 import 'package:kocum/features/koc/data/koc_gizli_deposu.dart';
 import 'package:kocum/features/koc/data/koc_sohbet_deposu.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
+import 'package:kocum/features/koc/domain/koc_ara.dart';
 import 'package:kocum/features/koc/domain/koc_cizelge.dart';
 import 'package:kocum/features/koc/domain/koc_istek.dart';
 import 'package:kocum/features/library/data/library_data.dart';
+import 'package:kocum/features/notes/domain/notes.dart';
 import 'package:kocum/features/notes/data/note_repository_impl.dart';
 import 'package:kocum/features/question_bank/data/question_card_repository_impl.dart';
 import 'package:kocum/features/question_bank/domain/question_card.dart';
@@ -218,6 +222,40 @@ void main() {
 
       await KocGizliDeposu(d).ekle('koc_sohbet', m.id);
       expect((await calistir('ek_soru_kaydet', {'ek': ek, 'ders': 'TYT Matematik', 'durum': 'yanlis'})).hata, isTrue);
+    });
+
+    test('oturum ve ekran süresi çizelgeye kendiliğinden girer, tekrar okununca kopya olmaz', () async {
+      await d.into(d.studySessions).insert(StudySessionsCompanion.insert(id: 'o1', status: 'completed', startedAt: DateTime(2026, 12, 22, 16), endedAt: Value(DateTime(2026, 12, 22, 17, 30))));
+      await d.into(d.sessionItems).insert(SessionItemsCompanion.insert(id: 'i1', sessionId: 'o1', label: '345 TYT Mat', pages: const [], sortOrder: 0, subject: const Value('TYT Matematik')));
+      await d.into(d.ekranSuresi).insert(EkranSuresiCompanion.insert(
+            id: 'e1',
+            baslangic: DateTime(2026, 12, 22, 19).millisecondsSinceEpoch ~/ 1000,
+            bitis: DateTime(2026, 12, 22, 20).millisecondsSinceEpoch ~/ 1000,
+            toplamDk: 25,
+            uygulamalar: const Value('[{"ad":"YouTube","dk":20},{"ad":"WhatsApp","dk":5}]'),
+            baglam: const Value('etut'),
+          ));
+      final bas = simdi.subtract(const Duration(hours: 48));
+      expect(await y.cizelge.kayitlardanDoldur(bas: bas), 2);
+      await y.cizelge.kayitlardanDoldur(bas: bas);
+      final k = await y.cizelge.cizelge(simdi.subtract(const Duration(hours: 24)), simdi);
+      expect(k.map((x) => x.id), ['oturum:o1', 'ekran:e1']);
+      expect((k.first.tur, k.first.kaynak, k.first.guven, k.first.ders), (CizelgeTuru.calisma, CizelgeKaynagi.oturum, 3, 'TYT Matematik'));
+      expect(k.last.aciklama, 'etütte 25 dk ön planda (YouTube 20 dk, WhatsApp 5 dk)');
+      // Telefon bloğu boşluğu kapatmaz.
+      expect(cizelgeOzeti(k, simdi), contains('17:30–şimdi'));
+    });
+
+    test('gizli ders notu aramada çıkmaz, düzenlenemez', () async {
+      final notlar = DriftNoteRepository(d);
+      Future<void> not(String id, String metin) => notlar.save(StudyNote(id: id, subject: 'TYT Matematik', body: metin, createdAt: simdi, updatedAt: simdi));
+      await not('n1', 'Türev kuralları');
+      await not('n2', 'Türev gizli not');
+      await KocGizliDeposu(d).ekle('study_notes', 'n2');
+      final sonuc = await KocAramaDeposu(d).ara('türev', turler: {AraTur.not});
+      expect(sonuc.map((p) => p.id), ['n1']);
+      expect((await calistir('not_duzenle', {'tablo': 'study_notes', 'id': 'n2', 'metin': 'x'})).hata, isTrue);
+      expect((await calistir('not_duzenle', {'tablo': 'study_notes', 'id': 'n1', 'metin': 'Türev kuralları ve örnekler'})).hata, isFalse);
     });
 
     test('ders notu: ekli fotoğrafla kaydedilir ve okul kaydına bağlanır', () async {

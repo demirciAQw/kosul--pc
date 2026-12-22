@@ -22,12 +22,12 @@ final List<ClaudeToolDef> kocAracTanimlari = [
   ClaudeToolDef(
     name: 'veri_ara',
     description: 'Ahmet\'in kayıtlarında arama yapar: günlük/anlık notlar, yanlış sorular, defter sayfaları, '
-        'eski sohbet. Bir şeyi hatırlamadan önce ara; uydurma. Koçtan gizlenen kayıtlar dönmez.',
+        'eski sohbet, ders notları. Bir şeyi hatırlamadan önce ara; uydurma. Koçtan gizlenen kayıtlar dönmez.',
     inputSchema: _obj({
       'sorgu': {'type': 'string', 'description': 'Aranacak kelimeler.'},
       'turler': {
         'type': 'array',
-        'items': {'type': 'string', 'enum': ['anlik', 'soru', 'sayfa', 'sohbet']},
+        'items': {'type': 'string', 'enum': ['anlik', 'soru', 'sayfa', 'sohbet', 'not']},
         'description': 'Boşsa hepsi.',
       },
     }, ['sorgu']),

@@ -314,6 +314,9 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final kitaplar = await ref.read(libraryRepositoryProvider).watchLibrary().first;
     final simdi = ref.read(clockProvider)();
     final cizelgeDeposu = ref.read(kocCizelgeDeposuProvider);
+    final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
+    // Oturumlar ve ekran süresi çizelgeye kendiliğinden girer (tekrar okununca kopya olmaz).
+    await cizelgeDeposu.kayitlardanDoldur(bas: simdi.subtract(const Duration(hours: 48)));
     return kocV10Baglami(
       simdi: simdi,
       takvim: await ref.read(takvimDeposuProvider).hepsi(),
@@ -324,7 +327,11 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       hedef: await ref.read(kocHedefDeposuProvider).oku(),
       ekranSuresi: await kocEkranOzeti(ref),
       cizelge: cizelgeOzeti(await cizelgeDeposu.cizelge(simdi.subtract(const Duration(hours: 24)), simdi), simdi),
-      okul: okulOzeti(await cizelgeDeposu.okul(bas: simdi.subtract(const Duration(days: 21))), simdi),
+      okul: okulOzeti([
+        // Gizli ders notunun varlığı da koça söylenmez.
+        for (final o in await cizelgeDeposu.okul(bas: simdi.subtract(const Duration(days: 21))))
+          o.notId != null && gizli.gizliMi('study_notes', o.notId!) ? OkulKaydi(id: o.id, tarih: o.tarih, ders: o.ders, konu: o.konu) : o,
+      ], simdi),
       takipler: takipOzeti(await cizelgeDeposu.acikTakipler(), simdi),
     );
   }

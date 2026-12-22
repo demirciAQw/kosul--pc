@@ -686,6 +686,7 @@ class KocAracYurutucu {
           return KocAracCevabi('Düzenlendi: $id', ozet: 'Günlük notunu düzenledim');
         }
         if (tablo != 'study_notes') throw ArgumentError('tablo geçersiz.');
+        if ((await gizli.hepsi()).gizliMi(tablo, id)) return const KocAracCevabi('Bu kayıt koçtan gizli.', hata: true);
         final n = await notlar.findById(id);
         if (n == null) return KocAracCevabi('Not bulunamadı: $id', hata: true);
         await SaveNote(notlar, _ids, _clock, medya ?? const _MedyaYok())(

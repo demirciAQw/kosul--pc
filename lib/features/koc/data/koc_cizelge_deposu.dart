@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
@@ -74,6 +76,85 @@ class KocCizelgeDeposu {
           guven: r.guven,
         ),
     ];
+  }
+
+  /// Uygulamanın kendi kayıtlarını çizelgeye kaynağıyla yazar: biten çalışma oturumları
+  /// (`oturum`, güçlü) ve ölçülen ekran süresi (`ekran`, güçlü; 5 dakikadan az olan yazılmaz).
+  /// Kimlik kaynaktan türer (`oturum:<id>`, `ekran:<id>`): tekrar okununca kopya olmaz, kaynak
+  /// değiştiyse (ör. ölçüm yenilendi) satır güncellenir. Koçun kendi yazdıkları bunlara dokunmaz;
+  /// böylece Ahmet'in sözüyle kaydedilen arasındaki çelişki özette görünür. [bas]'tan sonra biteni okur.
+  Future<int> kayitlardanDoldur({required DateTime bas}) async {
+    final basSn = _sn(bas);
+    final simdiSn = _sn(_clock());
+    var n = 0;
+    final oturumlar = await _db.customSelect(
+      'SELECT s.id, s.started_at, s.ended_at, '
+      '(SELECT group_concat(DISTINCT COALESCE(i.subject, i.label)) FROM session_items i WHERE i.session_id = s.id) AS dersler, '
+      '(SELECT group_concat(i.label, \', \') FROM session_items i WHERE i.session_id = s.id) AS bolumler '
+      'FROM study_sessions s WHERE s.ended_at IS NOT NULL AND s.ended_at >= ?',
+      variables: [Variable<int>(basSn)],
+    ).get();
+    for (final r in oturumlar) {
+      final b = r.read<int>('started_at');
+      final e = r.read<int>('ended_at');
+      if (e <= b) continue;
+      final dersler = (r.readNullable<String>('dersler') ?? '').split(',').where((d) => d.trim().isNotEmpty).toList();
+      final bolumler = r.readNullable<String>('bolumler') ?? '';
+      await _db.into(_db.kocCizelge).insertOnConflictUpdate(KocCizelgeCompanion.insert(
+            id: 'oturum:${r.read<String>('id')}',
+            baslangic: b,
+            bitis: Value(e),
+            tur: CizelgeTuru.calisma.anahtar,
+            aciklama: Value(bolumler.isEmpty ? 'Uygulamadaki oturum' : 'Uygulamadaki oturum: ${bolumler.length > 120 ? '${bolumler.substring(0, 120)}…' : bolumler}'),
+            ders: Value(dersler.length == 1 ? dersler.single.trim() : null),
+            kaynak: Value(CizelgeKaynagi.oturum.anahtar),
+            guven: const Value(3),
+            createdAt: simdiSn,
+          ));
+      n++;
+    }
+    final ekran = await _db.customSelect(
+      'SELECT id, baslangic, bitis, toplam_dk, uygulamalar, baglam FROM ekran_suresi WHERE bitis >= ? AND toplam_dk >= 5',
+      variables: [Variable<int>(basSn)],
+    ).get();
+    for (final r in ekran) {
+      final b = r.read<int>('baslangic');
+      final e = r.read<int>('bitis');
+      if (e <= b) continue;
+      final baglam = switch (r.read<String>('baglam')) {
+        'etut' => 'etütte',
+        'oturum' => 'oturum sırasında',
+        _ => '',
+      };
+      await _db.into(_db.kocCizelge).insertOnConflictUpdate(KocCizelgeCompanion.insert(
+            id: 'ekran:${r.read<String>('id')}',
+            baslangic: b,
+            bitis: Value(e),
+            tur: CizelgeTuru.telefon.anahtar,
+            aciklama: Value('${baglam.isEmpty ? '' : '$baglam '}${r.read<int>('toplam_dk')} dk ön planda${_uygulamalar(r.read<String>('uygulamalar'))}'),
+            kaynak: Value(CizelgeKaynagi.ekran.anahtar),
+            guven: const Value(3),
+            createdAt: simdiSn,
+          ));
+      n++;
+    }
+    return n;
+  }
+
+  /// En çok kullanılan üç uygulama: " (YouTube 20 dk, …)".
+  static String _uygulamalar(String json) {
+    try {
+      final l = jsonDecode(json);
+      if (l is! List) return '';
+      final s = [
+        for (final u in l)
+          if (u is Map && u['ad'] is String && u['dk'] is num) (u['ad'] as String, (u['dk'] as num).toInt()),
+      ]..sort((a, b) => b.$2.compareTo(a.$2));
+      if (s.isEmpty) return '';
+      return ' (${s.take(3).map((u) => '${u.$1} ${u.$2} dk').join(', ')})';
+    } on FormatException {
+      return '';
+    }
   }
 
   // --- Okulda işlenenler ---

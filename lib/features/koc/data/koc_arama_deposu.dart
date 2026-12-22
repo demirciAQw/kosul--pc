@@ -3,7 +3,7 @@ import 'package:drift/drift.dart';
 import '../../../core/database/app_database.dart';
 import '../domain/koc_ara.dart';
 
-/// Koç araması: anlık notlar, soru kartları, el yazısı sayfa metni, koç sohbeti.
+/// Koç araması: anlık notlar, soru kartları, el yazısı sayfa metni, koç sohbeti, ders notları.
 /// Gizli kayıtlar SQL'de süzülür; sayfa için `ink_note_pages` gizlisi sayılır.
 /// Anlık ve soru `search_text` (normalizeTr) üzerinden SQL'de; sayfa ve sohbet metni
 /// normalleştirilmiş sütun taşımadığı için en yeni [_tarama] satır içinde Dart'ta aranır.
@@ -81,6 +81,20 @@ class KocAramaDeposu {
         final metin = x.data['metin'] as String;
         if (!araEslesir(metin, kelimeler)) continue;
         out.add(AraParcasi(tur: AraTur.sohbet, id: x.data['id'] as String, tarih: _t(x.data['created_at']), parca: araParcasi(metin, sorgu)));
+        if (++n >= lim) break;
+      }
+    }
+    if (secili.contains(AraTur.not)) {
+      final r = await _db.customSelect(
+        "SELECT n.id, n.subject, COALESCE(n.title, '') AS title, n.body, n.created_at FROM study_notes n "
+        "WHERE NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'study_notes:' || n.id) ORDER BY n.created_at DESC LIMIT ?",
+        variables: [Variable.withInt(_tarama)],
+      ).get();
+      var n = 0;
+      for (final x in r) {
+        final metin = '${x.data['title']}\n${x.data['body']}'.trim();
+        if (!araEslesir('${x.data['subject']} $metin', kelimeler)) continue;
+        out.add(AraParcasi(tur: AraTur.not, id: x.data['id'] as String, tarih: _t(x.data['created_at']), baslik: x.data['subject'] as String, parca: araParcasi(metin, sorgu)));
         if (++n >= lim) break;
       }
     }
