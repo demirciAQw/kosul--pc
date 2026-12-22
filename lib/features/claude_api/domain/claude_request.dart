@@ -70,7 +70,6 @@ ClaudeRequest buildClaudeRequest({
   bool stream = true,
   String effort = 'high',
   bool fallback = true,
-  bool cacheMessages = false,
 }) {
   final body = <String, Object?>{
     'model': claudeModel,
@@ -134,6 +133,7 @@ ClaudeRequest buildClaudeChatRequest({
   bool stream = true,
   String effort = 'medium',
   bool fallback = true,
+  bool cacheMessages = false,
 }) {
   final body = <String, Object?>{
     'model': model,
