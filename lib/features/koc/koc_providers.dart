@@ -6,7 +6,6 @@ import '../../app/platform.dart';
 import '../../core/di/core_providers.dart';
 import '../claude_api/claude_providers.dart';
 import '../claude_api/domain/claude_error.dart';
-import '../health/health_providers.dart';
 import 'data/claude_coach_model.dart';
 import 'data/koc_araclari.dart';
 import 'data/koc_bildirim_deposu.dart';
@@ -17,7 +16,6 @@ import 'data/koc_gizli_deposu.dart';
 import 'data/koc_hakkimda_deposu.dart';
 import 'data/koc_kullanim_deposu.dart';
 import 'data/koc_sohbet_deposu.dart';
-import 'data/ollama_coach_model.dart';
 import 'domain/coach_model.dart';
 import 'domain/koc_ayarlar.dart';
 import 'domain/koc_gizli.dart';
@@ -149,10 +147,9 @@ final coachModelProvider = Provider<CoachModel>((ref) {
   return _claude(ref, a.model);
 });
 
-/// İkinci görüş modeli: farklı Claude kademesi ya da yerel ağdaki Ollama.
+/// İkinci görüş modeli: farklı Claude kademesi.
 final ikinciGorusModelProvider = Provider<CoachModel>((ref) {
   final a = ref.watch(kocAyarlarProvider).value ?? const KocAyarlari();
-  if (a.ikinciGorus == IkinciGorusKaynagi.ollama) return OllamaCoachModel(adres: a.ollamaAdres, model: a.ollamaModel);
   return _claude(ref, ikinciGorusKademesi(a.model));
 });
 
@@ -177,7 +174,6 @@ class KocSohbetDurumu {
 
 String _hataMetni(Object e) => switch (e) {
       ClaudeApiException x => x.message,
-      OllamaHatasi x => x.mesaj,
       _ => 'Beklenmeyen bir hata oldu.',
     };
 
@@ -185,7 +181,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   @override
   KocSohbetDurumu build() => const KocSohbetDurumu();
 
-  Future<bool> _uykuIzni() => ref.read(healthRepositoryProvider).includeInReport();
+  /// Saat (Huawei) verisi bu sürümde yok; uyku yalnız elle tutulan kayıttan gelir.
+  Future<bool> _uykuIzni() async => false;
 
   /// Uyku saati geçmişse koça "kısa kes, yatmasını söyle" bağlamı (yatma saati ayarlıysa).
   Future<String?> _gecSaatBaglami() async {
@@ -268,13 +265,11 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     }
     state = state.copyWith(gonderiyor: true, akan: '', hata: () => null);
     try {
-      final ayar = ref.read(kocAyarlarProvider).value ?? await ref.read(kocAyarDeposuProvider).oku();
-      final claudeMu = ayar.ikinciGorus == IkinciGorusKaynagi.claude;
+      const claudeMu = true;
       if (claudeMu && await _sinirDolu()) {
         await sohbet.ekle(rol: 'ikinci_gorus', metin: bugunlukYeterMetni, kaynak: 'yerel');
         return;
       }
-      // Ayar yalnız Claude'a giden veriyi kapsar: Ollama'ya uyku verisi HİÇ gitmez.
       final araclar = ref.read(kocAraclariProvider(claudeMu && await _uykuIzni()));
       final istek = kocIkinciGorusIstekKur(
         soru: son.metin,

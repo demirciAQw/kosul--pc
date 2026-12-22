@@ -8,10 +8,7 @@ import '../../../app/palette.dart';
 import '../../../app/platform.dart';
 import '../../../app/routes.dart';
 import '../../../app/widgets/tone_icon.dart';
-import '../../handwriting/presentation/handwriting_settings_card.dart';
 import '../../claude_api/presentation/claude_api_card.dart';
-import '../../health/presentation/health_settings_card.dart';
-import '../../ocr/data/genai_describer.dart';
 import '../../ocr/ocr_providers.dart';
 import '../domain/settings.dart';
 import '../../welcome/welcome_providers.dart';
@@ -75,56 +72,16 @@ class _SettingsBody extends ConsumerWidget {
             key: const Key('settings-tools'),
             leading: ToneIcon(Icons.handyman_outlined, color: KocumColors.blue),
             title: const Text('Araçlar'),
-            subtitle: const Text('Dışa aktarma, Claude paketleri, test oluşturma, bilgisayarla eşitleme, Claude\'un değişiklikleri'),
+            subtitle: const Text('Analiz, dışa aktarma ve yedek, test oluşturma, koçun değişiklikleri'),
             trailing: const Icon(Icons.chevron_right_rounded),
             onTap: () => context.push(AppRoutes.tools),
           ),
         ),
-        // Kalem denemesi yalnızca Android'de (tablet kalem gecikmesi ölçümü).
-        if (isAndroid)
-          Card(
-            child: ListTile(
-              key: const Key('settings-ink-lab'),
-              leading: ToneIcon(Icons.edit_outlined, color: KocumColors.blue),
-              title: const Text('Kalem denemesi (tablet için)'),
-              subtitle: const Text('Kalem gecikmesini karşılaştır (A / B)'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => context.push(AppRoutes.inkLab),
-            ),
-          ),
-        // El yazısı tanıma (ML Kit modeli indirme/silme) yalnızca Android'de.
-        if (isAndroid) const HandwritingSettingsCard(),
         // Claude API (anahtar yalnız Android Keystore / Linux 0600 dosyası).
         if (isAndroid || isLinuxDesktop) const ClaudeApiCard(),
         if (isAndroid || isLinuxDesktop) const KocAyarlarKarti(),
         // Koçtan gelen yerel bildirimler yalnızca Android'de (masaüstünde yok).
         if (isAndroid) const KocMesajAyarlariKarti(),
-        // Sağlık verisi (Health Connect, Huawei ZIP) yalnızca Android'de.
-        if (isAndroid) const HealthSettingsCard(),
-        // PDF kitaplığı ve okuyucu yalnızca Android'de (tablet için).
-        if (isAndroid)
-          Card(
-            child: ListTile(
-              key: const Key('settings-pdf'),
-              leading: ToneIcon(Icons.picture_as_pdf_outlined, color: KocumColors.blue),
-              title: const Text('PDF\'ler (tablet için)'),
-              subtitle: const Text('PDF ekle, oku, kalemle yaz'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => context.push(AppRoutes.pdfLibrary),
-            ),
-          ),
-        // Telefonda kalemli defter anlamsız: yalnız kısa kenarı 600dp ve üstü ekranlarda (tablet).
-        if (isAndroid && MediaQuery.sizeOf(context).shortestSide >= 600)
-          Card(
-            child: ListTile(
-              key: const Key('settings-notebooks'),
-              leading: ToneIcon(Icons.draw_outlined, color: KocumColors.blue),
-              title: const Text('Defterler (tablet için)'),
-              subtitle: const Text('Kalemle yazılan defterler ve sayfalar'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => context.push(AppRoutes.notebooks),
-            ),
-          ),
         _Section('Hatırlatıcılar'),
         Card(
           child: Column(
@@ -201,19 +158,6 @@ class _SettingsBody extends ConsumerWidget {
             onChanged: (on) => _change(context, ref, s.copyWith(fastPhotos: on)),
           ),
         ),
-        Card(
-          child: SwitchListTile(
-            secondary: const ToneIcon(Icons.camera_alt_outlined, color: KocumColors.amber),
-            title: const Text('Kamerayı hazır tut'),
-            subtitle: const Text(
-              'Hızlı fotoğraf modunda uygulama kendi kamerasını kullanır. Bu açıksa kamera, uygulama '
-              'öndeyken hazır bekler ve anında açılır; uygulama arka plana geçince kapanır. Kamera açık '
-              'olduğu için ekranda yeşil nokta görünür ve pil biraz daha fazla harcanır.',
-            ),
-            value: s.fastPhotos && s.warmCamera,
-            onChanged: s.fastPhotos ? (on) => _change(context, ref, s.copyWith(warmCamera: on)) : null,
-          ),
-        ),
         _Section('Arama'),
         Card(
           child: SwitchListTile(
@@ -229,7 +173,6 @@ class _SettingsBody extends ConsumerWidget {
         ),
         _Section('Fotoğraftaki metin'),
         const _OcrCard(),
-        const _GenAiCard(),
         _Section('Haftalık sabit programım'),
         _FixedScheduleCard(settings: s),
         _Section('Görünüm'),
@@ -384,75 +327,6 @@ class _OcrCard extends ConsumerWidget {
                 '$done fotoğraf okundu${failed > 0 ? ', $failed okunamadı' : ''}.',
                 style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Resim açıklaması (Gemini Nano): cihaz durumu, indirme ve aç/kapa.
-class _GenAiCard extends ConsumerStatefulWidget {
-  const _GenAiCard();
-
-  @override
-  ConsumerState<_GenAiCard> createState() => _GenAiCardState();
-}
-
-class _GenAiCardState extends ConsumerState<_GenAiCard> {
-  bool _downloading = false;
-
-  Future<void> _download() async {
-    setState(() => _downloading = true);
-    await ref.read(genAiDescriberProvider).download();
-    ref.invalidate(genAiStatusProvider);
-    if (mounted) setState(() => _downloading = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final settings = ref.watch(settingsProvider).value;
-    final status = ref.watch(genAiStatusProvider);
-    final value = status.value;
-    final unavailable = value == 'unavailable';
-    return Card(
-      child: Column(
-        children: [
-          SwitchListTile(
-            secondary: const ToneIcon(Icons.auto_awesome_outlined, color: KocumColors.blue),
-            title: const Text('Resim açıklaması (Gemini Nano)'),
-            subtitle: const Text(
-              'Sorulardaki grafik, şekil ve fotoğraflar telefonda kısa bir açıklamayla etiketlenir; '
-              'açıklamalar aramaya ve Claude raporuna girer. Yalnızca destekleyen cihazlarda, İngilizce.',
-            ),
-            value: (settings?.genAiDescriptions ?? true) && !unavailable,
-            onChanged: settings == null || unavailable
-                ? null
-                : (on) => ref.read(settingsProvider.notifier).change(settings.copyWith(genAiDescriptions: on)),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    status.isLoading ? 'Durum denetleniyor…' : genAiStatusLabel(value ?? 'unknown'),
-                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                  ),
-                ),
-                if (value == 'downloadable')
-                  TextButton(
-                    onPressed: _downloading ? null : _download,
-                    child: Text(_downloading ? 'İniyor…' : 'İndir'),
-                  ),
-                IconButton(
-                  tooltip: 'Yeniden denetle',
-                  onPressed: () => ref.invalidate(genAiStatusProvider),
-                  icon: const Icon(Icons.refresh_rounded, size: 20),
-                ),
-              ],
             ),
           ),
         ],

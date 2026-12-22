@@ -2,24 +2,16 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../tool/genai_patch.dart';
-import '../tool/health_patch.dart';
-import '../tool/ink_patch.dart';
+import '../tool/main_activity_patch.dart';
 import '../tool/secure_store_patch.dart';
 
 void main() {
-  test('MainActivity: kayıt satırı genai/ink/health ile çakışmadan, bir kez eklenir', () {
-    var a = genAiMainActivity('com.kocum.kocum');
-    a = patchInkMainActivity(a);
-    a = patchHealthMainActivity(a);
+  test('MainActivity: kayıt satırı tabana bir kez eklenir', () {
+    var a = patchMainActivityBase('package com.kocum.kocum\n\nclass MainActivity : FlutterActivity()\n');
     a = patchSecureMainActivity(a);
     expect(a, contains(secureRegisterCall));
-    expect(a, contains(healthRegisterCall));
-    expect(a, contains(inkRegisterCall));
     expect(patchSecureMainActivity(a), a);
     expect(secureRegisterCall.allMatches(a), hasLength(1));
-    // Sıra: sağlık yaması da sonradan çalışsa bozulmaz.
-    expect(patchHealthMainActivity(a), a);
   });
 
   test('Kotlin: Keystore AES/GCM, noBackupFilesDir, kanal; dizge şablonu ve günlük yok', () {
@@ -44,8 +36,8 @@ void main() {
     expect(k, isNot(contains('SharedPreferences')));
   });
 
-  test('patch_android.dart güvenli depo yamasını genai sonrasında çağırır', () {
+  test('patch_android.dart güvenli depo yamasını MainActivity tabanından sonra çağırır', () {
     final s = File('tool/patch_android.dart').readAsStringSync();
-    expect(s.indexOf('_patchGenAi(kts, groovy);'), lessThan(s.indexOf('_patchSecureStore();')));
+    expect(s.indexOf('_patchMainActivityBase();'), lessThan(s.indexOf('_patchSecureStore();')));
   });
 }

@@ -9,7 +9,6 @@ import '../../../../core/text/turkish_text.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../curriculum/curriculum_providers.dart';
 import '../../../curriculum/domain/curriculum.dart';
-import '../../../pdf/presentation/solve_time_section.dart';
 import '../../domain/question_card.dart';
 import '../../question_bank_providers.dart';
 import '../widgets/media_image.dart';
@@ -112,7 +111,6 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
           const SizedBox(height: 12),
           CardTagsSection(cardId: card.id),
           _SimilarProgressRow(cardId: card.id),
-          SolveTimeSection(questionId: card.id),
           const SizedBox(height: 16),
           if (!card.hasSolution)
             OutlinedButton.icon(

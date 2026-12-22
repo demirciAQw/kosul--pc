@@ -80,7 +80,7 @@ void main() {
     expect(find.text('Koçum\'a hoş geldin'), findsOneWidget);
   });
 
-  testWidgets('alt çubukta 6 sekme var (Bugün ve Araçlar yok); logo ana ekrana döner', (tester) async {
+  testWidgets('alt çubukta 5 sekme: Bugün, Koç, Defter, Kitaplar, Deneme; logo Bugün\'e döner', (tester) async {
     final (_, c) = await _setup(tester);
     Widget page(String name) => Scaffold(
           appBar: AppBar(leading: const HomeLogoButton(), leadingWidth: HomeLogoButton.width, title: Text(name)),
@@ -90,7 +90,7 @@ void main() {
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(shell: shell),
         branches: [
-          for (final p in ['/', '/anlik', '/books', '/notebook', '/mock', '/insights', '/koc'])
+          for (final p in ['/', '/koc', '/notebook', '/books', '/mock'])
             StatefulShellBranch(routes: [GoRoute(path: p, builder: (_, _) => page(p))]),
         ],
       ),
@@ -102,24 +102,24 @@ void main() {
     ));
     await _settle(tester);
 
-    // Ana ekran: çubuk görünür, seçili sekme yok.
-    expect(find.byType(NavigationDestination), findsNWidgets(6));
-    for (final l in ['Anlık', 'Kitaplar', 'Defter', 'Deneme', 'Analiz', 'Koç']) {
+    expect(find.byType(NavigationDestination), findsNWidgets(5));
+    for (final l in ['Bugün', 'Koç', 'Defter', 'Kitaplar', 'Deneme']) {
       expect(find.text(l), findsOneWidget);
     }
-    expect(find.text('Bugün'), findsNothing);
-    expect(find.text('Araçlar'), findsNothing);
+    for (final l in ['Anlık', 'Analiz', 'Araçlar']) {
+      expect(find.text(l), findsNothing);
+    }
     expect(find.text('sayfa-/'), findsOneWidget);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
 
-    // Analiz sekmesi (çubuktaki 5.) → dal 5.
-    await tester.tap(find.text('Analiz'));
+    await tester.tap(find.text('Deneme'));
     await _settle(tester);
-    expect(find.text('sayfa-/insights'), findsOneWidget);
+    expect(find.text('sayfa-/mock'), findsOneWidget);
     expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 4);
 
-    // Logo → ana ekran.
     await tester.tap(find.byKey(const Key('home-logo')));
     await _settle(tester);
     expect(find.text('sayfa-/'), findsOneWidget);
   });
+
 }

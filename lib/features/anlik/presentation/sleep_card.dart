@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/palette.dart';
 import '../../../app/widgets/tone_icon.dart';
 import '../../../core/utils/formatters.dart';
-import '../../health/presentation/sleep_watch_row.dart';
 import '../anlik_providers.dart';
 import '../domain/anlik.dart';
 import '../domain/anlik_search.dart';
@@ -41,7 +40,6 @@ class SleepCard extends ConsumerWidget {
             showSavedSnack(messenger, awake ? 'İyi geceler! Yattın.' : 'Günaydın! Kalktın.', () => repo.deleteNote(note.id));
           },
         ),
-        const SleepWatchRow(),
       ]),
     );
   }

@@ -8,7 +8,6 @@ import 'package:kocum/features/claude_api/domain/claude_error.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/claude_api/domain/sse.dart';
 import 'package:kocum/features/koc/data/claude_coach_model.dart';
-import 'package:kocum/features/koc/data/ollama_coach_model.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
 
 const secret = 'sk-ant-api03-SIRRIN-TAMAMI-1234567890abcd';
@@ -162,70 +161,4 @@ void main() {
     });
   });
 
-  group('OllamaCoachModel', () {
-    late HttpServer sunucu;
-    late List<Map<String, dynamic>> gelen;
-    var durum = 200;
-    var yanit = <String, Object?>{'message': {'role': 'assistant', 'content': 'yerel cevap'}, 'prompt_eval_count': 11, 'eval_count': 22};
-
-    setUp(() async {
-      gelen = [];
-      durum = 200;
-      sunucu = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      sunucu.listen((r) async {
-        gelen.add({'yol': r.uri.path, 'yontem': r.method, 'govde': jsonDecode(await utf8.decoder.bind(r).join())});
-        r.response.statusCode = durum;
-        r.response.write(jsonEncode(yanit));
-        await r.response.close();
-      });
-    });
-    tearDown(() => sunucu.close(force: true));
-
-    test('POST /api/chat stream:false, sistem+mesajlar, kullanım okunur', () async {
-      final m = OllamaCoachModel(adres: '127.0.0.1:${sunucu.port}', model: 'llama3.1', allowLoopback: true);
-      final y = await m.yanitla(istek());
-      expect(y.metin, 'yerel cevap');
-      expect((y.token.input, y.token.output, y.kaynak, y.model), (11, 22, 'ollama', 'llama3.1'));
-      final g = gelen.single;
-      expect((g['yol'], g['yontem']), ('/api/chat', 'POST'));
-      final b = g['govde'] as Map;
-      expect(b['stream'], false);
-      expect(b['model'], 'llama3.1');
-      final ms = b['messages'] as List;
-      expect(ms.first['role'], 'system');
-      expect(ms.first['content'], contains('KURALLAR'));
-      expect(ms.first['content'], contains('DEGISKEN'));
-      expect(ms.skip(1).map((e) => e['role']), ['user', 'assistant', 'user']);
-    });
-
-    test('yerel olmayan adres ve geri döngü (izinsiz) reddedilir; istek atılmaz', () async {
-      for (final adres in ['8.8.8.8', 'ornek.com', '100.64.1.2', '127.0.0.1:${sunucu.port}', '']) {
-        await expectLater(
-          OllamaCoachModel(adres: adres, model: 'm').yanitla(istek()),
-          throwsA(isA<OllamaHatasi>().having((e) => e.tur, 'tur', OllamaHataTuru.adres)),
-          reason: adres,
-        );
-      }
-      expect(gelen, isEmpty);
-    });
-
-    test('HTTP hatası ve bozuk yanıt sabit iletiyle; yanıt gövdesi sızmaz', () async {
-      final m = OllamaCoachModel(adres: '127.0.0.1:${sunucu.port}', model: 'x', allowLoopback: true);
-      durum = 500;
-      await expectLater(m.yanitla(istek()), throwsA(isA<OllamaHatasi>().having((e) => e.durum, 'durum', 500)));
-      durum = 200;
-      yanit = {'message': 'bozuk'};
-      await expectLater(m.yanitla(istek()), throwsA(isA<OllamaHatasi>().having((e) => e.tur, 'tur', OllamaHataTuru.yanit)));
-      yanit = {'message': {'content': 'ok'}};
-    });
-
-    test('ulaşılamayan adres ağ hatası', () async {
-      final port = sunucu.port;
-      await sunucu.close(force: true);
-      await expectLater(
-        OllamaCoachModel(adres: '127.0.0.1:$port', model: 'x', allowLoopback: true).yanitla(istek()),
-        throwsA(isA<OllamaHatasi>().having((e) => e.tur, 'tur', OllamaHataTuru.ag)),
-      );
-    });
-  });
 }

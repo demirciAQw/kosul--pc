@@ -6,9 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/core/database/koc_tables.dart';
 import 'package:kocum/core/ledger/ledger_triggers.dart';
-import 'package:kocum/desktop/import/data/snapshot_merger.dart';
-import 'package:kocum/desktop/import/domain/import_models.dart';
-import 'package:kocum/desktop/import/domain/import_rules.dart';
 
 final _t = DateTime(2026, 11, 29, 10);
 
@@ -97,33 +94,5 @@ void main() {
     final tablolar = {for (final r in await d.customSelect('SELECT DISTINCT tablo FROM degisiklikler').get()) r.read<String>('tablo')};
     expect(tablolar, containsAll(kocSyncTables));
     expect(tablolar.intersection(kocLocalTables), isEmpty);
-  });
-
-  test('bilgisayara birleştirme: senkron koç tabloları alınır, yerel olanlar alınmaz', () async {
-    expect(skippedTables, containsAll(kocLocalTables));
-    expect(skippedTables.intersection(kocSyncTables), isEmpty);
-    expect(tombstoneExempt, containsAll(kocLocalTables));
-    expect(tableLabels['koc_sohbet'], 'Koç sohbeti');
-    expect(tableLabels['koc_hakkimda'], 'Hakkımda');
-    expect(tableLabels['koc_gizli'], 'Koçtan gizlenenler');
-
-    final dir = await Directory.systemTemp.createTemp('koc_bil');
-    addTearDown(() => dir.delete(recursive: true));
-    final phoneFile = File('${dir.path}/tel.db');
-    final phone = AppDatabase(NativeDatabase(phoneFile));
-    await phone.customSelect('SELECT 1').get();
-    await phone.into(phone.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ahmet', metin: 'selam', createdAt: _t));
-    await phone.into(phone.kocGizli).insert(KocGizliCompanion.insert(id: 'anlik_notes:x', tablo: 'anlik_notes', satirId: 'x', createdAt: _t));
-    await phone.into(phone.kocKullanim).insert(KocKullanimCompanion.insert(id: '2026-11-29'));
-    await phone.into(phone.kocOkumaGunlugu).insert(KocOkumaGunluguCompanion.insert(id: 'o1', zaman: 1, kanal: 'cli', komut: 'ozet'));
-    await phone.close();
-
-    final pc = await _open();
-    final res = await SnapshotMerger(pc).merge(phoneFile);
-    expect(res.any((t) => kocLocalTables.contains(t.table)), isFalse);
-    expect((await pc.select(pc.kocSohbet).get()).map((e) => e.id), ['s1']);
-    expect((await pc.select(pc.kocGizli).get()).map((e) => e.id), ['anlik_notes:x']);
-    expect(await pc.select(pc.kocKullanim).get(), isEmpty);
-    expect(await pc.select(pc.kocOkumaGunlugu).get(), isEmpty);
   });
 }

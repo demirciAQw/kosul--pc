@@ -11,10 +11,9 @@ import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/koc/koc_providers.dart';
-import 'package:kocum/features/koc/domain/coach_model.dart' show CoachModel, KocIstek, KocToken, KocYanit;
+import 'package:kocum/features/koc/domain/coach_model.dart' show KocToken;
 import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_kullanim.dart';
-import 'package:kocum/features/health/data/health_repository.dart';
 
 const key = ApiKey('sk-ant-api03-SIRRIN-TAMAMI-1234567890abcd');
 
@@ -145,15 +144,9 @@ void main() {
     expect(komutlar, contains('ikinci_gorus'));
   });
 
-  test('ikinci görüş: soru yoksa hata; Ollama ayarı yerel olmayan adreste istek atmaz', () async {
+  test('ikinci görüş: soru yoksa hata', () async {
     await ctl().ikinciGorus();
     expect(c.read(kocSohbetDenetleyiciProvider).hata, contains('önce bir soru'));
-    await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(ikinciGorus: IkinciGorusKaynagi.ollama, ollamaAdres: '8.8.8.8'));
-    await ctl().gonder('Soru');
-    tr.istekler.clear();
-    await ctl().ikinciGorus();
-    expect(tr.istekler, isEmpty);
-    expect(c.read(kocSohbetDenetleyiciProvider).hata, contains('yerel ağ'));
   });
 
   test('API hatası: mesaj yazılmaz, hata gösterilir, Ahmet mesajı kalır', () async {
@@ -170,16 +163,8 @@ void main() {
     expect(await mesajlar(), [('ahmet', 'ben', 'Selam')]);
   });
 
-  test('uyku özete yalnız saglik.rapora_dahil açıksa girer; ekBaglam değişken bloğa', () async {
-    for (var i = 1; i <= 7; i++) {
-      await db.customStatement("INSERT INTO saglik_gunluk (id, gun, uyku_toplam_dk, kaynak, created_at, updated_at) VALUES (?, ?, 420, 'manuel', 1, 1)", ['h$i', '2026-11-2$i'.substring(0, 10)]);
-    }
-    await ctl().gonder('a');
-    expect(jsonEncode(tr.istekler.last), isNot(contains('Uyku:')));
-    await HealthRepository(db).setIncludeInReport(true);
+  test('ekBaglam değişken bloğa girer, sabit bloğa girmez', () async {
     await ctl().gonder('b', ekBaglam: 'Saat 01:00, geç oldu.');
-    final sys = jsonEncode(tr.istekler.last['system']);
-    expect(sys, contains('Uyku:'));
     expect((tr.istekler.last['system'] as List)[1]['text'], contains('## Ek bağlam\nSaat 01:00, geç oldu.'));
     expect((tr.istekler.last['system'] as List)[0]['text'], isNot(contains('01:00')));
   });
@@ -191,43 +176,4 @@ void main() {
     expect(tr.istekler, hasLength(1));
     expect([for (final m in await mesajlar()) m.$1], ['ahmet', 'koc']);
   });
-
-  test('Ollama ikinci görüşüne uyku verisi gitmez (ayar açık olsa da); Claude ikinci görüşüne gider', () async {
-    for (var i = 1; i <= 7; i++) {
-      await db.customStatement("INSERT INTO saglik_gunluk (id, gun, uyku_toplam_dk, kaynak, created_at, updated_at) VALUES (?, ?, 420, 'manuel', 1, 1)", ['h$i', '2026-11-0$i']);
-    }
-    await HealthRepository(db).setIncludeInReport(true);
-    final sahte = _Sahte();
-    c.dispose();
-    c = ProviderContainer(overrides: [
-      appDatabaseProvider.overrideWithValue(db),
-      apiKeyStoreProvider.overrideWithValue(FakeApiKeyStore(key)),
-      claudeClientProvider.overrideWithValue(ClaudeClient(transport: tr)),
-      ikinciGorusModelProvider.overrideWithValue(sahte),
-    ]);
-    c.listen(kocSohbetDenetleyiciProvider, (_, __) {});
-    c.listen(kocAyarlarProvider, (_, __) {});
-    c.listen(kocSohbetProvider, (_, __) {});
-    c.listen(kocKullanimProvider, (_, __) {});
-    await c.read(kocAyarlarProvider.future);
-    await ctl().gonder('Soru');
-    await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(ikinciGorus: IkinciGorusKaynagi.ollama));
-    await ctl().ikinciGorus();
-    expect(sahte.istekler, hasLength(1));
-    expect(sahte.istekler.single.degisken, isNot(contains('Uyku:')));
-    await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari());
-    await ctl().ikinciGorus();
-    expect(sahte.istekler.last.degisken, contains('Uyku:'));
-  });
-}
-
-class _Sahte implements CoachModel {
-  final istekler = <KocIstek>[];
-  @override
-  String get kaynak => 'ollama';
-  @override
-  Future<KocYanit> yanitla(KocIstek istek, {void Function(String parca)? onText}) async {
-    istekler.add(istek);
-    return const KocYanit(metin: 'tamam', model: 'sahte', kaynak: 'ollama');
-  }
 }
