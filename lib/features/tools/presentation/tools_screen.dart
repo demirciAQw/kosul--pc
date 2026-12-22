@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
@@ -34,7 +36,9 @@ import '../data/full_export.dart';
 import '../full_backup.dart';
 import '../domain/export_log.dart';
 import '../tools_providers.dart';
+import '../../../core/export/geri_yukleme.dart';
 import '../../../core/export/xlsx_writer.dart';
+import '../../../core/export/zip_reader.dart' show ZipFormatException;
 import '../data/workbook_export.dart';
 import '../../ocr/ocr_providers.dart';
 import '../../ocr/auto_tag_providers.dart';
@@ -132,6 +136,50 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
       ));
     } on Exception catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Paket hazırlanamadı: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Yedek ZIP'inden geri yükleme: hazırlanır, uygulama kapanır; yeniden açılışta uygulanır.
+  Future<void> _geriYukle() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final secim = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['zip']);
+    final yol = secim?.files.single.path;
+    if (yol == null || !mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Yedekten geri yüklensin mi?'),
+        content: const Text('Şu anki verilerin silinmez: bir kenara taşınır ve yedekteki veriler gelir. '
+            'Yedekteki fotoğraflar eklenir. Sonra Koçum kapanır; yeniden açınca geri yüklenmiş olur.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Geri yükle')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final belgeler = await getApplicationDocumentsDirectory();
+      final ozet = await geriYuklemeHazirla(zip: File(yol), belgeler: belgeler, medya: Directory('${belgeler.path}/media'));
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (c) => AlertDialog(
+          title: const Text('Geri yükleme hazır'),
+          content: Text('${ozet.fotograf} fotoğraf eklendi. Koçum şimdi kapanacak; yeniden açınca veriler yedektekiyle değişir.'),
+          actions: [FilledButton(onPressed: () => SystemNavigator.pop(), child: const Text('Kapat'))],
+        ),
+      );
+    } on GeriYuklemeHatasi catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.mesaj)));
+    } on ZipFormatException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Yedek açılamadı: ${e.message}')));
+    } on FileSystemException {
+      messenger.showSnackBar(const SnackBar(content: Text('Yedek dosyası okunamadı ya da yer kalmadı.')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -368,6 +416,14 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                       'Tüm veriyi dışa aktar',
                       'Her şey tek ZIP: veriler (JSON) ve tüm fotoğraflar. Koç sohbeti yedeğe girer, API anahtarı girmez.',
                       _fullBackup,
+                    ),
+                    const Divider(indent: 72),
+                    tile(
+                      Icons.settings_backup_restore_rounded,
+                      KocumColors.amber,
+                      'Yedekten geri yükle',
+                      'Dışa aktardığın ZIP\'i seç. Şu anki veriler silinmez, kenara taşınır.',
+                      _geriYukle,
                     ),
                   ],
                 ),

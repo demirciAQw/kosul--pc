@@ -37,6 +37,31 @@ class ReminderService {
     return await android?.requestNotificationsPermission() ?? true;
   }
 
+  /// Yapılacak hatırlatmaları: 5300–5339 (tek seferlik).
+  static const yapilacakIlkId = 5300;
+  static const yapilacakEnCok = 40;
+
+  /// Açık yapılacakların gelecekteki hatırlatmalarını baştan kurar (eskiler iptal edilir).
+  /// [hatirlatmalar]: (zaman, başlık), zamana göre sıralı verilmesi gerekmez.
+  Future<void> yapilacaklariKur(List<(DateTime, String)> hatirlatmalar) async {
+    await init();
+    for (var i = 0; i < yapilacakEnCok; i++) {
+      await _plugin.cancel(yapilacakIlkId + i);
+    }
+    final now = DateTime.now();
+    final l = [for (final h in hatirlatmalar) if (h.$1.isAfter(now)) h]..sort((a, b) => a.$1.compareTo(b.$1));
+    for (var i = 0; i < l.length && i < yapilacakEnCok; i++) {
+      await _plugin.zonedSchedule(
+        yapilacakIlkId + i,
+        'Yapılacak',
+        l[i].$2,
+        tz.TZDateTime.from(l[i].$1, tz.UTC),
+        _details,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
+  }
+
   /// [hour]:[minute] (yerel saat) için her gün tekrarlayan bildirim kurar.
   Future<void> scheduleDaily({
     required int id,

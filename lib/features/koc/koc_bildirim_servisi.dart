@@ -2,6 +2,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/notifications/notifications_init.dart';
+import '../takvim/domain/takvim.dart';
 import 'domain/koc_mesaj_ayarlari.dart';
 import 'domain/koc_mesaj_kurallari.dart';
 import 'data/koc_bildirim_deposu.dart';
@@ -26,7 +27,11 @@ class KocBildirimServisi {
     required KocSohbetDeposu sohbet,
     required Future<KocMesajAyarlari> Function() ayarOku,
     DateTime Function()? clock,
-  })  : _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
+    Future<List<TakvimKalemi>> Function()? takvimOku,
+    Future<Map<String, String>> Function()? cesitOku,
+  })  : _takvimOku = takvimOku,
+        _cesitOku = cesitOku,
+        _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
         _bildirimler = bildirimler,
         _girdi = girdiOkuyucu,
         _sohbet = sohbet,
@@ -39,6 +44,22 @@ class KocBildirimServisi {
   final KocSohbetDeposu _sohbet;
   final Future<KocMesajAyarlari> Function() _ayarOku;
   final DateTime Function() _clock;
+
+  /// Haftalık takvim: ders, etüt, uyku ve yemek saatlerine mesaj düşmez (yatma mesajı hariç).
+  final Future<List<TakvimKalemi>> Function()? _takvimOku;
+
+  /// Haiku'nun yeniden yazdığı metinler (şablon metni → çeşit). Yoksa şablon gider.
+  final Future<Map<String, String>> Function()? _cesitOku;
+
+  Future<List<PlanlananMesaj>> _takvimeUydur(List<PlanlananMesaj> plan) async {
+    final takvim = await _takvimOku?.call() ?? const <TakvimKalemi>[];
+    final cesit = await _cesitOku?.call() ?? const <String, String>{};
+    return [
+      for (final m in plan)
+        if (m.sablon == MesajSablonu.yatma || !kocSessizMi(takvim, m.zaman))
+          cesit[m.metin] == null ? m : PlanlananMesaj(zaman: m.zaman, sablon: m.sablon, metin: cesit[m.metin]!, neden: m.neden),
+    ];
+  }
 
   static const ilkNo = 5200;
   static const enCok = 10;
@@ -120,7 +141,7 @@ class KocBildirimServisi {
     await _bildirimler.eskiIptalleriSil(simdi);
     final ayar = await _ayarOku();
     if (!ayar.acik || !await izinVar()) return const [];
-    final plan = kocMesajPlani(await _girdi.oku(simdi: simdi, ayar: ayar)).take(enCok - kullanilan.length).toList();
+    final plan = (await _takvimeUydur(kocMesajPlani(await _girdi.oku(simdi: simdi, ayar: ayar)))).take(enCok - kullanilan.length).toList();
     var n = await _bildirimler.sonNo() ?? (ilkNo + enCok - 1);
     for (final m in plan) {
       do {
@@ -140,10 +161,18 @@ class KocBildirimServisi {
     return plan;
   }
 
+  /// Çeşitlendirme için şablon metinleri (çeşit uygulanmamış) ve son 7 günde gönderilenler.
+  Future<({List<String> plan, List<String> gonderilen})> cesitGirdisi() async {
+    final ayar = await _ayarOku();
+    final plan = [for (final m in kocMesajPlani(await _girdi.oku(simdi: _clock(), ayar: ayar)).take(enCok)) m.metin];
+    final gonderilen = [for (final b in (await _bildirimler.sonGunler(gun: 7)).reversed) if (b.durum == 'gonderildi') b.metin];
+    return (plan: plan, gonderilen: gonderilen);
+  }
+
   /// Ayarlar önizlemesi: şu an planlanacak mesajlar (kuruma yapmaz).
   Future<List<PlanlananMesaj>> onizle() async {
     final ayar = await _ayarOku();
-    return kocMesajPlani(await _girdi.oku(simdi: _clock(), ayar: ayar)).take(enCok).toList();
+    return (await _takvimeUydur(kocMesajPlani(await _girdi.oku(simdi: _clock(), ayar: ayar)))).take(enCok).toList();
   }
 
   /// Yükten bildirim kimliği: `koc:<id>` → `<id>`; başka yük null.

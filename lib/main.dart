@@ -4,10 +4,12 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app/app.dart';
 import 'core/database/app_database.dart';
 import 'core/di/core_providers.dart';
+import 'core/export/geri_yukleme.dart';
 import 'core/media/local_media_storage.dart';
 import 'core/notifications/reminder_service.dart';
 import 'core/notifications/session_chronometer.dart';
@@ -28,6 +30,11 @@ Future<void> main() async {
     systemNavigationBarColor: Colors.transparent,
     systemNavigationBarContrastEnforced: false,
   ));
+
+  // Yedekten geri yükleme bekliyorsa veritabanı AÇILMADAN uygulanır (eskisi taşınır, silinmez).
+  try {
+    await bekleyenGeriYuklemeyiUygula(await getApplicationDocumentsDirectory());
+  } catch (_) {}
 
   // Veritabanı tembel açılır; açılışı burada başlatıp medya klasörüyle paralel bekletiriz.
   final database = AppDatabase(driftDatabase(name: 'kocum'));

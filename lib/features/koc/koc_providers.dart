@@ -6,6 +6,7 @@ import '../../app/platform.dart';
 import '../../core/di/core_providers.dart';
 import '../claude_api/claude_providers.dart';
 import '../claude_api/domain/claude_error.dart';
+import '../settings/settings_providers.dart' show reminderServiceProvider;
 import '../anlik/anlik_providers.dart';
 import '../ekran/ekran_providers.dart';
 import '../library/library_providers.dart';
@@ -13,6 +14,7 @@ import '../takvim/takvim_providers.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
 import 'data/koc_arac_yurutucu.dart';
 import 'data/koc_kanal_deposu.dart';
+import 'data/koc_mesaj_cesitlendirici.dart';
 import 'domain/koc_arac_tanimlari.dart';
 import 'domain/koc_hedef.dart';
 import 'domain/koc_v10_baglam.dart';
@@ -128,14 +130,43 @@ final kocBildirimServisiProvider = Provider<KocBildirimServisi>((ref) {
     sohbet: ref.watch(kocSohbetDeposuProvider),
     ayarOku: () => ref.read(kocAyarDeposuProvider).mesajOku(varsayilanAcik: ref.read(kocMesajVarsayilanAcikProvider)),
     clock: ref.watch(clockProvider),
+    takvimOku: () => ref.read(takvimDeposuProvider).hepsi(),
+    cesitOku: () => ref.read(kocMesajCesitlendiriciProvider).oku(),
   );
 });
+
+/// Bildirim metinlerini günde iki kez Haiku ile çeşitlendirir (anahtar yoksa şablon gider).
+final kocMesajCesitlendiriciProvider = Provider((ref) => KocMesajCesitlendirici(
+      db: ref.watch(appDatabaseProvider),
+      client: ref.watch(claudeClientProvider),
+      anahtar: ref.watch(claudeAnahtarOkuyucuProvider),
+      clock: ref.watch(clockProvider),
+    ));
 
 /// Koç mesajlarını yeniden planlar (Android + hata yutulur: planlama uygulamayı bozmaz).
 final kocYenidenPlanlaProvider = Provider<Future<void> Function()>((ref) => () async {
       if (!ref.read(kocBildirimAktifProvider)) return;
+      final servis = ref.read(kocBildirimServisiProvider);
       try {
-        await ref.read(kocBildirimServisiProvider).yenidenPlanla();
+        await servis.yenidenPlanla();
+      } catch (_) {}
+      // Yapılacakların hatırlatmaları (koç mesaj ayarından bağımsız; Ahmet ya da koç kurdu).
+      try {
+        await ref.read(reminderServiceProvider).yapilacaklariKur([
+          for (final y in await ref.read(yapilacakDeposuProvider).hepsi())
+            if (y.acik && y.hatirlat != null) (y.hatirlat!, y.baslik),
+        ]);
+      } catch (_) {}
+      // Günde iki kez metinler çeşitlenir; günlük sınır doluysa istek gitmez.
+      try {
+        final ayar = await ref.read(kocAyarDeposuProvider).oku();
+        if (sinirDoldu(await ref.read(kocKullanimDeposuProvider).bugun(), ayar.gunlukSinir)) return;
+        final g = await servis.cesitGirdisi();
+        final token = await ref.read(kocMesajCesitlendiriciProvider).gerekirseUret(metinler: g.plan, sonGonderilenler: g.gonderilen);
+        if (token != null) {
+          await ref.read(kocKullanimDeposuProvider).ekle(token);
+          await servis.yenidenPlanla();
+        }
       } catch (_) {}
     });
 
@@ -169,8 +200,9 @@ final kocMesajVeriDegisimiProvider = StreamProvider<String>((ref) {
       .customSelect(
         'SELECT (SELECT COUNT(*) FROM anlik_notes) || \'/\' || (SELECT COUNT(*) || \':\' || COALESCE(SUM(ended_at), 0) FROM study_sessions) || \'/\' || '
         '(SELECT COUNT(*) || \':\' || COALESCE(SUM(is_done), 0) FROM plan_tasks) || \'/\' || (SELECT COUNT(*) FROM study_plans WHERE completed_at IS NULL) || \'/\' || '
-        '(SELECT COUNT(*) FROM koc_sohbet) AS koc_mesaj_degisim',
-        readsFrom: {db.anlikNotes, db.studySessions, db.planTasks, db.studyPlans, db.kocSohbet},
+        '(SELECT COUNT(*) FROM koc_sohbet) || \'/\' || (SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM yapilacaklar) || \'/\' || '
+        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM takvim_kalemleri) AS koc_mesaj_degisim',
+        readsFrom: {db.anlikNotes, db.studySessions, db.planTasks, db.studyPlans, db.kocSohbet, db.yapilacaklar, db.takvimKalemleri},
       )
       .watchSingle()
       .map((r) => r.read<String>('koc_mesaj_degisim'));
