@@ -106,6 +106,7 @@ void main() {
 
     await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ahmet', metin: 'a', createdAt: _t));
     await d.into(d.kocHakkimda).insert(KocHakkimdaCompanion.insert(id: 'h1', metin: 'b', createdAt: _t, updatedAt: _t));
+    await d.into(d.kocKanallar).insert(KocKanallarCompanion.insert(id: 'k1', baslik: 'Matematik', createdAt: _t, updatedAt: _t));
     await d.into(d.kocGizli).insert(KocGizliCompanion.insert(id: 'anlik_notes:x', tablo: 'anlik_notes', satirId: 'x', createdAt: _t));
     await d.into(d.kocKullanim).insert(KocKullanimCompanion.insert(id: '2026-11-29'));
     await d.into(d.kocOkumaGunlugu).insert(KocOkumaGunluguCompanion.insert(id: 'o1', zaman: 1, kanal: 'cli', komut: 'ozet'));

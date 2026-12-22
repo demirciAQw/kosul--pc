@@ -90,6 +90,8 @@ void main() {
       // Oturumu geri al (menüden): kalan da gider.
       await tester.tap(find.byKey(const ValueKey('oturumu-geri-al:oturumABCDEFGH')));
       await settle(tester);
+      // Açılır menünün açılış animasyonu bitmeden öğeye dokunulamaz.
+      await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.text('Bu konuşmadakileri geri al'));
       await settle(tester);
       await settle(tester);

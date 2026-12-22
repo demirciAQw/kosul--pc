@@ -101,3 +101,30 @@ class ClaudeCoachModel implements CoachModel {
     );
   }
 }
+
+/// Arka plan işleri için tek seferlik Haiku isteği (bildirim çeşitleri gibi). Anahtar yalnız bu
+/// dosyada görülür; koçun öbür kodu anahtarı bilmez. Anahtar yoksa null döner.
+class ClaudeHaikuIstemcisi {
+  ClaudeHaikuIstemcisi({required this.client, required this.anahtar});
+  final ClaudeClient client;
+  final Future<ApiKey?> Function() anahtar;
+
+  Future<({String metin, KocToken token})?> yaz({required String sistem, required String metin, int maxTokens = 1024}) async {
+    final key = await anahtar();
+    if (key == null) return null;
+    final reply = await client.send(buildClaudeChatRequest(
+      key: key,
+      model: claudeHaikuModel,
+      system: [ClaudeSystemBlock(sistem, cache: true)],
+      messages: [ClaudeChatMessage('user', metin)],
+      maxTokens: maxTokens,
+      effort: 'low',
+      fallback: false,
+    ));
+    final u = reply.usage;
+    return (
+      metin: reply.text,
+      token: u == null ? const KocToken() : KocToken(input: u.inputTokens, output: u.outputTokens, cacheRead: u.cacheReadInputTokens, cacheCreation: u.cacheCreationInputTokens),
+    );
+  }
+}

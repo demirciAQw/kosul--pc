@@ -162,8 +162,7 @@ final kocBildirimServisiProvider = Provider<KocBildirimServisi>((ref) {
 /// Bildirim metinlerini günde iki kez Haiku ile çeşitlendirir (anahtar yoksa şablon gider).
 final kocMesajCesitlendiriciProvider = Provider((ref) => KocMesajCesitlendirici(
       db: ref.watch(appDatabaseProvider),
-      client: ref.watch(claudeClientProvider),
-      anahtar: ref.watch(claudeAnahtarOkuyucuProvider),
+      haiku: ClaudeHaikuIstemcisi(client: ref.watch(claudeClientProvider), anahtar: ref.watch(claudeAnahtarOkuyucuProvider)),
       clock: ref.watch(clockProvider),
     ));
 
@@ -363,7 +362,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   Future<void> gonder(String metin, {String? ekBaglam, String? kanal, List<String> ekler = const []}) async {
     final t = metin.trim();
     if ((t.isEmpty && ekler.isEmpty) || state.gonderiyor) return;
-    final k = kanal ?? ref.read(kocAktifKanalProvider);
+    final String? aktif = ref.read(kocAktifKanalProvider);
+    final String k = kanal ?? aktif ?? anaKanal;
     final sohbet = ref.read(kocSohbetDeposuProvider);
     // Çift gönderim: bayrak İLK await'ten önce kurulur.
     state = state.copyWith(gonderiyor: true, akan: '', hata: () => null);
