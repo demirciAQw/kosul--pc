@@ -7,6 +7,7 @@ library;
 
 const geceMarker = 'kocum-gece';
 const geceProfileMarker = 'kocum-gece-profile';
+const yanYanaMarker = 'kocum-yanyana';
 /// build.gradle içinde `defaultConfig {` bulunamadı.
 class GeceYamaHatasi implements Exception {
   const GeceYamaHatasi();
@@ -52,8 +53,35 @@ const _profileGroovy = '\n'
 String _withProfile(String s, String block) =>
     s.contains(geceProfileMarker) ? s : '$s$block';
 
+/// Yan yana RELEASE: yalnız `yanYana` Gradle özelliği verilince (`flutter build apk --release
+/// --android-project-arg yanYana=true`) release kimliğine ".gece" eklenir ve adı "Koçum (deneme)"
+/// olur. Özellik yoksa normal release HİÇ değişmez. İmza release imzasıdır (sabit anahtar varsa o).
+const _yanYanaKts = '\n'
+    '// $yanYanaMarker: -PyanYana verilirse release de yan yana kurulur.\n'
+    'androidComponents {\n'
+    '    onVariants(selector().withBuildType("release")) { variant ->\n'
+    '        if (project.hasProperty("yanYana")) {\n'
+    '            variant.applicationId.set(variant.applicationId.get() + ".gece")\n'
+    '            variant.manifestPlaceholders.put("appLabel", "Koçum (deneme)")\n'
+    '        }\n'
+    '    }\n'
+    '}\n';
+
+const _yanYanaGroovy = '\n'
+    '// $yanYanaMarker: -PyanYana verilirse release de yan yana kurulur.\n'
+    'androidComponents {\n'
+    "    onVariants(selector().withBuildType('release')) { variant ->\n"
+    "        if (project.hasProperty('yanYana')) {\n"
+    "            variant.applicationId.set(variant.applicationId.get() + '.gece')\n"
+    "            variant.manifestPlaceholders.put('appLabel', 'Koçum (deneme)')\n"
+    '        }\n'
+    '    }\n'
+    '}\n';
+
+String _withYanYana(String s, String block) => s.contains(yanYanaMarker) ? s : '$s$block';
+
 String patchGeceKts(String gradle) {
-  if (gradle.contains(geceMarker)) return _withProfile(gradle, _profileKts);
+  if (gradle.contains(geceMarker)) return _withYanYana(_withProfile(gradle, _profileKts), _yanYanaKts);
   var s = _stripSuffix(gradle);
   if (!s.contains('defaultConfig {')) throw const GeceYamaHatasi();
   s = s.replaceFirst('defaultConfig {', 'defaultConfig {\n        manifestPlaceholders["appLabel"] = "Koçum"');
@@ -67,11 +95,12 @@ String patchGeceKts(String gradle) {
       '        }\n'
       '    }\n'
       '}\n'
-      '$_profileKts';
+      '$_profileKts'
+      '$_yanYanaKts';
 }
 
 String patchGeceGroovy(String gradle) {
-  if (gradle.contains(geceMarker)) return _withProfile(gradle, _profileGroovy);
+  if (gradle.contains(geceMarker)) return _withYanYana(_withProfile(gradle, _profileGroovy), _yanYanaGroovy);
   var s = _stripSuffix(gradle);
   if (!s.contains('defaultConfig {')) throw const GeceYamaHatasi();
   s = s.replaceFirst('defaultConfig {', "defaultConfig {\n        manifestPlaceholders += [appLabel: 'Koçum']");
@@ -85,5 +114,6 @@ String patchGeceGroovy(String gradle) {
       '        }\n'
       '    }\n'
       '}\n'
-      '$_profileGroovy';
+      '$_profileGroovy'
+      '$_yanYanaGroovy';
 }

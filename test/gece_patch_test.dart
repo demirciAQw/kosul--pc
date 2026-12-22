@@ -77,6 +77,23 @@ void main() {
     expect(patchGeceGroovy(gy), gy);
   });
 
+  test('yan yana release yalnız yanYana özelliğiyle; normal release değişmez; idempotent', () {
+    final k = patchGeceKts(_kts);
+    final blok = k.substring(k.indexOf('// $yanYanaMarker'));
+    expect(blok, contains('selector().withBuildType("release")'));
+    expect(blok, contains('project.hasProperty("yanYana")'));
+    expect(blok, contains('variant.applicationId.get() + ".gece"'));
+    expect(blok, contains('"Koçum (deneme)"'));
+    expect('applicationIdSuffix'.allMatches(k).length, 1); // yalnız debug
+    expect(yanYanaMarker.allMatches(patchGeceKts(k)).length, 1);
+    final g = patchGeceGroovy(_groovy);
+    expect(g, contains("project.hasProperty('yanYana')"));
+    expect(yanYanaMarker.allMatches(patchGeceGroovy(g)).length, 1);
+    // Bloksuz eski yamalı dosyaya bir kez eklenir.
+    final eski = k.split('// $yanYanaMarker').first;
+    expect(yanYanaMarker.allMatches(patchGeceKts(eski)).length, 1);
+  });
+
   test('defaultConfig yoksa istisna atılır', () {
     expect(() => patchGeceKts('android {}'), throwsA(isA<GeceYamaHatasi>()));
     expect(() => patchGeceGroovy('android {}'), throwsA(isA<GeceYamaHatasi>()));

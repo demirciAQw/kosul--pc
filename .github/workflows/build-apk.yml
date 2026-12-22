@@ -69,7 +69,20 @@ jobs:
       - name: APK derle
         run: flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }}
 
+      - name: APK'yi kenara al
+        run: cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/kocum.apk"
+
+      # Yan yana deneme: kimlik com.kocum.kocum.gece, adi "Koçum (deneme)". Eski uygulamaya ve
+      # verisine dokunmaz. Normal APK bundan etkilenmez (ozellik yalniz bu komutta verilir).
+      - name: Yan yana deneme APK derle
+        run: flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }} --android-project-arg yanYana=true
+
       - uses: actions/upload-artifact@v4
         with:
           name: kocum-apk
+          path: ${{ runner.temp }}/kocum.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kocum-deneme-yanyana-apk
           path: build/app/outputs/flutter-apk/app-release.apk

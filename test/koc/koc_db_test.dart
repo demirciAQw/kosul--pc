@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/core/database/koc_tables.dart';
 import 'package:kocum/core/ledger/ledger_triggers.dart';
+import 'package:kocum/features/question_bank/data/question_card_repository_impl.dart';
+import 'package:kocum/features/question_bank/domain/question_card.dart';
 
 final _t = DateTime(2026, 11, 29, 10);
 
@@ -84,6 +86,57 @@ void main() {
       expect(await _names(d, 'table'), containsAll(['takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_kanallar', 'koc_cizelge', 'okulda_islenen', 'koc_takipler']));
       expect(await _names(d, 'index'), containsAll(['ix_koc_cizelge_bas', 'ix_okulda_islenen_tarih', 'ix_koc_takip_durum']));
     }
+
+    // v8.5–8.x yedeği (şema 11): yalnız o günün tabloları vardı; soru kartında PDF sütunları yoktu.
+    test('v11 -> v27 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
+      final dir = await Directory.systemTemp.createTemp('koc_goc11');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/k.sqlite');
+      var d = AppDatabase(NativeDatabase(file));
+      await d.customSelect('SELECT 1').get();
+      await DriftQuestionCardRepository(d).insert(QuestionCard(
+        id: 'q1',
+        status: QuestionStatus.wrong,
+        origin: QuestionOrigin.independent,
+        sourceName: 'Föy',
+        subject: 'TYT Matematik',
+        difficulty: 5,
+        createdAt: _t,
+      ));
+      await d.into(d.studyNotes).insert(StudyNotesCompanion.insert(id: 'n1', subject: 'TYT Fizik', body: 'eski not', createdAt: _t, updatedAt: _t));
+      await d.customStatement('PRAGMA foreign_keys = OFF');
+      for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = 'trigger'").get()) {
+        await d.customStatement('DROP TRIGGER IF EXISTS "${r.read<String>('name')}"');
+      }
+      const v11 = {
+        'books', 'content_nodes', 'curriculum_nodes', 'study_plans', 'plan_tasks', 'study_sessions', 'session_items',
+        'question_cards', 'review_states', 'mock_exams', 'mock_exam_sections', 'test_results', 'study_notes', 'note_photos',
+        'ocr_results', 'app_meta',
+      };
+      for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").get()) {
+        final ad = r.read<String>('name');
+        if (!v11.contains(ad)) await d.customStatement('DROP TABLE IF EXISTS "$ad"');
+      }
+      for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'question_cards' AND sql LIKE '%pdf_%'").get()) {
+        await d.customStatement('DROP INDEX IF EXISTS "${r.read<String>('name')}"');
+      }
+      for (final c in ['pdf_document_id', 'pdf_page', 'pdf_box_left', 'pdf_box_top', 'pdf_box_right', 'pdf_box_bottom']) {
+        await d.customStatement('ALTER TABLE question_cards DROP COLUMN $c');
+      }
+      await d.customStatement('PRAGMA user_version = 11');
+      await d.close();
+
+      d = AppDatabase(NativeDatabase(file));
+      addTearDown(d.close);
+      expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
+      expect(await _names(d, 'table'), containsAll([...kocSyncTables, ...kocLocalTables, 'anlik_notes', 'degisiklikler', 'takvim_kalemleri', 'okulda_islenen']));
+      final kart = (await DriftQuestionCardRepository(d).findById('q1'))!;
+      expect((kart.subject, kart.pdfDocumentId), ('TYT Matematik', null));
+      expect((await d.select(d.studyNotes).getSingle()).body, 'eski not');
+      // Defter tetikleyicileri kuruldu: eski tabloya yazı deftere düşer.
+      await d.into(d.studyNotes).insert(StudyNotesCompanion.insert(id: 'n2', subject: 'TYT Fizik', body: 'yeni', createdAt: _t, updatedAt: _t));
+      expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'study_notes'").get(), isNotEmpty);
+    });
 
     test('v14 -> v27', () => migrate(14));
     test('v22 -> v27', () => migrate(22));
