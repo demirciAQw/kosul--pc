@@ -32,7 +32,10 @@ class ClaudeCoachModel implements CoachModel {
           ClaudeSystemBlock(istek.kurallar, cache: true),
           ClaudeSystemBlock(istek.degisken),
         ],
-        messages: [for (final t in istek.mesajlar) ClaudeChatMessage(t.rol, t.metin), ...ekMesajlar],
+        messages: [
+          for (final t in istek.mesajlar) ClaudeChatMessage(t.rol, t.gorseller.isEmpty ? t.metin : gorselliIcerik(t.metin, t.gorseller)),
+          ...ekMesajlar,
+        ],
         tools: istek.araclar,
         maxTokens: maxTokens,
         effort: effort,
@@ -78,7 +81,7 @@ class ClaudeCoachModel implements CoachModel {
         sonuclar.add({
           'type': 'tool_result',
           'tool_use_id': t.id,
-          'content': c.metin,
+          'content': c.gorseller.isEmpty ? c.metin : gorselliIcerik(c.metin, c.gorseller),
           if (c.hata) 'is_error': true,
         });
       }

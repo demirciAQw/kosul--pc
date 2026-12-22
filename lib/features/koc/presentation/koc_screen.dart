@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../app/routes.dart';
 import '../../../core/di/core_providers.dart';
@@ -30,6 +31,10 @@ class KocScreen extends ConsumerStatefulWidget {
 class _KocScreenState extends ConsumerState<KocScreen> {
   final _field = TextEditingController();
   final _scroll = ScrollController();
+
+  /// Gönderilmeyi bekleyen ekler (medya köküne göre göreli yollar, `koc/…`).
+  final _ekler = <String>[];
+  bool _ekYukleniyor = false;
 
   @override
   void initState() {
@@ -61,9 +66,59 @@ class _KocScreenState extends ConsumerState<KocScreen> {
 
   Future<void> _gonder() async {
     final t = _field.text.trim();
-    if (t.isEmpty) return;
+    if (t.isEmpty && _ekler.isEmpty) return;
+    final ekler = [..._ekler];
     _field.clear();
-    await ref.read(kocSohbetDenetleyiciProvider.notifier).gonder(t);
+    setState(_ekler.clear);
+    await ref.read(kocSohbetDenetleyiciProvider.notifier).gonder(t, ekler: ekler);
+  }
+
+  /// Kamera ya da galeriden fotoğraf: kalıcı depoya (`koc/`) alınır, gönderilince mesaja bağlanır.
+  /// 1800 px ve %82 JPEG: soru ve defter yazısı okunur kalır, Claude'un görsel sınırının çok altında.
+  Future<void> _ekSec() async {
+    final kaynak = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            key: const Key('koc-ek-kamera'),
+            leading: const Icon(Icons.photo_camera_outlined),
+            title: const Text('Fotoğraf çek'),
+            onTap: () => Navigator.pop(c, ImageSource.camera),
+          ),
+          ListTile(
+            key: const Key('koc-ek-galeri'),
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Galeriden seç'),
+            onTap: () => Navigator.pop(c, ImageSource.gallery),
+          ),
+        ]),
+      ),
+    );
+    if (kaynak == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final medya = ref.read(mediaStorageProvider);
+    setState(() => _ekYukleniyor = true);
+    try {
+      final secilen = await ImagePicker().pickImage(source: kaynak, maxWidth: 1800, maxHeight: 1800, imageQuality: 82, requestFullMetadata: false);
+      if (secilen == null) return;
+      final yol = await medya.importFile(secilen.path, bucket: 'koc');
+      await medya.discardTemp(secilen.path);
+      if (mounted) setState(() => _ekler.add(yol));
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Fotoğraf eklenemedi.')));
+    } finally {
+      if (mounted) setState(() => _ekYukleniyor = false);
+    }
+  }
+
+  Future<void> _ekCikar(String yol) async {
+    setState(() => _ekler.remove(yol));
+    // Henüz hiçbir mesaja bağlı değil: silmek güvenli.
+    try {
+      await ref.read(mediaStorageProvider).delete(yol);
+    } catch (_) {}
   }
 
   Future<void> _kanalSec() async {
@@ -203,6 +258,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
           onLongPress: () => _uzunBas(m, gizli?.gizliMi('koc_sohbet', m.id) ?? false),
           child: _Balon(
             metin: onerisizMetin(m.metin),
+            ekler: m.ekler,
             ahmet: m.rol == 'ahmet',
             ikinci: m.rol == 'ikinci_gorus',
             yerel: m.kaynak == 'yerel',
@@ -339,7 +395,35 @@ class _KocScreenState extends ConsumerState<KocScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 8, 8),
             child: Column(children: [
+              if (_ekler.isNotEmpty)
+                SizedBox(
+                  height: 72,
+                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                    for (final e in _ekler)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6, bottom: 4),
+                        child: Stack(children: [
+                          _EkResmi(yol: e, boyut: 68),
+                          Positioned(
+                            right: 0,
+                            top: 0,
+                            child: InkWell(
+                              key: Key('koc-ek-cikar-$e'),
+                              onTap: () => _ekCikar(e),
+                              child: const CircleAvatar(radius: 11, child: Icon(Icons.close, size: 14)),
+                            ),
+                          ),
+                        ]),
+                      ),
+                  ]),
+                ),
               Row(children: [
+                IconButton(
+                  key: const Key('koc-ek'),
+                  tooltip: 'Fotoğraf ekle',
+                  onPressed: durum.gonderiyor || _ekYukleniyor ? null : _ekSec,
+                  icon: _ekYukleniyor ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add_a_photo_outlined),
+                ),
                 Expanded(
                   child: TextField(
                     key: const Key('koc-input'),
@@ -374,8 +458,32 @@ class _KocScreenState extends ConsumerState<KocScreen> {
   }
 }
 
+/// Medya deposundaki bir ek fotoğrafın küçük resmi.
+class _EkResmi extends ConsumerWidget {
+  const _EkResmi({required this.yol, required this.boyut});
+  final String yol;
+  final double boyut;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dosya = ref.watch(mediaStorageProvider).resolve(yol);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.file(
+        dosya,
+        width: boyut,
+        height: boyut,
+        fit: BoxFit.cover,
+        cacheWidth: (boyut * 3).round(),
+        errorBuilder: (_, _, _) => SizedBox.square(dimension: boyut, child: const Icon(Icons.broken_image_outlined)),
+      ),
+    );
+  }
+}
+
 class _Balon extends StatelessWidget {
-  const _Balon({super.key, required this.metin, required this.ahmet, this.ikinci = false, this.yerel = false, this.gizli = false, this.akan = false, this.kilitKey});
+  const _Balon({super.key, required this.metin, required this.ahmet, this.ikinci = false, this.yerel = false, this.gizli = false, this.akan = false, this.kilitKey, this.ekler = const []});
+  final List<String> ekler;
   final String metin;
   final bool ahmet;
   final bool ikinci;
@@ -398,7 +506,12 @@ class _Balon extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (ikinci) Text('İkinci görüş', style: Theme.of(context).textTheme.labelSmall),
           if (yerel) Text('yerel', style: Theme.of(context).textTheme.labelSmall),
-          Text(metin + (akan ? ' ▍' : '')),
+          if (ekler.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Wrap(spacing: 6, runSpacing: 6, children: [for (final e in ekler) _EkResmi(yol: e, boyut: ekler.length == 1 ? 180 : 96)]),
+            ),
+          if (metin.isNotEmpty || akan) Text(metin + (akan ? ' ▍' : '')),
           if (gizli) Padding(padding: const EdgeInsets.only(top: 4), child: Icon(Icons.lock, key: kilitKey, size: 14)),
         ]),
       ),

@@ -201,7 +201,7 @@ void main() {
       final onizleme = find.byKey(const Key('koc-mesaj-onizleme'));
       expect(find.descendant(of: onizleme, matching: find.text('Bugün 13:00')), findsOneWidget);
       expect(find.descendant(of: onizleme, matching: find.text('Yarın 13:00')), findsOneWidget);
-      expect(find.descendant(of: onizleme, matching: find.text('3 gündür Anlık yok, her şey yolunda mı?')), findsOneWidget);
+      expect(find.descendant(of: onizleme, matching: find.text('3 gündür konuşmadık; bu günlerde neler yaptın?')), findsOneWidget);
       expect(plugin.zamanli, isEmpty); // önizleme kurmaz
       final yazilar = [for (final w in t.widgetList<Text>(find.byType(Text))) (w.data ?? '').toLowerCase()].join(' | ');
       for (final y in yasakSozcukler) {

@@ -1,10 +1,22 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/utils/id_generator.dart';
 import '../domain/koc_istek.dart';
 
-KocMesaj _mesaj(KocSohbetRow r) => KocMesaj(id: r.id, rol: r.rol, metin: r.metin, zaman: r.createdAt, kaynak: r.kaynak, model: r.model, kanal: r.kanal);
+List<String> _ekler(String json) {
+  try {
+    final l = jsonDecode(json);
+    return l is List ? [for (final e in l) if (e is String && e.isNotEmpty) e] : const [];
+  } on FormatException {
+    return const [];
+  }
+}
+
+KocMesaj _mesaj(KocSohbetRow r) =>
+    KocMesaj(id: r.id, rol: r.rol, metin: r.metin, zaman: r.createdAt, kaynak: r.kaynak, model: r.model, kanal: r.kanal, ekler: _ekler(r.ekler));
 
 /// Koç sohbeti (`koc_sohbet`, senkron). Silme yalnız kullanıcı eylemiyle ([sil]).
 class KocSohbetDeposu {
@@ -17,7 +29,7 @@ class KocSohbetDeposu {
 
   static const roller = {'ahmet', 'koc', 'ikinci_gorus'};
 
-  Future<KocMesaj> ekle({required String rol, required String metin, String kaynak = 'ben', String? model, String? bildirimId, DateTime? zaman, String? id, bool yoksaEkle = false, String kanal = anaKanal}) async {
+  Future<KocMesaj> ekle({required String rol, required String metin, String kaynak = 'ben', String? model, String? bildirimId, DateTime? zaman, String? id, bool yoksaEkle = false, String kanal = anaKanal, List<String> ekler = const []}) async {
     if (!roller.contains(rol)) throw ArgumentError.value(rol, 'rol');
     final kimlik = id ?? _ids.next();
     final t = zaman ?? _clock();
@@ -31,9 +43,10 @@ class KocSohbetDeposu {
           bildirimId: Value(bildirimId),
           createdAt: t,
           kanal: Value(kanal),
+          ekler: Value(jsonEncode(ekler)),
         ),
         mode: yoksaEkle ? InsertMode.insertOrIgnore : InsertMode.insert);
-    return KocMesaj(id: kimlik, rol: rol, metin: metin, zaman: t, kaynak: kaynak, model: model, kanal: kanal);
+    return KocMesaj(id: kimlik, rol: rol, metin: metin, zaman: t, kaynak: kaynak, model: model, kanal: kanal, ekler: ekler);
   }
 
   /// En eskiden yeniye; [son] verilirse en yeni [son] mesaj. [kanal] null = tüm kanallar.

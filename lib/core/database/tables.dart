@@ -1025,6 +1025,9 @@ class KocSohbet extends Table {
   /// Şema 27: sohbet kanalı. `ana` = ana kanal; diğerleri `koc_kanallar.id`.
   TextColumn get kanal => text().withDefault(const Constant('ana'))();
 
+  /// Şema 27: ekli fotoğraflar, JSON `["koc/....jpg"]` (medya köküne göre göreli yollar).
+  TextColumn get ekler => text().withDefault(const Constant('[]'))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -1213,6 +1216,66 @@ class EkranSuresi extends Table {
   IntColumn get toplamDk => integer()();
   TextColumn get uygulamalar => text().withDefault(const Constant('[]'))();
   TextColumn get baglam => text().withDefault(const Constant('gun'))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Koçun GİZLİ 24 saat çizelgesi (YEREL, şema 27; deftere ve eşitlemeye girmez, Ahmet'e
+/// ekran olarak gösterilmez). Koç konuşmalardan, oturumlardan, takvimden ve ekran süresinden
+/// "Ahmet ne zaman ne yaptı" bloklarını doldurur. `baslangic`/`bitis`: epoch sn (`bitis` null =
+/// süren ya da bilinmeyen bitiş). `tur`: uyku | ders | etut | calisma | serbest | yemek | yol |
+/// telefon | diger. `kaynak`: ahmet_dedi | oturum | takvim | ekran | cikarim. `guven`: 1 (zayıf)
+/// – 3 (güçlü). Tek kaynağa güvenilmez: çelişen kayıt silinmez, ikisi de kalır.
+@DataClassName('KocCizelgeRow')
+class KocCizelge extends Table {
+  TextColumn get id => text()();
+  IntColumn get baslangic => integer()();
+  IntColumn get bitis => integer().nullable()();
+  TextColumn get tur => text()();
+  TextColumn get aciklama => text().withDefault(const Constant(''))();
+  TextColumn get ders => text().nullable()();
+  TextColumn get kaynak => text().withDefault(const Constant('ahmet_dedi'))();
+  IntColumn get guven => integer().withDefault(const Constant(2))();
+  IntColumn get createdAt => integer()(); // epoch sn
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Okulda işlenen konu (şema 27, senkron): "bugün matematikte türev işlendi". Koç sorar ve
+/// yazar; Ahmet'in bitirmesi gereken konular buradan çıkarılır. `notAldi`: null = bilinmiyor.
+/// `notId`: ders notu fotoğrafı kaydedildiyse `study_notes.id`.
+@DataClassName('OkuldaIslenenRow')
+class OkuldaIslenen extends Table {
+  TextColumn get id => text()();
+  DateTimeColumn get tarih => dateTime()();
+  TextColumn get ders => text()();
+  TextColumn get konu => text()();
+  BoolColumn get notAldi => boolean().nullable()();
+  TextColumn get notId => text().nullable()();
+  TextColumn get kaynak => text().withDefault(const Constant('koc'))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Koçun takip soruları (YEREL, şema 27): geçiştirilen ya da sonra sorulacak sorular.
+/// `sorulacak`: epoch sn, bu saatten sonra sorulur. `durum`: acik | kapandi.
+/// `sayac`: kaç kez soruldu. Bildirim olarak da gider (sessiz saatlere denk gelmez).
+@DataClassName('KocTakipRow')
+class KocTakipler extends Table {
+  TextColumn get id => text()();
+  TextColumn get soru => text()();
+  TextColumn get neden => text().withDefault(const Constant(''))();
+  IntColumn get sorulacak => integer()();
+  TextColumn get durum => text().withDefault(const Constant('acik'))();
+  IntColumn get sayac => integer().withDefault(const Constant(0))();
+  TextColumn get sonuc => text().nullable()();
+  IntColumn get createdAt => integer()();
+  IntColumn get kapandiAt => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

@@ -45,17 +45,60 @@ class KocIstek {
 
 /// Araç çağrısının Claude'a dönecek sonucu ve (yazan araçta) sohbet satırı.
 class KocAracCevabi {
-  const KocAracCevabi(this.metin, {this.hata = false, this.ozet});
+  const KocAracCevabi(this.metin, {this.hata = false, this.ozet, this.gorseller = const []});
   final String metin;
   final bool hata;
   final String? ozet;
+
+  /// `soru_ac` gibi araçların döndürdüğü fotoğraflar (tool_result içine görsel blok olarak girer).
+  final List<KocGorsel> gorseller;
 }
 
-/// Bir konuşma turu: [rol] `user` | `assistant`.
+/// Claude'a giden bir görsel: base64 veri ve türü (image/jpeg, image/png, image/webp, image/gif).
+class KocGorsel {
+  const KocGorsel({required this.mediaType, required this.base64, this.etiket});
+  final String mediaType;
+  final String base64;
+
+  /// Görselden önce giden kısa metin (örn. "soru 0193…: soru fotoğrafı").
+  final String? etiket;
+
+  Map<String, Object?> blok() => {
+        'type': 'image',
+        'source': {'type': 'base64', 'media_type': mediaType, 'data': base64},
+      };
+}
+
+/// Sohbet ekinin görsel türü (uzantıdan); desteklenmiyorsa null.
+String? sohbetEkTuru(String yol) => switch (yol.split('.').last.toLowerCase()) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      _ => null,
+    };
+
+/// Görsel blokları ve metni tek içerik listesinde birleştirir (etiket görselden önce).
+List<Map<String, Object?>> gorselliIcerik(String metin, List<KocGorsel> gorseller) => [
+      for (final g in gorseller) ...[
+        if (g.etiket != null) {'type': 'text', 'text': g.etiket},
+        g.blok(),
+      ],
+      if (metin.isNotEmpty) {'type': 'text', 'text': metin},
+    ];
+
+/// Bir konuşma turu: [rol] `user` | `assistant`. [gorseller] yalnız SON kullanıcı turunda
+/// (bu mesajla eklenen fotoğraflar) dolu olur; eski turlarda ek yolları metinde yazar.
 class KocTur {
-  const KocTur(this.rol, this.metin);
+  const KocTur(this.rol, this.metin, {this.gorseller = const [], this.ekler = const []});
   final String rol;
   final String metin;
+  final List<KocGorsel> gorseller;
+
+  /// Bu turdaki Ahmet mesajlarının ek yolları (görsel yüklemek için; istek gövdesine girmez).
+  final List<String> ekler;
+
+  KocTur gorselli(List<KocGorsel> g) => KocTur(rol, metin, gorseller: g, ekler: ekler);
 }
 
 class KocToken {

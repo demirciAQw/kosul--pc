@@ -24,6 +24,9 @@ String kocV10Baglami({
   required List<KocKitapSatiri> kitaplar,
   required KocHedef hedef,
   String? ekranSuresi,
+  String? cizelge,
+  String? okul,
+  String? takipler,
 }) {
   final suAn = suAnkiKalemler(takvim, simdi);
   final bos = bosAraliklar(takvim, simdi);
@@ -50,6 +53,24 @@ String kocV10Baglami({
     ..writeln(kitaplar.isEmpty
         ? 'Kitap yok.'
         : [for (final k in kitaplar) '- [${k.id}] ${k.ad} (${k.ders})${k.sayfa == 0 ? ' BİLGİSİ EKSİK' : ', ${k.sayfa} sayfa'}'].join('\n'));
+  if (takipler != null && takipler.isNotEmpty) {
+    buf
+      ..writeln()
+      ..writeln('## Takip soruları (gizli; "ŞİMDİ SOR" olanı uygun anda sor)')
+      ..writeln(takipler);
+  }
+  if (cizelge != null && cizelge.isNotEmpty) {
+    buf
+      ..writeln()
+      ..writeln('## Gizli çizelge (son 24 saat; Ahmet görmez, sen doldurursun)')
+      ..writeln(cizelge);
+  }
+  if (okul != null && okul.isNotEmpty) {
+    buf
+      ..writeln()
+      ..writeln('## Okulda işlenenler (son 3 hafta)')
+      ..writeln(okul);
+  }
   if (ekranSuresi != null && ekranSuresi.isNotEmpty) {
     buf
       ..writeln()

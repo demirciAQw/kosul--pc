@@ -20,7 +20,7 @@ class KocBildirimSatiri {
   final DateTime? acildi;
   final DateTime? cevaplandi;
 
-  KocBildirimKaydi get kayit => KocBildirimKaydi(zaman: zaman, sablon: sablon, durum: durum, cevaplandi: cevaplandi, acildi: acildi);
+  KocBildirimKaydi get kayit => KocBildirimKaydi(zaman: zaman, sablon: sablon, durum: durum, cevaplandi: cevaplandi, acildi: acildi, metin: metin);
 }
 
 KocBildirimSatiri _satir(KocBildirimRow r) => KocBildirimSatiri(

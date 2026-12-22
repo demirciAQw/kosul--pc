@@ -145,6 +145,167 @@ final List<ClaudeToolDef> kocAracTanimlari = [
       'neden': _str,
     }, ['tablo', 'id', 'neden']),
   ),
+  // --- Gizli çizelge, okul, takip (Ahmet bunları ekranda görmez) ---
+  ClaudeToolDef(
+    name: 'cizelge_yaz',
+    description: 'Gizli 24 saat çizelgesine blok yazar: Ahmet ne zaman uyudu, hangi derse girdi, ne kadar çalıştı, '
+        'telefonda ne kadar kaldı. Asıl işin bu çizelgeyi doldurmak. Kaynağı ve güveni dürüst yaz: Ahmet\'in sözü '
+        'tek başına güçlü değildir; oturum ya da ekran süresiyle uyuşuyorsa güveni artır. Çelişen eski bloğu silme, '
+        'yenisini yaz; özet çelişkiyi gösterir. Saat uydurma: bilinmiyorsa sor.',
+    inputSchema: _obj({
+      'baslangic': {'type': 'string', 'description': 'YYYY-AA-GGTSS:DD (yerel saat).'},
+      'bitis': {'type': 'string', 'description': 'YYYY-AA-GGTSS:DD; bilinmiyorsa boş bırak.'},
+      'tur': {'type': 'string', 'enum': ['uyku', 'ders', 'etut', 'calisma', 'serbest', 'yemek', 'yol', 'telefon', 'diger']},
+      'aciklama': {'type': 'string', 'description': 'Kısa: "345 TYT Mat, türev testleri", "geç yattı, telefonla".'},
+      'ders': {'type': 'string', 'description': _dersAciklama},
+      'kaynak': {'type': 'string', 'enum': ['ahmet_dedi', 'oturum', 'takvim', 'ekran', 'cikarim']},
+      'guven': {'type': 'integer', 'minimum': 1, 'maximum': 3, 'description': '1 zayıf, 2 orta, 3 güçlü (birden çok kaynak uyuşuyor).'},
+    }, ['baslangic', 'tur', 'kaynak', 'guven']),
+  ),
+  ClaudeToolDef(
+    name: 'cizelge_duzelt',
+    description: 'Çizelge bloğunun bitişini, güvenini ya da açıklamasını düzeltir (kimlik özetteki çizelgeden).',
+    inputSchema: _obj({
+      'id': _str,
+      'bitis': {'type': 'string', 'description': 'YYYY-AA-GGTSS:DD'},
+      'guven': {'type': 'integer', 'minimum': 1, 'maximum': 3},
+      'aciklama': _str,
+    }, ['id']),
+  ),
+  ClaudeToolDef(
+    name: 'cizelge_oku',
+    description: 'Daha eski bir günün çizelgesini getirir (özette yalnız son 24 saat var). Tutarlılığı ölçmek, '
+        '"geçen hafta da böyle miydi?" demek için kullan.',
+    inputSchema: _obj({
+      'gun': {'type': 'string', 'description': 'YYYY-AA-GG'},
+    }, ['gun']),
+  ),
+  ClaudeToolDef(
+    name: 'okulda_islenen_yaz',
+    description: 'Okulda bir derste işlenen konuyu kaydeder. Okul dönüşü "bugün hangi derste ne işlendi?" diye sor '
+        've her ders için ayrı yaz. Not aldıysa fotoğrafını iste.',
+    inputSchema: _obj({
+      'tarih': {'type': 'string', 'description': 'YYYY-AA-GG'},
+      'ders': {'type': 'string', 'description': _dersAciklama},
+      'konu': {'type': 'string', 'description': 'Ahmet\'in söylediği konu, örn. "Türevde artan-azalan".'},
+      'not_aldi': {'type': 'boolean'},
+    }, ['tarih', 'ders', 'konu']),
+  ),
+  ClaudeToolDef(
+    name: 'okulda_islenen_guncelle',
+    description: 'Okul kaydını düzeltir (konu ya da not aldı mı). Kimlik özetteki okul listesinden.',
+    inputSchema: _obj({
+      'id': _str,
+      'konu': _str,
+      'not_aldi': {'type': 'boolean'},
+    }, ['id']),
+  ),
+  ClaudeToolDef(
+    name: 'takip_ekle',
+    description: 'Sonra sorulacak bir soru koyar: geçiştirdiği soru, oturumdan sonra yanlışların fotoğrafı, '
+        'denemedeki ani düşüşün nedeni gibi. Zamanı gelince sana özette "ŞİMDİ SOR" diye döner ve bildirim olarak '
+        'de gider. Saati sessiz saatlere (ders, etüt, uyku, yemek) denk getirme.',
+    inputSchema: _obj({
+      'soru': {'type': 'string', 'description': 'Ahmet\'e sorulacak soru, tek cümle.'},
+      'sorulacak': {'type': 'string', 'description': 'YYYY-AA-GGTSS:DD (yerel saat).'},
+      'neden': _str,
+    }, ['soru', 'sorulacak']),
+  ),
+  ClaudeToolDef(
+    name: 'takip_guncelle',
+    description: 'Takibi sonuçlandırır. Cevap aldıysan ya da gereksizleştiyse kapat; yine geçiştirdiyse '
+        'yeniden_sor ile ertele (soru açık kalır).',
+    inputSchema: _obj({
+      'id': _str,
+      'sonuc': {'type': 'string', 'enum': ['cevaplandi', 'gecistirdi', 'gereksiz']},
+      'not': {'type': 'string', 'description': 'Cevabın kısa özeti.'},
+      'yeniden_sor': {'type': 'string', 'description': 'gecistirdi ise: YYYY-AA-GGTSS:DD'},
+    }, ['id', 'sonuc']),
+  ),
+  // --- Defter: sorular ve notlar ---
+  ClaudeToolDef(
+    name: 'soru_listele',
+    description: 'Yanlış/boş/doğru soru kartlarını listeler (fotoğrafsız, kısa). "Şu tarihte yaptığım yanlışlar", '
+        '"bu denemenin matematik yanlışları" gibi istekler için. Ayrıntı ve fotoğraf için soru_ac.',
+    inputSchema: _obj({
+      'bas_tarih': {'type': 'string', 'description': 'YYYY-AA-GG (dahil)'},
+      'bit_tarih': {'type': 'string', 'description': 'YYYY-AA-GG (dahil)'},
+      'ders': {'type': 'string', 'description': _dersAciklama},
+      'durum': {'type': 'string', 'enum': ['yanlis', 'bos', 'dogru']},
+      'kaynak': {'type': 'string', 'enum': ['kitap', 'bagimsiz', 'deneme']},
+      'deneme_id': _str,
+      'sinir': {'type': 'integer', 'minimum': 1, 'maximum': 60},
+    }, []),
+  ),
+  ClaudeToolDef(
+    name: 'soru_ac',
+    description: 'Soru kartlarını ayrıntısıyla ve fotoğraflarıyla açar (en çok 6). Fotoğrafa bakıp neden yanlış '
+        'yaptığını analiz edebilir, benzer hataları gruplayabilirsin.',
+    inputSchema: _obj({
+      'idler': {'type': 'array', 'minItems': 1, 'maxItems': 6, 'items': _str},
+      'foto': {'type': 'boolean', 'description': 'Varsayılan true. Yalnız metin yetiyorsa false.'},
+    }, ['idler']),
+  ),
+  ClaudeToolDef(
+    name: 'soru_guncelle',
+    description: 'Soru kartını düzenler: hata nedeni, "ne ters gitti" notu, konu ya da kart notu. Nedeni Ahmet\'in '
+        'anlattığına ve fotoğrafa dayandır; emin değilsen önce sor.',
+    inputSchema: _obj({
+      'id': _str,
+      'neden': {
+        'type': 'string',
+        'enum': ['knowledgeGap', 'misconception', 'calculation', 'misreading', 'carelessness', 'timePressure', 'wrongMethod', 'guessed', 'other'],
+        'description': 'Bilgi eksikliği, kavram yanılgısı, işlem hatası, yanlış okuma, dikkatsizlik, süre, yanlış yöntem, şans, diğer.',
+      },
+      'ne_ters_gitti': {'type': 'string', 'description': 'Kısa açıklama; neden "other" değilse karta not olarak eklenir.'},
+      'konu': _str,
+      'not': {'type': 'string', 'description': 'Kart notunun YENİ hâli (eskisinin yerine geçer).'},
+    }, ['id']),
+  ),
+  ClaudeToolDef(
+    name: 'ek_soru_kaydet',
+    description: 'Sohbete eklenen bir fotoğrafı yanlış defterine soru kartı olarak kaydeder. "ek" özetteki ya da '
+        'mesajdaki "Ekli fotoğraf" yoludur. Ders zorunlu; bilmiyorsan sor.',
+    inputSchema: _obj({
+      'ek': {'type': 'string', 'description': 'Ek yolu, örn. "koc/0193….jpg".'},
+      'ders': {'type': 'string', 'description': _dersAciklama},
+      'durum': {'type': 'string', 'enum': ['yanlis', 'bos', 'dogru']},
+      'kaynak_adi': {'type': 'string', 'description': 'Kitap ya da deneme adı.'},
+      'kaynak': {'type': 'string', 'enum': ['kitap', 'bagimsiz', 'deneme']},
+      'deneme_id': _str,
+      'soru_no': {'type': 'integer', 'minimum': 1},
+      'konu': _str,
+      'neden': {
+        'type': 'string',
+        'enum': ['knowledgeGap', 'misconception', 'calculation', 'misreading', 'carelessness', 'timePressure', 'wrongMethod', 'guessed', 'other'],
+      },
+      'ne_ters_gitti': _str,
+    }, ['ek', 'ders', 'durum']),
+  ),
+  ClaudeToolDef(
+    name: 'not_ekle',
+    description: 'Deftere not ekler. "ders_notu": okulda tutulan notun fotoğrafları ve/veya yazı (ders zorunlu). '
+        '"gunluk": Ahmet\'in anlattığı bir şeyi günlüğe yazar. Fotoğraflar "ekler" ile sohbet eklerinden gelir.',
+    inputSchema: _obj({
+      'defter': {'type': 'string', 'enum': ['ders_notu', 'gunluk']},
+      'ders': {'type': 'string', 'description': _dersAciklama},
+      'baslik': _str,
+      'metin': _str,
+      'ekler': {'type': 'array', 'maxItems': 10, 'items': _str},
+      'okul_kaydi_id': {'type': 'string', 'description': 'Bu not bir okul kaydına aitse onun kimliği.'},
+    }, ['defter']),
+  ),
+  ClaudeToolDef(
+    name: 'not_duzenle',
+    description: 'Bir ders notunun ya da günlük notunun yazısını değiştirir. Ahmet\'in yazdığını silme: ya istediği '
+        'düzeltmeyi yap ya da sona ekle.',
+    inputSchema: _obj({
+      'tablo': {'type': 'string', 'enum': ['study_notes', 'anlik_notes']},
+      'id': _str,
+      'metin': {'type': 'string', 'description': 'Notun YENİ tam metni.'},
+      'baslik': {'type': 'string', 'description': 'Yalnız ders notu.'},
+    }, ['tablo', 'id', 'metin']),
+  ),
 ];
 
 /// "YYYY-AA-GG" → yerel gece yarısı. Geçersizse null.

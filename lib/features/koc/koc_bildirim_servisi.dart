@@ -54,11 +54,39 @@ class KocBildirimServisi {
   Future<List<PlanlananMesaj>> _takvimeUydur(List<PlanlananMesaj> plan) async {
     final takvim = await _takvimOku?.call() ?? const <TakvimKalemi>[];
     final cesit = await _cesitOku?.call() ?? const <String, String>{};
-    return [
-      for (final m in plan)
-        if (m.sablon == MesajSablonu.yatma || !kocSessizMi(takvim, m.zaman))
-          cesit[m.metin] == null ? m : PlanlananMesaj(zaman: m.zaman, sablon: m.sablon, metin: cesit[m.metin]!, neden: m.neden),
-    ];
+    final sonuc = <PlanlananMesaj>[];
+    for (final m in plan) {
+      var zaman = m.zaman;
+      if (m.sablon != MesajSablonu.yatma && kocSessizMi(takvim, zaman)) {
+        // Olay mesajı (okul dönüşü, oturum sonrası, takip) düşmez: sessiz blok bitince gider (en çok 2 kaydırma, aynı gün).
+        if (!_olaySablonlari.contains(m.sablon)) continue;
+        for (var i = 0; i < 2 && kocSessizMi(takvim, zaman); i++) {
+          final bitis = _sessizBitisi(takvim, zaman);
+          if (bitis == null) break;
+          zaman = bitis.add(const Duration(minutes: 5));
+        }
+        if (kocSessizMi(takvim, zaman) || zaman.day != m.zaman.day) continue;
+      }
+      final metin = cesit[m.metin] ?? m.metin;
+      sonuc.add(zaman == m.zaman && metin == m.metin ? m : PlanlananMesaj(zaman: zaman, sablon: m.sablon, metin: metin, neden: m.neden));
+    }
+    return sonuc;
+  }
+
+  static const _olaySablonlari = {MesajSablonu.okulDonusu, MesajSablonu.oturumSonrasi, MesajSablonu.takip};
+
+  /// [t] anını kapsayan sessiz takvim kalemlerinin en geç bitişi.
+  static DateTime? _sessizBitisi(List<TakvimKalemi> takvim, DateTime t) {
+    DateTime? son;
+    for (final k in suAnkiKalemler(takvim, t)) {
+      if (!k.tur.sessiz) continue;
+      final gunBasi = DateTime(t.year, t.month, t.day);
+      // Gece yarısını geçen kalemde ve sabah tarafındaysak bitiş bugündür; aksi hâlde aynı gün ya da ertesi gün.
+      var bitis = gunBasi.add(Duration(minutes: k.bitisDk));
+      if (!bitis.isAfter(t)) bitis = bitis.add(const Duration(days: 1));
+      if (son == null || bitis.isAfter(son)) son = bitis;
+    }
+    return son;
   }
 
   static const ilkNo = 5200;

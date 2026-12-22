@@ -1,21 +1,27 @@
+import 'dart:convert' show base64Encode;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/platform.dart';
 import '../../core/di/core_providers.dart';
+import '../../core/media/media_storage.dart';
 import '../claude_api/claude_providers.dart';
 import '../claude_api/domain/claude_error.dart';
 import '../settings/settings_providers.dart' show reminderServiceProvider;
 import '../anlik/anlik_providers.dart';
 import '../ekran/ekran_providers.dart';
 import '../library/library_providers.dart';
+import '../notes/notes_providers.dart';
+import '../question_bank/question_bank_providers.dart';
 import '../takvim/takvim_providers.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
 import 'data/koc_arac_yurutucu.dart';
+import 'data/koc_cizelge_deposu.dart';
 import 'data/koc_kanal_deposu.dart';
 import 'data/koc_mesaj_cesitlendirici.dart';
 import 'domain/koc_arac_tanimlari.dart';
+import 'domain/koc_cizelge.dart';
 import 'domain/koc_hedef.dart';
 import 'domain/koc_v10_baglam.dart';
 import 'data/claude_coach_model.dart';
@@ -85,6 +91,24 @@ final kocAracYurutucuProvider = Provider<KocAracYurutucu>((ref) => KocAracYurutu
       kutuphane: ref.watch(libraryRepositoryProvider),
       anlik: ref.watch(anlikRepositoryProvider),
       gizli: ref.watch(kocGizliDeposuProvider),
+      cizelge: ref.watch(kocCizelgeDeposuProvider),
+      sorular: ref.watch(questionCardRepositoryProvider),
+      notlar: ref.watch(noteRepositoryProvider),
+      medya: _medyaVarsa(ref),
+      clock: ref.watch(clockProvider),
+      ids: ref.watch(idGeneratorProvider),
+    ));
+/// Fotoğraf deposu `main()` içinde verilir; verilmemişse (testler) fotoğraflı araçlar hata döner.
+MediaStorage? _medyaVarsa(Ref ref) {
+  try {
+    return ref.watch(mediaStorageProvider);
+  } catch (_) {
+    return null;
+  }
+}
+
+final kocCizelgeDeposuProvider = Provider<KocCizelgeDeposu>((ref) => KocCizelgeDeposu(
+      ref.watch(appDatabaseProvider),
       clock: ref.watch(clockProvider),
       ids: ref.watch(idGeneratorProvider),
     ));
@@ -201,8 +225,10 @@ final kocMesajVeriDegisimiProvider = StreamProvider<String>((ref) {
         'SELECT (SELECT COUNT(*) FROM anlik_notes) || \'/\' || (SELECT COUNT(*) || \':\' || COALESCE(SUM(ended_at), 0) FROM study_sessions) || \'/\' || '
         '(SELECT COUNT(*) || \':\' || COALESCE(SUM(is_done), 0) FROM plan_tasks) || \'/\' || (SELECT COUNT(*) FROM study_plans WHERE completed_at IS NULL) || \'/\' || '
         '(SELECT COUNT(*) FROM koc_sohbet) || \'/\' || (SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM yapilacaklar) || \'/\' || '
-        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM takvim_kalemleri) AS koc_mesaj_degisim',
-        readsFrom: {db.anlikNotes, db.studySessions, db.planTasks, db.studyPlans, db.kocSohbet, db.yapilacaklar, db.takvimKalemleri},
+        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM takvim_kalemleri) || \'/\' || '
+        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(sorulacak), 0) FROM koc_takipler WHERE durum = \'acik\') || \'/\' || '
+        '(SELECT COUNT(*) FROM mock_exams) || \'/\' || (SELECT COUNT(*) FROM question_cards WHERE mock_exam_id IS NOT NULL) AS koc_mesaj_degisim',
+        readsFrom: {db.anlikNotes, db.studySessions, db.planTasks, db.studyPlans, db.kocSohbet, db.yapilacaklar, db.takvimKalemleri, db.kocTakipler, db.mockExams, db.questionCards},
       )
       .watchSingle()
       .map((r) => r.read<String>('koc_mesaj_degisim'));
@@ -286,8 +312,10 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   /// Koçum 10 bağlamı: şu an, hedef, takvim, yapılacaklar, kitaplar.
   Future<String> _v10Baglam() async {
     final kitaplar = await ref.read(libraryRepositoryProvider).watchLibrary().first;
+    final simdi = ref.read(clockProvider)();
+    final cizelgeDeposu = ref.read(kocCizelgeDeposuProvider);
     return kocV10Baglami(
-      simdi: ref.read(clockProvider)(),
+      simdi: simdi,
       takvim: await ref.read(takvimDeposuProvider).hepsi(),
       yapilacaklar: await ref.read(yapilacakDeposuProvider).hepsi(),
       kitaplar: [
@@ -295,7 +323,29 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       ],
       hedef: await ref.read(kocHedefDeposuProvider).oku(),
       ekranSuresi: await kocEkranOzeti(ref),
+      cizelge: cizelgeOzeti(await cizelgeDeposu.cizelge(simdi.subtract(const Duration(hours: 24)), simdi), simdi),
+      okul: okulOzeti(await cizelgeDeposu.okul(bas: simdi.subtract(const Duration(days: 21))), simdi),
+      takipler: takipOzeti(await cizelgeDeposu.acikTakipler(), simdi),
     );
+  }
+
+  /// Son kullanıcı turunun eklerini görsel bloğa çevirir (yalnız bu tur; eskiler metinde yol olarak kalır).
+  /// Okunamayan ya da çok büyük fotoğraf atlanır; koç yolu metinde yine görür.
+  Future<List<KocTur>> _sonTuraGorselleri(List<KocTur> turlar) async {
+    if (turlar.isEmpty || turlar.last.ekler.isEmpty) return turlar;
+    final medya = _medyaVarsa(ref);
+    if (medya == null) return turlar;
+    final gorseller = <KocGorsel>[];
+    for (final e in turlar.last.ekler) {
+      final tur = sohbetEkTuru(e);
+      if (tur == null) continue;
+      try {
+        final f = medya.resolve(e);
+        if (!await f.exists() || await f.length() > KocAracYurutucu.enBuyukGorselBayt) continue;
+        gorseller.add(KocGorsel(mediaType: tur, base64: base64Encode(await f.readAsBytes()), etiket: 'Ekli fotoğraf: $e'));
+      } catch (_) {}
+    }
+    return [...turlar.take(turlar.length - 1), turlar.last.gorselli(gorseller)];
   }
 
   /// Hazırlanan oturum kartını kapatır (başlatıldı ya da vazgeçildi).
@@ -303,15 +353,15 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
 
   /// Ahmet bir mesaj yazdı. [ekBaglam] (G4: geç saat) sistemin değişen bloğuna girer.
   /// [kanal] verilmezse açık kanal.
-  Future<void> gonder(String metin, {String? ekBaglam, String? kanal}) async {
+  Future<void> gonder(String metin, {String? ekBaglam, String? kanal, List<String> ekler = const []}) async {
     final t = metin.trim();
-    if (t.isEmpty || state.gonderiyor) return;
+    if ((t.isEmpty && ekler.isEmpty) || state.gonderiyor) return;
     final k = kanal ?? ref.read(kocAktifKanalProvider);
     final sohbet = ref.read(kocSohbetDeposuProvider);
     // Çift gönderim: bayrak İLK await'ten önce kurulur.
     state = state.copyWith(gonderiyor: true, akan: '', hata: () => null);
     try {
-      await sohbet.ekle(rol: 'ahmet', metin: t, kanal: k);
+      await sohbet.ekle(rol: 'ahmet', metin: t, kanal: k, ekler: ekler);
       if (k != anaKanal) await ref.read(kocKanalDeposuProvider).dokun(k);
       // Koç mesajına cevap: bugünkü cevapsız bildirimler `cevaplandi` olur (yerel, istek yok).
       await kocCevapIsle(ref.read(kocBildirimDeposuProvider), ref.read(clockProvider)());
@@ -338,7 +388,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       final istek = KocIstek(
         kurallar: temel.kurallar,
         degisken: temel.degisken,
-        mesajlar: temel.mesajlar,
+        mesajlar: await _sonTuraGorselleri(temel.mesajlar),
         araclar: kocAracTanimlari,
         aracCalistir: (ad, girdi) => yurutucu.calistir(ad, girdi, oturum: kocIslemOturumu(islemId)),
       );

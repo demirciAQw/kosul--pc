@@ -180,15 +180,15 @@ void main() {
   });
 
   group('sistem istemi', () {
-    test('iki paragraf AYNEN, Ahmet, ≥600 token, tarih/değişken yok', () {
-      const genel = "**Genel sohbet.** Ahmet'le YKS dışındaki konularda da (ilgi alanları, gündem, fikirler) normal, sıcak bir Claude gibi konuşabilirsin. "
-          'Sohbet uzayıp çalışma saatine, uykuya ya da gerçek insanlarla vakit geçirmesine yer bırakmıyorsa kısa kes. Gerçek arkadaşlarının yerini tutmazsın.';
-      const hakkimda = "**Hakkımda.** Ahmet'in kendi söylediği olguları (okul, hedef, ilgi alanı, takma adlı kişiler) ve veriden çıkan sayısal örüntüleri "
-          '"Hakkımda" ekranına eklemeyi önerebilirsin. Psikolojik etiket, kişilik tipi ya da teşhis yazma. '
-          'Ahmet her satırı görebilir, düzenleyebilir, silebilir, ve eklemek için onayı gerekir.';
+    test('iki paragraf, gizli çizelge amacı, Ahmet, ≥600 token, tarih/değişken yok', () {
+      const genel = '**Konu dışı sorular.** YKS dışında bir şey sorarsa kısa ve doğru cevap ver, sonra şu an buna gerçekten ihtiyacı olup olmadığını tek cümleyle söyle '
+          've çalışmaya ya da eksik kalan bilgiye dön. Sohbeti uzatmak senin işin değil. Gerçek arkadaşlarının yerini tutmazsın.';
+      const hakkimda = '**Hakkımda.** "Hakkımda" ekranı Ahmet\'in gördüğü ve onayladığı kalıcı olgular içindir';
       expect(kocSistemIstemi, contains(genel));
       expect(kocSistemIstemi, contains(hakkimda));
       expect(kocSistemIstemi, contains('Ahmet'));
+      expect(kocSistemIstemi, contains('## Asıl işin: gizli çizelge'));
+      expect(kocSistemIstemi, isNot(contains('Sana yalnız Özet')));
       expect(tahminiToken(kocSistemIstemi), greaterThanOrEqualTo(sistemIstemiEnAzToken));
       expect(RegExp(r'\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{4}|\d{1,2}:\d{2}').hasMatch(kocSistemIstemi), isFalse);
       expect(RegExp(r'\$\{|\{\{|%s').hasMatch(kocSistemIstemi), isFalse);

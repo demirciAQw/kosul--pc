@@ -2,8 +2,14 @@
 /// LLM çağrısı yok. Girdi: saat, uyku, çalışma, plan, Anlık, cevap geçmişi. Çıktı: var/yok.
 ///
 /// Kural sırası ([kocMesajKarari]): kapalı → sus → sessiz saat → yatma gecesi bitti mi →
-/// günlük tavan → art arda 2 cevapsız (24 saat) → bugün cevapsız var mı → yatma adayı →
-/// tetikleyiciler (anlik_yok, plan_engel, uyku_kisa, hedef_gecti).
+/// günlük tavan → art arda 2 cevapsız (24 saat) → (olay: okul dönüşü, oturum sonrası, takip) →
+/// bugün cevapsız var mı → yatma adayı → tetikleyiciler (deneme_foto, anlik_yok, plan_engel,
+/// uyku_kisa, hedef_gecti).
+///
+/// Olay mesajları (v10) belirli bir ana bağlıdır: takvimdeki son dersin bitişi, oturumun bitişi,
+/// koçun koyduğu takip saati. Bunlar "bugün cevapsız var" kuralına takılmaz ama sessiz saat,
+/// tavan ve art arda cevapsız kurallarına uyar. Koçun amacı sohbet değil, gizli çizelgeyi ve
+/// okulda işlenenleri doldurmaktır; olay mesajları bunun için sorar.
 ///
 /// Bilinçli kararlar: yatma hatırlatması soru değildir, "cevapsız" sayılmaz, "bugün cevapsız var" ve
 /// "art arda 2 cevapsız" kurallarından etkilenmez; ama sessiz saat KESİNDİR (yatma saati sessiz saate
@@ -18,7 +24,11 @@ enum MesajSablonu {
   anlikYok('anlik_yok'),
   planEngel('plan_engel'),
   uykuKisa('uyku_kisa'),
-  hedefGecti('hedef_gecti');
+  hedefGecti('hedef_gecti'),
+  okulDonusu('okul_donusu'),
+  oturumSonrasi('oturum_sonrasi'),
+  denemeFoto('deneme_foto'),
+  takip('takip');
 
   const MesajSablonu(this.anahtar);
   final String anahtar;
@@ -31,9 +41,12 @@ const kocGunlukEnCok = 3;
 
 /// Bir bildirim kaydı (`koc_bildirimler` satırının kural için gereken kısmı).
 class KocBildirimKaydi {
-  const KocBildirimKaydi({required this.zaman, required this.sablon, this.durum = 'gonderildi', this.cevaplandi, this.acildi});
+  const KocBildirimKaydi({required this.zaman, required this.sablon, this.durum = 'gonderildi', this.cevaplandi, this.acildi, this.metin = ''});
   final DateTime zaman;
   final String sablon;
+
+  /// Gönderilen metin (takip sorusunun aynı gün tekrarını önlemek için).
+  final String metin;
 
   /// planli | iptal | gonderildi
   final String durum;
@@ -57,14 +70,31 @@ class KocMesajGirdisi {
     this.planKalan = 0,
     this.dunUykuDk,
     this.gunVerisiVar = true,
+    this.okulBitisleri = const [],
+    this.sonOturumBitis,
+    this.takipler = const [],
+    this.denemeFotoEksik,
   });
+
+  /// Takvimdeki günlerin son dersinin bitişi (önümüzdeki günler dahil).
+  final List<DateTime> okulBitisleri;
+
+  /// Son biten çalışma oturumunun bitişi.
+  final DateTime? sonOturumBitis;
+
+  /// Koçun açık takip soruları: (sorulacak zaman, soru).
+  final List<(DateTime, String)> takipler;
+
+  /// Son 3 günde yanlışı olup tek soru fotoğrafı bile kaydedilmemiş denemenin adı.
+  final String? denemeFotoEksik;
 
   /// Kararın verildiği an (aday zaman).
   final DateTime simdi;
   final KocMesajAyarlari ayar;
   final List<KocBildirimKaydi> gecmis;
 
-  /// Son (uyku dışı) Anlık notun zamanı; hiç yoksa null (yeni kullanıcıya "Anlık yok" denmez).
+  /// Son temas: son (uyku dışı) günlük notu ya da Ahmet'in koça son mesajı, hangisi yeniyse; hiç
+  /// yoksa null (yeni kullanıcıya "konuşmadık" denmez).
   final DateTime? sonAnlik;
   final int bugunCalismaDk;
 
@@ -87,6 +117,10 @@ class KocMesajGirdisi {
         planKalan: planKalan,
         dunUykuDk: dunUykuDk,
         gunVerisiVar: gunVerisiVar ?? this.gunVerisiVar,
+        okulBitisleri: okulBitisleri,
+        sonOturumBitis: sonOturumBitis,
+        takipler: takipler,
+        denemeFotoEksik: denemeFotoEksik,
       );
 }
 
@@ -118,7 +152,35 @@ const yatmaMetni = 'Yatma saatin geldi, yarın devam ederiz.';
 const planEngelMetni = 'Bugünkü planda ne engelledi?';
 const hedefGectiMetni = 'Bugünkü çalışma hedefin tamam, nasıl geçti?';
 
-String anlikYokMetni(int gun) => '$gun gündür Anlık yok, her şey yolunda mı?';
+String anlikYokMetni(int gun) => '$gun gündür konuşmadık; bu günlerde neler yaptın?';
+
+const okulDonusuMetni = 'Okul bittiyse bugün hangi derste ne işlendiğini ve not alıp almadığını yazar mısın?';
+const oturumSonrasiMetni = 'Oturum nasıl geçti, yanlış yaptığın soruların fotoğrafını atar mısın?';
+String denemeFotoMetni(String deneme) => '$deneme denemesindeki yanlışların fotoğrafını çekip atarsan birlikte bakarız.';
+
+/// Olay mesajı: belirli bir ana bağlı soru (okul dönüşü, oturum sonrası, takip).
+class KocOlay {
+  const KocOlay(this.zaman, this.sablon, this.metin);
+  final DateTime zaman;
+  final MesajSablonu sablon;
+  final String metin;
+}
+
+/// Okul dönüşü sorusu son dersten bu kadar sonra; oturum sorusu oturum bitince bu kadar sonra.
+const okulDonusuGecikme = Duration(minutes: 20);
+const oturumSonrasiGecikme = Duration(minutes: 7);
+
+/// Girdiden olay adayları (zamanı [g.simdi]'den sonra ve [son]'dan önce olanlar).
+List<KocOlay> kocOlaylari(KocMesajGirdisi g, DateTime son) {
+  bool aralikta(DateTime t) => t.isAfter(g.simdi) && !t.isAfter(son);
+  return [
+    for (final b in g.okulBitisleri)
+      if (b.add(okulDonusuGecikme) case final t when aralikta(t)) KocOlay(t, MesajSablonu.okulDonusu, okulDonusuMetni),
+    if (g.sonOturumBitis?.add(oturumSonrasiGecikme) case final t? when aralikta(t)) KocOlay(t, MesajSablonu.oturumSonrasi, oturumSonrasiMetni),
+    for (final (t, soru) in g.takipler)
+      if (aralikta(t) && soru.trim().isNotEmpty) KocOlay(t, MesajSablonu.takip, soru.trim()),
+  ]..sort((a, b) => a.zaman.compareTo(b.zaman));
+}
 
 /// SAĞLIK türevi: sayı (uyku süresi) İÇERMEZ; sohbete/isteğe de yalnız bu sabit metin girer.
 const uykuKisaMetni = 'Dün gece kısa uyumuşsun, bugün nasılsın?';
@@ -165,8 +227,9 @@ DateTime _geceBitisi(DateTime zaman, int sessizBit) {
 
 // --- Karar -------------------------------------------------------------------------------------
 
-/// [g.simdi] anında mesaj gönderilmeli mi?
-KocMesajKarari kocMesajKarari(KocMesajGirdisi g) {
+/// [g.simdi] anında mesaj gönderilmeli mi? [olay] verilirse (okul dönüşü, oturum sonrası, takip)
+/// kapılardan geçerse o olayın mesajı gider; "bugün cevapsız" kuralı olaya uygulanmaz.
+KocMesajKarari kocMesajKarari(KocMesajGirdisi g, {KocOlay? olay}) {
   final a = g.ayar;
   final simdi = g.simdi;
   final dk = _dk(simdi);
@@ -203,8 +266,20 @@ KocMesajKarari kocMesajKarari(KocMesajGirdisi g) {
 
   if (yatmaAdayi) return const KocMesajKarari.gonder(MesajSablonu.yatma, yatmaMetni, 'yatma');
 
+  if (olay != null) {
+    // Okul dönüşü günde bir kez; aynı takip sorusu aynı gün iki kez sorulmaz.
+    final ayni = bugun.any((r) => r.sablon == olay.sablon.anahtar && (olay.sablon != MesajSablonu.takip || r.metin == olay.metin));
+    if (olay.sablon != MesajSablonu.oturumSonrasi && ayni) return const KocMesajKarari.yok('olay_tekrar');
+    return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.sablon.anahtar);
+  }
+
   // Cevapsız mesajdan sonra aynı gün tekrar sorma.
   if (bugun.any((r) => r.cevapsiz)) return const KocMesajKarari.yok('bugun_cevapsiz');
+
+  final deneme = g.denemeFotoEksik;
+  if (deneme != null && !onceki.any((r) => r.sablon == MesajSablonu.denemeFoto.anahtar && simdi.difference(r.zaman) < const Duration(hours: 72))) {
+    return KocMesajKarari.gonder(MesajSablonu.denemeFoto, denemeFotoMetni(deneme), 'deneme_foto');
+  }
 
   if (g.sonAnlik != null && simdi.difference(g.sonAnlik!) >= const Duration(hours: 48)) {
     final gun = simdi.difference(g.sonAnlik!).inHours ~/ 24;
@@ -237,13 +312,19 @@ List<PlanlananMesaj> kocMesajPlani(KocMesajGirdisi g, {int saat = 48}) {
         if (DateTime(g.simdi.year, g.simdi.month, g.simdi.day + gun, dk ~/ 60, dk % 60) case final t when t.isAfter(g.simdi) && !t.isAfter(son)) t,
   ]..sort();
 
+  // Olay adayları da aynı zaman çizgisine girer: önce gelen sonrakini (tavan, cevapsız) kısıtlar.
+  final hepsi = <(DateTime, KocOlay?)>[
+    for (final t in adaylar) (t, null),
+    for (final o in kocOlaylari(g, son)) (o.zaman, o),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+
   final gecmis = [...g.gecmis];
   final plan = <PlanlananMesaj>[];
-  for (final t in adaylar) {
-    final k = kocMesajKarari(g.copyWith(simdi: t, gecmis: gecmis, gunVerisiVar: _ayniGun(t, g.simdi)));
+  for (final (t, olay) in hepsi) {
+    final k = kocMesajKarari(g.copyWith(simdi: t, gecmis: gecmis, gunVerisiVar: _ayniGun(t, g.simdi)), olay: olay);
     if (!k.varMi) continue;
     plan.add(PlanlananMesaj(zaman: t, sablon: k.sablon!, metin: k.metin!, neden: k.neden));
-    gecmis.add(KocBildirimKaydi(zaman: t, sablon: k.sablon!.anahtar, durum: 'planli'));
+    gecmis.add(KocBildirimKaydi(zaman: t, sablon: k.sablon!.anahtar, durum: 'planli', metin: k.metin!));
   }
   return plan;
 }

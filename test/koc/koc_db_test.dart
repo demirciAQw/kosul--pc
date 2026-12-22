@@ -50,8 +50,8 @@ void main() {
       await d.customSelect('SELECT 1').get();
       await d.into(d.anlikNotes).insert(AnlikNotesCompanion.insert(id: 'eski', createdAt: _t, updatedAt: _t, body: 'eski not', searchText: const Value('eski not')));
       // v24 ve üstünde koç tabloları (bildirimler hariç) zaten vardır.
-      // v27 tabloları ve koc_sohbet.kanal sütunu eski sürümde yoktur.
-      for (final t in ['koc_kanallar', 'takvim_kalemleri', 'yapilacaklar', 'ekran_suresi']) {
+      // v27 tabloları ve koc_sohbet.kanal/ekler sütunları eski sürümde yoktur.
+      for (final t in ['koc_kanallar', 'takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_cizelge', 'okulda_islenen', 'koc_takipler']) {
         await d.customStatement('DROP TABLE IF EXISTS $t');
       }
       if (from >= 24) {
@@ -61,6 +61,7 @@ void main() {
           await d.customStatement('DROP TRIGGER IF EXISTS "$n"');
         }
         await d.customStatement('ALTER TABLE koc_sohbet DROP COLUMN kanal');
+        await d.customStatement('ALTER TABLE koc_sohbet DROP COLUMN ekler');
       }
       for (final t in from < 24 ? [...kocSyncTables, ...kocLocalTables] : from < 25 ? ['koc_bildirimler'] : const <String>[]) {
         await d.customStatement('DROP TABLE IF EXISTS $t');
@@ -77,8 +78,11 @@ void main() {
       // Tetikleyiciler baştan kurulmuş: yeni senkron tabloya yazı deftere düşer.
       await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ahmet', metin: 'selam', createdAt: _t));
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'koc_sohbet'").get(), hasLength(1));
-      expect((await d.select(d.kocSohbet).getSingle()).kanal, 'ana');
-      expect(await _names(d, 'table'), containsAll(['takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_kanallar']));
+      final satir = await d.select(d.kocSohbet).getSingle();
+      expect(satir.kanal, 'ana');
+      expect(satir.ekler, '[]');
+      expect(await _names(d, 'table'), containsAll(['takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_kanallar', 'koc_cizelge', 'okulda_islenen', 'koc_takipler']));
+      expect(await _names(d, 'index'), containsAll(['ix_koc_cizelge_bas', 'ix_okulda_islenen_tarih', 'ix_koc_takip_durum']));
     }
 
     test('v14 -> v27', () => migrate(14));

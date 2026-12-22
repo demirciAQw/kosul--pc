@@ -8,4 +8,6 @@ library;
 const kocSyncTables = {'koc_sohbet', 'koc_hakkimda', 'koc_gizli', 'koc_kanallar'};
 
 /// `ekran_suresi` (şema 27): telefondan okunan kullanım ölçümü, cihaza özel.
-const kocLocalTables = {'koc_okuma_gunlugu', 'koc_kullanim', 'koc_bildirimler', 'ekran_suresi'};
+/// `koc_cizelge`, `koc_takipler` (şema 27): koçun gizli çalışma notları; Ahmet'e gösterilmez,
+/// değişiklik defterine (ve "Claude'un değişiklikleri" ekranına) girmez.
+const kocLocalTables = {'koc_okuma_gunlugu', 'koc_kullanim', 'koc_bildirimler', 'ekran_suresi', 'koc_cizelge', 'koc_takipler'};

@@ -62,6 +62,9 @@ part 'app_database.g.dart';
   TakvimKalemleri,
   Yapilacaklar,
   EkranSuresi,
+  KocCizelge,
+  OkuldaIslenen,
+  KocTakipler,
 ])
 class AppDatabase extends _$AppDatabase {
   /// Testlerde: `AppDatabase(NativeDatabase.memory())`
@@ -92,7 +95,8 @@ class AppDatabase extends _$AppDatabase {
   /// v25: koç bildirimleri (koc_bildirimler, yerel).
   /// v26: çözülen sorular (solved_questions, senkron): tablet "bu hatayı öğrendim mi?" girdisi.
   /// v27 (Koçum 10.0): koç kanalları (koc_sohbet.kanal, koc_kanallar), haftalık takvim,
-  /// yapılacaklar, ekran süresi (yerel).
+  /// yapılacaklar, ekran süresi (yerel), koçun gizli çizelgesi ve takipleri (yerel), okulda
+  /// işlenenler, sohbet ekleri (koc_sohbet.ekler).
   @override
   int get schemaVersion => kSchemaVersion;
 
@@ -293,10 +297,14 @@ class AppDatabase extends _$AppDatabase {
             // 24'ten önceki kurulumda koc_sohbet yukarıda güncel şemayla (kanal dahil) kuruldu;
             // sütun varsa yeniden eklenmez.
             if (!await _hasColumn('koc_sohbet', 'kanal')) await m.addColumn(kocSohbet, kocSohbet.kanal);
+            if (!await _hasColumn('koc_sohbet', 'ekler')) await m.addColumn(kocSohbet, kocSohbet.ekler);
             await m.createTable(kocKanallar);
             await m.createTable(takvimKalemleri);
             await m.createTable(yapilacaklar);
             await m.createTable(ekranSuresi);
+            await m.createTable(kocCizelge);
+            await m.createTable(okuldaIslenen);
+            await m.createTable(kocTakipler);
             await _createV27Indexes();
           }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
@@ -344,6 +352,9 @@ class AppDatabase extends _$AppDatabase {
     await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_sohbet_kanal ON koc_sohbet(kanal, created_at)');
     await customStatement('CREATE INDEX IF NOT EXISTS ix_yapilacak_durum ON yapilacaklar(durum, son_tarih)');
     await customStatement('CREATE INDEX IF NOT EXISTS ix_ekran_suresi_bas ON ekran_suresi(baslangic)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_cizelge_bas ON koc_cizelge(baslangic)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_okulda_islenen_tarih ON okulda_islenen(tarih)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_takip_durum ON koc_takipler(durum, sorulacak)');
   }
 
   Future<void> _createSolvedIndexes() async {

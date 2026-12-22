@@ -126,4 +126,28 @@ void main() {
       expect(t.inputSchema['additionalProperties'], false, reason: t.name);
     }
   });
+
+  test('görseller: son kullanıcı turu ve araç sonucu içerik listesi olarak gider', () async {
+    final tr = FakeTransport([aracYaniti, sonYanit]);
+    final model = ClaudeCoachModel(client: ClaudeClient(transport: tr), anahtar: () async => key);
+    const g = KocGorsel(mediaType: 'image/jpeg', base64: 'QUJD', etiket: 'Ekli fotoğraf: koc/a.jpg');
+    await model.yanitla(KocIstek(
+      kurallar: 'K',
+      degisken: 'D',
+      mesajlar: const [KocTur('user', 'şu soru', gorseller: [g])],
+      araclar: kocAracTanimlari,
+      aracCalistir: (ad, girdi) async => const KocAracCevabi('soru', gorseller: [KocGorsel(mediaType: 'image/webp', base64: 'WFla')]),
+    ));
+    final ilk = (tr.istekler.first['messages'] as List).first as Map;
+    expect(ilk['content'], [
+      {'type': 'text', 'text': 'Ekli fotoğraf: koc/a.jpg'},
+      {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': 'QUJD'}},
+      {'type': 'text', 'text': 'şu soru'},
+    ]);
+    final sonuc = ((tr.istekler[1]['messages'] as List).last as Map)['content'] as List;
+    expect((sonuc.single as Map)['content'], [
+      {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/webp', 'data': 'WFla'}},
+      {'type': 'text', 'text': 'soru'},
+    ]);
+  });
 }

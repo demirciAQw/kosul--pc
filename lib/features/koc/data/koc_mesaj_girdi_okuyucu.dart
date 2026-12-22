@@ -27,7 +27,13 @@ class KocMesajGirdiOkuyucu {
       "SELECT MAX(a.created_at) AS t FROM anlik_notes a WHERE a.kind = 'anlik' "
       "AND NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'anlik_notes:' || a.id)",
     );
-    final sonAnlik = anlik.first.data['t'] == null ? null : DateTime.fromMillisecondsSinceEpoch(_i(anlik.first.data['t']) * 1000);
+    // Son temas: günlük notu ya da Ahmet'in koça mesajı (gizli olanlar sayılmaz).
+    final sohbet = await _q(
+      "SELECT MAX(s.created_at) AS t FROM koc_sohbet s WHERE s.rol = 'ahmet' "
+      "AND NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'koc_sohbet:' || s.id)",
+    );
+    final temaslar = [anlik.first.data['t'], sohbet.first.data['t']].whereType<num>().map((v) => v.toInt()).toList();
+    final sonAnlik = temaslar.isEmpty ? null : DateTime.fromMillisecondsSinceEpoch(temaslar.reduce((a, b) => a > b ? a : b) * 1000);
 
     // Bugün biten oturumlar + süren oturum (şimdiye kadar).
     final oturum = await _q(
@@ -50,6 +56,17 @@ class KocMesajGirdiOkuyucu {
 
     final uyku = await _dunUyku(simdi);
     final gecmis = await _bildirimler.sonGunler();
+
+    final sonOturum = await _q('SELECT MAX(ended_at) AS t FROM study_sessions WHERE ended_at IS NOT NULL');
+    final takipler = await _q("SELECT soru, sorulacak FROM koc_takipler WHERE durum = 'acik' AND sorulacak > ? ORDER BY sorulacak LIMIT 10", [Variable.withInt(simdiSn)]);
+    // Son 3 günün denemesi: yanlışı var ama hiçbir soru kartında fotoğraf yok.
+    final deneme = await _q(
+      'SELECT e.title AS ad FROM mock_exams e WHERE e.taken_on >= ? '
+      'AND EXISTS (SELECT 1 FROM mock_exam_sections s WHERE s.exam_id = e.id AND s.wrong > 0) '
+      'AND NOT EXISTS (SELECT 1 FROM question_cards q WHERE q.mock_exam_id = e.id AND q.question_image IS NOT NULL) '
+      'ORDER BY e.taken_on DESC LIMIT 1',
+      [Variable.withInt(gun.subtract(const Duration(days: 3)).millisecondsSinceEpoch ~/ 1000)],
+    );
     return KocMesajGirdisi(
       simdi: simdi,
       ayar: ayar,
@@ -58,7 +75,31 @@ class KocMesajGirdiOkuyucu {
       bugunCalismaDk: calisma.round(),
       planKalan: _i(plan.first.data['n']),
       dunUykuDk: uyku,
+      okulBitisleri: await _okulBitisleri(gun),
+      sonOturumBitis: sonOturum.first.data['t'] == null ? null : DateTime.fromMillisecondsSinceEpoch(_i(sonOturum.first.data['t']) * 1000),
+      takipler: [
+        for (final r in takipler) (DateTime.fromMillisecondsSinceEpoch(_i(r.data['sorulacak']) * 1000), r.data['soru'] as String),
+      ],
+      denemeFotoEksik: deneme.isEmpty ? null : deneme.first.data['ad'] as String?,
     );
+  }
+
+  /// Bugün ve sonraki 2 gün için takvimdeki son dersin bitişi (gece yarısını geçen ders sayılmaz).
+  Future<List<DateTime>> _okulBitisleri(DateTime gun) async {
+    final dersler = await _q("SELECT gunler, baslangic_dk, bitis_dk FROM takvim_kalemleri WHERE tur = 'ders'");
+    final sonuc = <DateTime>[];
+    for (var i = 0; i < 3; i++) {
+      final d = DateTime(gun.year, gun.month, gun.day + i);
+      int? son;
+      for (final r in dersler) {
+        final bas = _i(r.data['baslangic_dk']);
+        final bit = _i(r.data['bitis_dk']);
+        if (bit <= bas || _i(r.data['gunler']) & (1 << (d.weekday - 1)) == 0) continue;
+        if (son == null || bit > son) son = bit;
+      }
+      if (son != null) sonuc.add(DateTime(d.year, d.month, d.day, son ~/ 60, son % 60));
+    }
+    return sonuc;
   }
 
   /// Dün geceki uyku (bugün uyanılan gün): önce sağlık günlüğü, yoksa Anlık "yattım/kalktım".
