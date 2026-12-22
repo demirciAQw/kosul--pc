@@ -94,10 +94,41 @@ class ClaudeUsage {
 
 int? _asInt(Object? v) => v is int ? v : (v is num ? v.toInt() : null);
 
-/// Akıştan yanıtı toplar. `thinking` blokları/deltaları YOK SAYILIR; yalnız
-/// `text_delta` metni birikir.
+/// Araç çağrısı (`tool_use` bloğu). [input] akış bitince ayrıştırılır;
+/// JSON bozuksa [inputError] true olur ve araç ÇALIŞTIRILMAZ.
+class ClaudeToolUse {
+  const ClaudeToolUse({required this.id, required this.name, required this.input, this.inputError = false});
+  final String id;
+  final String name;
+  final Map<String, Object?> input;
+  final bool inputError;
+}
+
+/// Akıştan yanıtı toplar. [text] yalnız `text_delta` metnidir (ekranda gösterilen).
+/// [blocks] yanıtın TÜM içerik bloklarıdır (thinking imzasıyla, text, tool_use);
+/// araç döngüsünde asistan turu olduğu gibi geri gönderilir.
 class ClaudeStreamResult {
   String text = '';
+  final blocks = <Map<String, Object?>>[];
+  final _json = <int, StringBuffer>{};
+  final _indexToBlock = <int, int>{};
+
+  /// Bu yanıttaki araç çağrıları (sırayla).
+  List<ClaudeToolUse> get toolUses => [
+        for (final b in blocks)
+          if (b['type'] == 'tool_use' && b['id'] is String && b['name'] is String)
+            ClaudeToolUse(
+              id: b['id'] as String,
+              name: b['name'] as String,
+              input: b['input'] is Map ? Map<String, Object?>.from(b['input'] as Map) : const {},
+              inputError: b['_hata'] == true,
+            ),
+      ];
+
+  /// Geri gönderilecek bloklar (iç işaretler çıkarılmış).
+  List<Map<String, Object?>> get replayBlocks => [
+        for (final b in blocks) {for (final e in b.entries) if (!e.key.startsWith('_')) e.key: e.value},
+      ];
   String? stopReason;
   String? stopCategory;
   ClaudeApiException? error;
@@ -139,12 +170,52 @@ class ClaudeStreamReducer {
             );
           }
         }
+      case 'content_block_start':
+        final idx = _asInt(j['index']);
+        final cb = j['content_block'];
+        if (idx != null && cb is Map) {
+          result._indexToBlock[idx] = result.blocks.length;
+          result.blocks.add(Map<String, Object?>.from(cb));
+          if (cb['type'] == 'tool_use') result._json[idx] = StringBuffer();
+        }
       case 'content_block_delta':
         final d = j['delta'];
-        if (d is Map && d['type'] == 'text_delta' && d['text'] is String) {
-          final t = d['text'] as String;
-          result.text += t;
-          return t;
+        final idx = _asInt(j['index']);
+        final bi = idx == null ? null : result._indexToBlock[idx];
+        final block = bi == null ? null : result.blocks[bi];
+        if (d is Map) {
+          switch (d['type']) {
+            case 'text_delta':
+              if (d['text'] is String) {
+                final t = d['text'] as String;
+                result.text += t;
+                if (block != null) block['text'] = '${block['text'] ?? ''}$t';
+                return t;
+              }
+            case 'thinking_delta':
+              if (block != null && d['thinking'] is String) block['thinking'] = '${block['thinking'] ?? ''}${d['thinking']}';
+            case 'signature_delta':
+              if (block != null && d['signature'] is String) block['signature'] = d['signature'];
+            case 'input_json_delta':
+              if (idx != null && d['partial_json'] is String) result._json[idx]?.write(d['partial_json']);
+          }
+        }
+      case 'content_block_stop':
+        final idx = _asInt(j['index']);
+        final bi = idx == null ? null : result._indexToBlock[idx];
+        final buf = idx == null ? null : result._json.remove(idx);
+        if (bi != null && buf != null) {
+          final raw = buf.toString().trim();
+          try {
+            final v = raw.isEmpty ? <String, Object?>{} : jsonDecode(raw);
+            if (v is Map) {
+              result.blocks[bi]['input'] = Map<String, Object?>.from(v);
+            } else {
+              result.blocks[bi]['_hata'] = true;
+            }
+          } on FormatException {
+            result.blocks[bi]['_hata'] = true;
+          }
         }
       case 'message_delta':
         final u = j['usage'];

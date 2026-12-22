@@ -18,26 +18,83 @@ import '../widgets/topic_selection_view.dart';
 
 enum _Mode { book, free }
 
-/// Kitap › Ünite › Konu › Sayfa ağacından çoklu seçim ya da kitapsız çalışma, tek BAŞLA.
+/// Oturumu başlatır (sayaç izni + kayıt) ve etkin oturum ekranına geçer. Başladıysa true.
+/// [yerineGec]: bulunulan sayfanın yerine geçsin (kurulum ekranı) ya da üstüne açılsın.
+Future<bool> oturumuBaslat(BuildContext context, WidgetRef ref, List<SessionItemDraft> drafts, {bool yerineGec = false}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final router = GoRouter.of(context);
+  try {
+    await ref.read(sessionChronometerProvider).requestPermission();
+    await ref.read(startStudySessionProvider).call(drafts);
+    unawaited(yerineGec ? router.pushReplacement(AppRoutes.activeSession) : router.push(AppRoutes.activeSession));
+    return true;
+  } on StudySessionException catch (e) {
+    messenger.showSnackBar(SnackBar(
+      content: Text(e.message),
+      action: e is SessionAlreadyRunningException
+          ? SnackBarAction(label: 'Oturuma dön', onPressed: () => router.push(AppRoutes.activeSession))
+          : null,
+    ));
+    return false;
+  }
+}
+
+/// "Ne çalışacaksın?": kitaptan ve kitapsız seçimler TEK listede birikir (birden çok kitap ve
+/// ders), BAŞLA hepsini tek oturumda başlatır. [hazir]: koçun hazırladığı bölümler.
 class SessionSetupScreen extends ConsumerStatefulWidget {
-  const SessionSetupScreen({super.key});
+  const SessionSetupScreen({super.key, this.hazir = const []});
+  final List<SessionItemDraft> hazir;
 
   @override
   ConsumerState<SessionSetupScreen> createState() => _SessionSetupScreenState();
 }
 
 class _SessionSetupScreenState extends ConsumerState<SessionSetupScreen> {
-  _Mode _mode = _Mode.free;
+  _Mode _mode = _Mode.book;
   bool _starting = false;
+  late final List<SessionItemDraft> _secilen = [...widget.hazir];
+  // Ağaç seçimini sıfırlamak için: her eklemede yeni anahtar.
+  var _surum = 0;
+
+  void _ekle(List<SessionItemDraft> d) {
+    if (d.isEmpty) return;
+    setState(() {
+      _secilen.addAll(d);
+      _surum++;
+    });
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(d.length == 1 ? 'Eklendi: ${d.first.label}' : '${d.length} bölüm eklendi'), duration: const Duration(seconds: 1)));
+  }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Ne çalışacaksın?')),
       body: Column(
         children: [
+          if (_secilen.isNotEmpty)
+            Container(
+              width: double.infinity,
+              color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.5),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (var i = 0; i < _secilen.length; i++)
+                    InputChip(
+                      key: ValueKey('secilen-$i'),
+                      avatar: Icon(_secilen[i].bookId == null ? Icons.edit_note_rounded : Icons.menu_book_outlined, size: 18),
+                      label: Text(_secilen[i].label, overflow: TextOverflow.ellipsis),
+                      onDeleted: () => setState(() => _secilen.removeAt(i)),
+                    ),
+                ],
+              ),
+            ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: SizedBox(
               width: double.infinity,
               child: SegmentedButton<_Mode>(
@@ -54,38 +111,53 @@ class _SessionSetupScreenState extends ConsumerState<SessionSetupScreen> {
           Expanded(
             child: _mode == _Mode.book
                 ? TopicSelectionView(
-                    actionLabel: 'BAŞLA',
-                    actionIcon: Icons.play_arrow_rounded,
-                    busy: _starting,
-                    allowEmpty: true,
-                    onSubmit: _start,
+                    key: ValueKey('kitap-$_surum'),
+                    actionLabel: 'EKLE',
+                    actionIcon: Icons.add_rounded,
+                    onSubmit: _ekle,
                   )
-                : _FreeSessionForm(busy: _starting, onStart: _start),
+                : _FreeSessionForm(key: ValueKey('serbest-$_surum'), busy: false, actionLabel: 'EKLE', onStart: _ekle),
+          ),
+          Material(
+            color: theme.colorScheme.primaryContainer,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 10, 16, 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _secilen.isEmpty ? 'Seçmeden de başlayabilirsin' : '${_secilen.length} bölüm seçili',
+                        style: theme.textTheme.titleSmall?.copyWith(color: theme.colorScheme.onPrimaryContainer),
+                      ),
+                    ),
+                    FilledButton.icon(
+                      key: const Key('oturum-basla'),
+                      onPressed: _starting ? null : _start,
+                      icon: _starting
+                          ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.play_arrow_rounded),
+                      label: const Text('BAŞLA'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _start(List<SessionItemDraft> drafts) async {
+  Future<void> _start() async {
     setState(() => _starting = true);
-    final messenger = ScaffoldMessenger.of(context);
-    final router = GoRouter.of(context);
+    final drafts = _secilen.isEmpty
+        ? const [SessionItemDraft(label: 'Çalışma', pages: [], activity: StudyActivity.other)]
+        : List<SessionItemDraft>.of(_secilen);
     try {
-      await ref.read(sessionChronometerProvider).requestPermission();
-      await ref.read(startStudySessionProvider).call(drafts);
       // Kurulum sayfasının yerine geçer: geri tuşu ana ekrana döner.
-      unawaited(router.pushReplacement(AppRoutes.activeSession));
-    } on StudySessionException catch (e) {
-      messenger.showSnackBar(SnackBar(
-        content: Text(e.message),
-        action: e is SessionAlreadyRunningException
-            ? SnackBarAction(
-                label: 'Oturuma dön',
-                onPressed: () => router.pushReplacement(AppRoutes.activeSession),
-              )
-            : null,
-      ));
+      await oturumuBaslat(context, ref, drafts, yerineGec: true);
     } finally {
       if (mounted) setState(() => _starting = false);
     }
@@ -95,9 +167,10 @@ class _SessionSetupScreenState extends ConsumerState<SessionSetupScreen> {
 /// Kitap olmadan: ders (birden çok olabilir), konu ve ne yapılacağı; hiçbiri zorunlu değil.
 /// Video, konu anlatımı, PDF test, okul ödevi… süre yine analize sayılır.
 class _FreeSessionForm extends ConsumerStatefulWidget {
-  const _FreeSessionForm({required this.busy, required this.onStart});
+  const _FreeSessionForm({super.key, required this.busy, required this.onStart, this.actionLabel = 'BAŞLA'});
 
   final bool busy;
+  final String actionLabel;
   final ValueChanged<List<SessionItemDraft>> onStart;
 
   @override
@@ -240,8 +313,8 @@ class _FreeSessionFormState extends ConsumerState<_FreeSessionForm> {
                     onPressed: widget.busy ? null : () => _start(curriculum),
                     icon: widget.busy
                         ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.play_arrow_rounded),
-                    label: const Text('BAŞLA'),
+                        : Icon(widget.actionLabel == 'BAŞLA' ? Icons.play_arrow_rounded : Icons.add_rounded),
+                    label: Text(widget.actionLabel),
                   ),
                 ],
               ),

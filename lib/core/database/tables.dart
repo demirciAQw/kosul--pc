@@ -1022,6 +1022,9 @@ class KocSohbet extends Table {
   TextColumn get bildirimId => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
 
+  /// Şema 27: sohbet kanalı. `ana` = ana kanal; diğerleri `koc_kanallar.id`.
+  TextColumn get kanal => text().withDefault(const Constant('ana'))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -1133,6 +1136,83 @@ class SolvedQuestions extends Table {
   TextColumn get questionText => text().named('text').nullable()();
   DateTimeColumn get solvedAt => dateTime()();
   TextColumn get questionId => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+// ───────────────────────── v10 (şema 27) ─────────────────────────
+
+/// Koç sohbet kanalı (şema 27). Ana kanalın satırı YOKTUR: `koc_sohbet.kanal = 'ana'`.
+/// Diğer sohbetler burada; silinmez, `arsiv` ile gizlenir.
+@DataClassName('KocKanalRow')
+class KocKanallar extends Table {
+  TextColumn get id => text()();
+  TextColumn get baslik => text()();
+  BoolColumn get arsiv => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Haftalık takvim kalemi (şema 27): ders, uyku, etüt, yemek, yurt, çarşı izni, yer.
+/// `gunler`: bit maskesi (Pazartesi = 1, Salı = 2, … Pazar = 64). Saatler gün başından
+/// dakika; `bitisDk < baslangicDk` gece yarısını geçer (uyku). `kaynak`: ben | koc | foto.
+/// Saat UYDURULMAZ: koç yalnız Ahmet'in söylediğini ya da fotoğraftan okunanı yazar.
+@DataClassName('TakvimKalemiRow')
+class TakvimKalemleri extends Table {
+  TextColumn get id => text()();
+  TextColumn get tur => text()();
+  TextColumn get baslik => text()();
+  IntColumn get gunler => integer()();
+  IntColumn get baslangicDk => integer()();
+  IntColumn get bitisDk => integer()();
+  TextColumn get yer => text().nullable()();
+  TextColumn get kaynak => text().withDefault(const Constant('ben'))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Yapılacaklar ve ödevler (şema 27). `tur`: odev | eksik_bilgi | gorev.
+/// `durum`: acik | bitti | iptal (satır silinmez). `kaynak`: ben | koc.
+/// `bagliTablo`/`bagliId`: örn. bilgisi eksik kitap (`books`, kitap kimliği).
+@DataClassName('YapilacakRow')
+class Yapilacaklar extends Table {
+  TextColumn get id => text()();
+  TextColumn get baslik => text()();
+  TextColumn get tur => text().withDefault(const Constant('gorev'))();
+  TextColumn get ders => text().nullable()();
+  DateTimeColumn get sonTarih => dateTime().nullable()();
+  DateTimeColumn get hatirlat => dateTime().nullable()();
+  TextColumn get durum => text().withDefault(const Constant('acik'))();
+  TextColumn get kaynak => text().withDefault(const Constant('ben'))();
+  TextColumn get notMetni => text().nullable()();
+  TextColumn get bagliTablo => text().nullable()();
+  TextColumn get bagliId => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+  DateTimeColumn get bittiAt => dateTime().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Ekran süresi ölçümü (YEREL, şema 27; deftere girmez). Bir zaman aralığında
+/// telefonun ön planda kullanıldığı dakikalar. `uygulamalar`: JSON
+/// `[{"ad": "...", "dk": 12}]` (paket adı değil, görünen ad). `baglam`: etut | oturum | gun.
+@DataClassName('EkranSuresiRow')
+class EkranSuresi extends Table {
+  TextColumn get id => text()();
+  IntColumn get baslangic => integer()(); // epoch sn
+  IntColumn get bitis => integer()(); // epoch sn
+  IntColumn get toplamDk => integer()();
+  TextColumn get uygulamalar => text().withDefault(const Constant('[]'))();
+  TextColumn get baglam => text().withDefault(const Constant('gun'))();
 
   @override
   Set<Column> get primaryKey => {id};

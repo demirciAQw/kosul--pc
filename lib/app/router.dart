@@ -31,6 +31,10 @@ import '../features/study_session/presentation/screens/active_session_screen.dar
 import '../features/study_session/presentation/screens/session_history_screen.dart';
 import '../features/study_session/presentation/screens/session_results_screen.dart';
 import '../features/study_session/presentation/screens/session_setup_screen.dart';
+import '../features/study_session/domain/study_session.dart';
+import '../features/takvim/presentation/takvim_screen.dart';
+import '../features/yapilacaklar/presentation/yapilacaklar_screen.dart';
+import '../features/koc/presentation/hedef_screen.dart';
 import '../features/tools/presentation/tools_screen.dart';
 import '../features/tools/presentation/practice_test_screen.dart';
 import 'app_shell.dart';
@@ -95,7 +99,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.anlikTab, builder: (context, state) => const AnlikScreen()),
       // Tam ekran sayfalar: alt çubuğun üstünde açılır. Sabit yollar (new,
       // incomplete) parametreli yollardan ÖNCE gelmeli.
-      GoRoute(path: AppRoutes.newSession, builder: (context, state) => const SessionSetupScreen()),
+      GoRoute(
+        path: AppRoutes.newSession,
+        builder: (context, state) => SessionSetupScreen(hazir: state.extra is List<SessionItemDraft> ? state.extra! as List<SessionItemDraft> : const []),
+      ),
       GoRoute(path: AppRoutes.activeSession, builder: (context, state) => const ActiveSessionScreen()),
       GoRoute(
         path: '/session/:id/results',
@@ -132,6 +139,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.tools, builder: (context, state) => const ToolsScreen()),
       GoRoute(path: AppRoutes.practiceTest, builder: (context, state) => const PracticeTestScreen()),
       GoRoute(path: AppRoutes.claudeChanges, builder: (context, state) => const ClaudeChangesScreen()),
+      GoRoute(path: AppRoutes.takvim, builder: (context, state) => const TakvimScreen()),
+      GoRoute(path: AppRoutes.yapilacaklar, builder: (context, state) => const YapilacaklarScreen()),
+      GoRoute(path: AppRoutes.hedef, builder: (context, state) => const HedefScreen()),
       GoRoute(
         path: AppRoutes.newNote,
         builder: (context, state) => NoteEditorScreen(initialSubject: state.extra as String?),

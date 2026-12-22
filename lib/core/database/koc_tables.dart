@@ -5,6 +5,7 @@
 /// tablolar yedek ZIP'e girer (tüm veritabanı); API anahtarı hiçbirinde YOKTUR.
 library;
 
-const kocSyncTables = {'koc_sohbet', 'koc_hakkimda', 'koc_gizli'};
+const kocSyncTables = {'koc_sohbet', 'koc_hakkimda', 'koc_gizli', 'koc_kanallar'};
 
-const kocLocalTables = {'koc_okuma_gunlugu', 'koc_kullanim', 'koc_bildirimler'};
+/// `ekran_suresi` (şema 27): telefondan okunan kullanım ölçümü, cihaza özel.
+const kocLocalTables = {'koc_okuma_gunlugu', 'koc_kullanim', 'koc_bildirimler', 'ekran_suresi'};

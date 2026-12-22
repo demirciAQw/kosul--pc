@@ -8,7 +8,7 @@ import 'koc_sistem_istemi.dart';
 const istekSonMesaj = 8;
 
 class KocMesaj {
-  const KocMesaj({required this.id, required this.rol, required this.metin, required this.zaman, this.kaynak = 'ben', this.model});
+  const KocMesaj({required this.id, required this.rol, required this.metin, required this.zaman, this.kaynak = 'ben', this.model, this.kanal = anaKanal});
   final String id;
 
   /// `ahmet` | `koc` | `ikinci_gorus`.
@@ -17,7 +17,13 @@ class KocMesaj {
   final DateTime zaman;
   final String kaynak;
   final String? model;
+
+  /// Sohbet kanalı: [anaKanal] ya da `koc_kanallar.id`.
+  final String kanal;
 }
+
+/// Ana kanalın kimliği (satırı yok; `koc_sohbet.kanal` varsayılanı).
+const anaKanal = 'ana';
 
 class HakkimdaSatiri {
   const HakkimdaSatiri({required this.id, required this.metin, this.tur = 'olgu', this.sira = 0});

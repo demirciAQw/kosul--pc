@@ -1,0 +1,60 @@
+/// Koçum 10 bağlamı: takvim, yapılacaklar, kitaplar, hedef ve "şu an". Saf Dart.
+/// Değişken bloğa (önbellek dışı) girer.
+library;
+
+import '../../takvim/domain/takvim.dart';
+import '../../yapilacaklar/domain/yapilacak.dart';
+import 'koc_hedef.dart';
+
+/// Koça verilen kitap satırı.
+class KocKitapSatiri {
+  const KocKitapSatiri({required this.id, required this.ad, required this.ders, required this.sayfa});
+  final String id;
+  final String ad;
+  final String ders;
+  final int sayfa;
+}
+
+String _iki(int n) => n.toString().padLeft(2, '0');
+
+String kocV10Baglami({
+  required DateTime simdi,
+  required List<TakvimKalemi> takvim,
+  required List<Yapilacak> yapilacaklar,
+  required List<KocKitapSatiri> kitaplar,
+  required KocHedef hedef,
+  String? ekranSuresi,
+}) {
+  final suAn = suAnkiKalemler(takvim, simdi);
+  final bos = bosAraliklar(takvim, simdi);
+  final buf = StringBuffer()
+    ..writeln('## Şu an')
+    ..writeln('${gunAdlari[simdi.weekday - 1]} ${simdi.year}-${_iki(simdi.month)}-${_iki(simdi.day)} ${_iki(simdi.hour)}:${_iki(simdi.minute)}'
+        '${suAn.isEmpty ? '' : ' · ${suAn.map((k) => '${k.tur.ad}: ${k.baslik}').join(', ')}'}'
+        '${kocSessizMi(takvim, simdi) ? ' (sessiz saat: çok kısa yaz)' : ''}');
+  if (takvim.isNotEmpty) {
+    buf.writeln('Bugünün boş aralıkları: ${bos.isEmpty ? 'yok' : bos.map((b) => '${saatMetni(b.$1)}–${saatMetni(b.$2)}').join(', ')}');
+  }
+  buf
+    ..writeln()
+    ..writeln('## Hedef')
+    ..writeln(hedef.ozet())
+    ..writeln()
+    ..writeln('## Takvim (haftalık plan)')
+    ..writeln(takvimOzeti(takvim))
+    ..writeln()
+    ..writeln('## Yapılacaklar')
+    ..writeln(yapilacakOzeti(yapilacaklar, simdi))
+    ..writeln()
+    ..writeln('## Kitaplar')
+    ..writeln(kitaplar.isEmpty
+        ? 'Kitap yok.'
+        : [for (final k in kitaplar) '- [${k.id}] ${k.ad} (${k.ders})${k.sayfa == 0 ? ' BİLGİSİ EKSİK' : ', ${k.sayfa} sayfa'}'].join('\n'));
+  if (ekranSuresi != null && ekranSuresi.isNotEmpty) {
+    buf
+      ..writeln()
+      ..writeln('## Ekran süresi (telefonun kendi ölçümü)')
+      ..writeln(ekranSuresi);
+  }
+  return buf.toString().trimRight();
+}

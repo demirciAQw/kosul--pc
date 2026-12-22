@@ -759,6 +759,25 @@ class LedgerService {
     return out;
   }
 
+  /// Claude'un [seq] (dahil) ve sonrasındaki TÜM değişikliklerini sondan başa geri alır:
+  /// "bu andan sonrasını geri al". Ahmet'in sonradan değiştirdiği satırların üstüne
+  /// yazılmaz; çakışma olarak işaretlenir (`UndoResult.conflict`).
+  Future<Map<UndoResult, int>> undoClaudeSince(int seq) async {
+    final undone = await undoneIds();
+    final rows = await _db.customSelect(
+      "SELECT * FROM degisiklikler WHERE kaynak = 'claude' AND yerel_sira >= ? ORDER BY yerel_sira DESC",
+      variables: [Variable<int>(seq)],
+    ).get();
+    final out = <UndoResult, int>{};
+    for (final r in rows) {
+      final c = _fromRow(r);
+      if (undone.contains(c.id)) continue;
+      final res = await undoChange(c.id);
+      out[res] = (out[res] ?? 0) + 1;
+    }
+    return out;
+  }
+
   // ───────────── Silme önerileri ─────────────
 
   Stream<List<SilmeOnerisiRow>> watchDeleteSuggestions() => (_db.select(_db.silmeOnerileri)

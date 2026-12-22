@@ -20,8 +20,8 @@ Future<Set<String>> _names(AppDatabase d, String type) async =>
     {for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = '$type'").get()) r.read<String>('name')};
 
 void main() {
-  test('şema sürümü 26 ve tek sabit', () async {
-    expect(AppDatabase.kSchemaVersion, 26);
+  test('şema sürümü 27 ve tek sabit', () async {
+    expect(AppDatabase.kSchemaVersion, 27);
     final d = await _open();
     expect(d.schemaVersion, AppDatabase.kSchemaVersion);
     expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
@@ -50,8 +50,16 @@ void main() {
       await d.customSelect('SELECT 1').get();
       await d.into(d.anlikNotes).insert(AnlikNotesCompanion.insert(id: 'eski', createdAt: _t, updatedAt: _t, body: 'eski not', searchText: const Value('eski not')));
       // v24 ve üstünde koç tabloları (bildirimler hariç) zaten vardır.
+      // v27 tabloları ve koc_sohbet.kanal sütunu eski sürümde yoktur.
+      for (final t in ['koc_kanallar', 'takvim_kalemleri', 'yapilacaklar', 'ekran_suresi']) {
+        await d.customStatement('DROP TABLE IF EXISTS $t');
+      }
+      if (from >= 24) {
+        await d.customStatement('DROP INDEX IF EXISTS ix_koc_sohbet_kanal');
+        await d.customStatement('ALTER TABLE koc_sohbet DROP COLUMN kanal');
+      }
       for (final t in from < 24 ? [...kocSyncTables, ...kocLocalTables] : ['koc_bildirimler']) {
-        await d.customStatement('DROP TABLE $t');
+        await d.customStatement('DROP TABLE IF EXISTS $t');
       }
       await d.customStatement('PRAGMA user_version = $from');
       await d.close();
@@ -65,12 +73,15 @@ void main() {
       // Tetikleyiciler baştan kurulmuş: yeni senkron tabloya yazı deftere düşer.
       await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ahmet', metin: 'selam', createdAt: _t));
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'koc_sohbet'").get(), hasLength(1));
+      expect((await d.select(d.kocSohbet).getSingle()).kanal, 'ana');
+      expect(await _names(d, 'table'), containsAll(['takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_kanallar']));
     }
 
-    test('v14 -> v26', () => migrate(14));
-    test('v22 -> v26', () => migrate(22));
-    test('v23 -> v26', () => migrate(23));
-    test('v24 -> v26', () => migrate(24));
+    test('v14 -> v27', () => migrate(14));
+    test('v22 -> v27', () => migrate(22));
+    test('v23 -> v27', () => migrate(23));
+    test('v24 -> v27', () => migrate(24));
+    test('v26 -> v27', () => migrate(26));
   });
 
   test('tetikleyici: senkron koç tablolarında var, yerel tablolarda yok', () async {

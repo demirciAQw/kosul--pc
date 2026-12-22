@@ -92,8 +92,14 @@ String? _requestId(Map<String, String> h) {
 
 /// Akışın son durumu.
 class ClaudeReply {
-  const ClaudeReply({required this.text, this.stopReason, this.stopCategory, this.usage, this.model});
+  const ClaudeReply({required this.text, this.stopReason, this.stopCategory, this.usage, this.model, this.blocks = const [], this.toolUses = const []});
   final String text;
+
+  /// Asistan turunun tüm blokları (araç döngüsünde olduğu gibi geri gönderilir).
+  final List<Map<String, Object?>> blocks;
+
+  /// Araç çağrıları; yalnız `stopReason == 'tool_use'` iken çalıştırılır.
+  final List<ClaudeToolUse> toolUses;
 
   /// Akıştan okunan token kullanımı ve yanıtlayan model (yoksa null).
   final ClaudeUsage? usage;
@@ -183,6 +189,13 @@ class ClaudeClient {
       throw ClaudeApiException(ClaudeErrorKind.stream, requestId: rid);
     }
     final r = reducer.result;
-    return ClaudeReply(text: r.text, stopReason: r.stopReason, stopCategory: r.stopCategory, usage: r.usage, model: r.model);
+    return ClaudeReply(
+        text: r.text,
+        stopReason: r.stopReason,
+        stopCategory: r.stopCategory,
+        usage: r.usage,
+        model: r.model,
+        blocks: r.replayBlocks,
+        toolUses: r.toolUses);
   }
 }

@@ -3,8 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/routes.dart';
-import '../../../app/widgets/home_logo_button.dart';
+import '../../../core/di/core_providers.dart';
+import '../../../core/ledger/ledger_service.dart';
 import '../../claude_api/claude_providers.dart';
+import '../../study_session/presentation/screens/session_setup_screen.dart';
+import '../data/koc_kanal_deposu.dart';
+import 'koc_logo.dart';
 import '../domain/koc_hakkimda_oneri.dart';
 import '../domain/koc_istek.dart';
 import '../koc_providers.dart';
@@ -62,6 +66,78 @@ class _KocScreenState extends ConsumerState<KocScreen> {
     await ref.read(kocSohbetDenetleyiciProvider.notifier).gonder(t);
   }
 
+  Future<void> _kanalSec() async {
+    final kanallar = ref.read(kocKanallarProvider).value ?? const <KocKanal>[];
+    final aktif = ref.read(kocAktifKanalProvider);
+    final secim = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
+          child: ListView(shrinkWrap: true, children: [
+            ListTile(
+              key: const Key('koc-kanal-ana'),
+              leading: const Icon(Icons.push_pin_rounded),
+              title: const Text('Ana kanal'),
+              subtitle: const Text('Koçun sana sorduğu ve yazdığı yer'),
+              selected: aktif == anaKanal,
+              onTap: () => Navigator.pop(c, anaKanal),
+            ),
+            const Divider(height: 1),
+            for (final k in kanallar)
+              ListTile(
+                key: Key('koc-kanal-${k.id}'),
+                leading: const Icon(Icons.chat_bubble_outline_rounded),
+                title: Text(k.baslik, maxLines: 1, overflow: TextOverflow.ellipsis),
+                selected: aktif == k.id,
+                onTap: () => Navigator.pop(c, k.id),
+                trailing: IconButton(
+                  tooltip: 'Arşivle',
+                  icon: const Icon(Icons.archive_outlined),
+                  onPressed: () => Navigator.pop(c, 'arsiv:${k.id}'),
+                ),
+              ),
+            ListTile(
+              key: const Key('koc-kanal-yeni'),
+              leading: const Icon(Icons.add_comment_outlined),
+              title: const Text('Yeni sohbet'),
+              subtitle: const Text('Aynı veriyi bilir, ayrı konuşma'),
+              onTap: () => Navigator.pop(c, '+'),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (!mounted || secim == null) return;
+    if (secim == '+') {
+      final id = await ref.read(kocKanalDeposuProvider).ekle('Yeni sohbet');
+      ref.read(kocAktifKanalProvider.notifier).sec(id);
+    } else if (secim.startsWith('arsiv:')) {
+      final id = secim.substring(6);
+      await ref.read(kocKanalDeposuProvider).arsivle(id);
+      if (ref.read(kocAktifKanalProvider) == id) ref.read(kocAktifKanalProvider.notifier).sec(anaKanal);
+    } else {
+      ref.read(kocAktifKanalProvider.notifier).sec(secim);
+    }
+  }
+
+  Future<void> _islemGeriAl(KocMesaj m) async {
+    final r = await ref.read(ledgerServiceProvider).undoSession(kocIslemOturumu(m.id));
+    if (!mounted) return;
+    final done = r[UndoResult.done] ?? 0;
+    final conflict = r[UndoResult.conflict] ?? 0;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text([
+        if (done > 0) '$done değişiklik geri alındı',
+        if (conflict > 0) '$conflict tanesini sen sonradan değiştirdiğin için atladım',
+        if (done == 0 && conflict == 0) 'Geri alınacak bir şey kalmadı',
+      ].join('; ')),
+      action: conflict > 0 ? SnackBarAction(label: 'Gör', onPressed: () => context.push(AppRoutes.claudeChanges)) : null,
+    ));
+  }
+
   Future<void> _uzunBas(KocMesaj m, bool gizli) async {
     final secim = await showModalBottomSheet<String>(
       context: context,
@@ -110,10 +186,17 @@ class _KocScreenState extends ConsumerState<KocScreen> {
     final anahtar = ref.watch(claudeKeyMaskProvider);
     final bilgi = ref.watch(kocBilgiGorulduProvider).value;
     final anahtarYok = anahtar.hasValue && anahtar.value == null;
+    final aktifKanal = ref.watch(kocAktifKanalProvider);
+    final kanallar = ref.watch(kocKanallarProvider).value ?? const <KocKanal>[];
+    final kanalAdi = aktifKanal == anaKanal ? 'Ana kanal' : (kanallar.where((k) => k.id == aktifKanal).firstOrNull?.baslik ?? 'Sohbet');
+    final hazir = durum.hazirKanal == aktifKanal ? durum.hazirOturum : null;
 
     final ogeler = <Widget>[
       if (durum.akan.isNotEmpty) _Balon(key: const Key('koc-akan'), metin: onerisizMetin(durum.akan), ahmet: false, akan: true),
       for (final m in mesajlar.reversed)
+        if (m.kaynak == kocIslemKaynagi)
+          _IslemKarti(key: Key('koc-islem-${m.id}'), metin: m.metin, onGeriAl: () => _islemGeriAl(m))
+        else
         GestureDetector(
           key: Key('koc-mesaj-${m.id}'),
           behavior: HitTestBehavior.opaque,
@@ -131,10 +214,26 @@ class _KocScreenState extends ConsumerState<KocScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: const HomeLogoButton(),
-        leadingWidth: HomeLogoButton.width,
-        title: const Text('Koç'),
+        leading: const Padding(padding: EdgeInsets.all(10), child: KocLogo(boyut: 36)),
+        title: InkWell(
+          key: const Key('koc-kanal-sec'),
+          borderRadius: BorderRadius.circular(8),
+          onTap: _kanalSec,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text(kanalAdi, overflow: TextOverflow.ellipsis)),
+              const Icon(Icons.expand_more_rounded),
+            ]),
+          ),
+        ),
         actions: [
+          IconButton(
+            key: const Key('koc-degisiklikler'),
+            tooltip: 'Koçun değişiklikleri',
+            icon: const Icon(Icons.history_rounded),
+            onPressed: () => context.push(AppRoutes.claudeChanges),
+          ),
           IconButton(key: const Key('koc-hakkimda'), tooltip: 'Hakkımda', icon: const Icon(Icons.badge_outlined), onPressed: () => context.push(AppRoutes.kocHakkimda)),
           IconButton(key: const Key('koc-ayarlar'), tooltip: 'Koç ayarları', icon: const Icon(Icons.tune), onPressed: () => context.push(AppRoutes.settings)),
         ],
@@ -188,6 +287,45 @@ class _KocScreenState extends ConsumerState<KocScreen> {
                 Expanded(child: Text('Hakkımda\'ya eklensin mi?\n${o.metin}', style: theme.textTheme.bodyMedium)),
                 TextButton(key: const Key('koc-oneri-gec'), onPressed: () => ref.read(kocSohbetDenetleyiciProvider.notifier).oneriGec(o), child: const Text('Geç')),
                 FilledButton(key: const Key('koc-oneri-ekle'), onPressed: () => ref.read(kocSohbetDenetleyiciProvider.notifier).oneriKabul(o), child: const Text('Ekle')),
+              ]),
+            ),
+          ),
+        if (hazir != null)
+          Card(
+            key: const Key('koc-hazir-oturum'),
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            color: theme.colorScheme.primaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Hazırladığım oturum', style: theme.textTheme.labelLarge),
+                const SizedBox(height: 4),
+                for (final b in hazir.bolumler)
+                  Text('• ${b.label}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  TextButton(
+                    onPressed: () => ref.read(kocSohbetDenetleyiciProvider.notifier).hazirOturumuKapat(),
+                    child: const Text('Vazgeç'),
+                  ),
+                  TextButton(
+                    key: const Key('koc-hazir-duzenle'),
+                    onPressed: () {
+                      ref.read(kocSohbetDenetleyiciProvider.notifier).hazirOturumuKapat();
+                      context.push(AppRoutes.newSession, extra: hazir.bolumler);
+                    },
+                    child: const Text('Düzenle'),
+                  ),
+                  FilledButton.icon(
+                    key: const Key('koc-hazir-basla'),
+                    onPressed: () async {
+                      if (await oturumuBaslat(context, ref, hazir.bolumler)) {
+                        ref.read(kocSohbetDenetleyiciProvider.notifier).hazirOturumuKapat();
+                      }
+                    },
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('BAŞLA'),
+                  ),
+                ]),
               ]),
             ),
           ),
@@ -262,6 +400,38 @@ class _Balon extends StatelessWidget {
           if (yerel) Text('yerel', style: Theme.of(context).textTheme.labelSmall),
           Text(metin + (akan ? ' ▍' : '')),
           if (gizli) Padding(padding: const EdgeInsets.only(top: 4), child: Icon(Icons.lock, key: kilitKey, size: 14)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Koçun bir turda yaptıkları: kısa satırlar ve tek dokunuşla geri alma.
+class _IslemKarti extends StatelessWidget {
+  const _IslemKarti({super.key, required this.metin, required this.onGeriAl});
+  final String metin;
+  final VoidCallback onGeriAl;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 2),
+        padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.85),
+        decoration: BoxDecoration(
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2, right: 6),
+            child: Icon(Icons.task_alt_rounded, size: 16, color: theme.colorScheme.primary),
+          ),
+          Expanded(child: Text(metin, style: theme.textTheme.bodySmall)),
+          TextButton(onPressed: onGeriAl, child: const Text('Geri al')),
         ]),
       ),
     );

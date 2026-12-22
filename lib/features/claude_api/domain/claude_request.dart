@@ -12,6 +12,10 @@ const claudeModel = 'claude-opus-5-5';
 const claudeSonnetModel = 'claude-sonnet-5-5';
 const claudeOpusModel = 'claude-opus-5-5';
 const claudeFableModel = 'claude-fable-5-2';
+
+/// Arka plan işleri (bildirim metinleri, etiket önerisi). Haiku'da sunucu tarafı
+/// `fallbacks` yoktur; istek onsuz gider.
+const claudeHaikuModel = 'claude-haiku-5-5';
 const claudeFallbackBeta = 'server-side-fallback-2026-07-01';
 const claudeDefaultMaxTokens = 64000;
 
@@ -96,11 +100,23 @@ class ClaudeSystemBlock {
   final bool cache;
 }
 
-/// Sohbet mesajı: [role] `user` | `assistant`.
+/// Sohbet mesajı: [role] `user` | `assistant`. [content] düz metin ya da
+/// içerik blokları listesi (araç döngüsü: `tool_use` / `tool_result`).
 class ClaudeChatMessage {
   const ClaudeChatMessage(this.role, this.content);
   final String role;
-  final String content;
+  final Object content;
+}
+
+/// İstemci aracı tanımı. Konuşma boyunca DEĞİŞTİRİLMEZ (araç listesi değişirse
+/// önbellek ve önceki düşünme blokları geçersiz olur).
+class ClaudeToolDef {
+  const ClaudeToolDef({required this.name, required this.description, required this.inputSchema});
+  final String name;
+  final String description;
+  final Map<String, Object?> inputSchema;
+
+  Map<String, Object?> toJson() => {'name': name, 'description': description, 'input_schema': inputSchema};
 }
 
 /// Çok mesajlı, sistem bloklu istek (koç sohbeti). [buildClaudeRequest] gibi
@@ -112,6 +128,7 @@ ClaudeRequest buildClaudeChatRequest({
   required String model,
   required List<ClaudeSystemBlock> system,
   required List<ClaudeChatMessage> messages,
+  List<ClaudeToolDef> tools = const [],
   int maxTokens = 2048,
   bool stream = true,
   String effort = 'medium',
@@ -123,6 +140,7 @@ ClaudeRequest buildClaudeChatRequest({
     'stream': stream,
     'output_config': {'effort': effort},
     if (fallback) 'fallbacks': 'default',
+    if (tools.isNotEmpty) 'tools': [for (final t in tools) t.toJson()],
     if (system.isNotEmpty)
       'system': [
         for (var i = 0; i < system.length; i++)
