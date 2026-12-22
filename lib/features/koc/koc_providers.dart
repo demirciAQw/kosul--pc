@@ -252,8 +252,14 @@ final ikinciGorusModelProvider = Provider<CoachModel>((ref) {
 });
 
 class KocSohbetDurumu {
-  const KocSohbetDurumu({this.gonderiyor = false, this.akan = '', this.hata, this.oneriler = const [], this.hazirOturum, this.hazirKanal});
+  const KocSohbetDurumu({this.gonderiyor = false, this.akan = '', this.hata, this.oneriler = const [], this.hazirOturum, this.hazirKanal, this.adim, this.yenidenDenenir = false});
   final bool gonderiyor;
+
+  /// Koç çalışırken kısa durum satırı ("Fotoğrafa bakıyor…"); metin akarken null.
+  final String? adim;
+
+  /// Son tur yarıda kaldı ve "Yeniden dene" kaldığı yerden sürdürebilir.
+  final bool yenidenDenenir;
 
   /// Akıtılan yanıtın şimdiye kadarki metni (bitince boşalır, mesaj depoya yazılır).
   final String akan;
@@ -273,8 +279,12 @@ class KocSohbetDurumu {
     List<HakkimdaOneri>? oneriler,
     HazirOturum? Function()? hazirOturum,
     String? Function()? hazirKanal,
+    String? Function()? adim,
+    bool? yenidenDenenir,
   }) =>
       KocSohbetDurumu(
+        adim: adim != null ? adim() : this.adim,
+        yenidenDenenir: yenidenDenenir ?? this.yenidenDenenir,
         gonderiyor: gonderiyor ?? this.gonderiyor,
         akan: akan ?? this.akan,
         hata: hata != null ? hata() : this.hata,
@@ -285,6 +295,7 @@ class KocSohbetDurumu {
 }
 
 String _hataMetni(Object e) => switch (e) {
+      KocYarimKaldi(neden: ClaudeApiException x) => '${x.message} Yapılanlar kaydedildi; Yeniden dene kaldığı yerden sürdürür.',
       ClaudeApiException x => x.message,
       _ => 'Beklenmeyen bir hata oldu.',
     };
@@ -365,8 +376,9 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final String? aktif = ref.read(kocAktifKanalProvider);
     final String k = kanal ?? aktif ?? anaKanal;
     final sohbet = ref.read(kocSohbetDeposuProvider);
-    // Çift gönderim: bayrak İLK await'ten önce kurulur.
-    state = state.copyWith(gonderiyor: true, akan: '', hata: () => null);
+    // Çift gönderim: bayrak İLK await'ten önce kurulur. Yeni mesaj, yarıda kalan turu bırakır.
+    _bekleyen = null;
+    state = state.copyWith(gonderiyor: true, akan: '', hata: () => null, yenidenDenenir: false, adim: () => 'Düşünüyor…');
     try {
       await sohbet.ekle(rol: 'ahmet', metin: t, kanal: k, ekler: ekler);
       if (k != anaKanal) await ref.read(kocKanalDeposuProvider).dokun(k);
@@ -399,28 +411,72 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
         araclar: kocAracTanimlari,
         aracCalistir: (ad, girdi) => yurutucu.calistir(ad, girdi, oturum: kocIslemOturumu(islemId)),
       );
-      final yanit = await ref.read(coachModelProvider).yanitla(istek, onText: (p) => state = state.copyWith(akan: state.akan + p));
-      await ref.read(kocKullanimDeposuProvider).ekle(yanit.token);
-      await araclar.gunlugeYaz('sohbet', turler: const ['sohbet', 'hakkimda'], adet: {'mesaj': istek.mesajlar.length});
-      final ayiklanan = hakkimdaOnerileriniAyikla(yanit.metin);
-      var govde = ayiklanan.metin;
-      if (yanit.reddedildi && govde.isEmpty) govde = 'Claude bu isteği yanıtlamadı.';
-      if (yanit.kesildi) govde = '$govde\n(yanıt uzunluk sınırında kesildi)';
-      if (govde.isNotEmpty) {
-        await sohbet.ekle(rol: 'koc', metin: govde, kaynak: yanit.kaynak, model: yanit.model, kanal: k);
-      }
-      if (yanit.islemler.isNotEmpty) {
-        await sohbet.ekle(rol: 'koc', metin: [for (final i in yanit.islemler) '• $i'].join('\n'), kaynak: kocIslemKaynagi, id: islemId, kanal: k);
-      }
-      final hazir = yurutucu.hazirOturum;
-      if (hazir != null) state = state.copyWith(hazirOturum: () => hazir, hazirKanal: () => k);
-      // Öneri yalnız listede bekler; depoya yazmak için oneriKabul gerekir.
-      state = state.copyWith(oneriler: [...state.oneriler, ...ayiklanan.oneriler]);
+      _bekleyen = _BekleyenTur(istek: istek, kanal: k, islemId: islemId, yurutucu: yurutucu, araclar: araclar);
+      await _calistir();
     } catch (e) {
       state = state.copyWith(hata: () => _hataMetni(e));
     } finally {
-      state = state.copyWith(gonderiyor: false, akan: '');
+      state = state.copyWith(gonderiyor: false, akan: '', adim: () => null);
     }
+  }
+
+  /// Yarıda kalan son turu kaldığı döngüden sürdürür (yeni mesaj YAZMAZ, çalışmış araçlar
+  /// yeniden çalışmaz).
+  Future<void> yenidenDene() async {
+    final b = _bekleyen;
+    if (b == null || b.devam == null || state.gonderiyor) return;
+    state = state.copyWith(gonderiyor: true, akan: b.devam!.yazilan, hata: () => null, yenidenDenenir: false);
+    try {
+      await _calistir();
+    } catch (e) {
+      state = state.copyWith(hata: () => _hataMetni(e));
+    } finally {
+      state = state.copyWith(gonderiyor: false, akan: '', adim: () => null);
+    }
+  }
+
+  _BekleyenTur? _bekleyen;
+
+  Future<void> _calistir() async {
+    final b = _bekleyen!;
+    final sohbet = ref.read(kocSohbetDeposuProvider);
+    final KocYanit yanit;
+    try {
+      yanit = await ref.read(coachModelProvider).yanitla(
+            b.istek,
+            devam: b.devam,
+            onText: (p) => state = state.copyWith(akan: state.akan + p),
+            onSifirla: (m) => state = state.copyWith(akan: m),
+            onAdim: (a) => state = state.copyWith(adim: () => a),
+          );
+    } on KocYarimKaldi catch (e) {
+      b.devam = e.devam;
+      // Bu ana kadar yapılanlar görünür kalsın ("geri al" da çalışsın); bitince satır tamamlanır.
+      if (e.devam.islemler.isNotEmpty) {
+        await sohbet.ekleYaDaGuncelle(
+            id: b.islemId, rol: 'koc', metin: [for (final i in e.devam.islemler) '• $i'].join('\n'), kaynak: kocIslemKaynagi, kanal: b.kanal);
+      }
+      state = state.copyWith(yenidenDenenir: true);
+      rethrow;
+    }
+    _bekleyen = null;
+    await ref.read(kocKullanimDeposuProvider).ekle(yanit.token);
+    await b.araclar.gunlugeYaz('sohbet', turler: const ['sohbet', 'hakkimda'], adet: {'mesaj': b.istek.mesajlar.length});
+    final ayiklanan = hakkimdaOnerileriniAyikla(yanit.metin);
+    var govde = ayiklanan.metin;
+    if (yanit.reddedildi && govde.isEmpty) govde = 'Claude bu isteği yanıtlamadı.';
+    if (yanit.kesildi) govde = '$govde\n(yanıt uzunluk sınırında kesildi)';
+    if (govde.isNotEmpty) {
+      await sohbet.ekle(rol: 'koc', metin: govde, kaynak: yanit.kaynak, model: yanit.model, kanal: b.kanal);
+    }
+    if (yanit.islemler.isNotEmpty) {
+      await sohbet.ekleYaDaGuncelle(
+          id: b.islemId, rol: 'koc', metin: [for (final i in yanit.islemler) '• $i'].join('\n'), kaynak: kocIslemKaynagi, kanal: b.kanal);
+    }
+    final hazir = b.yurutucu.hazirOturum;
+    if (hazir != null) state = state.copyWith(hazirOturum: () => hazir, hazirKanal: () => b.kanal);
+    // Öneri yalnız listede bekler; depoya yazmak için oneriKabul gerekir.
+    state = state.copyWith(oneriler: [...state.oneriler, ...ayiklanan.oneriler]);
   }
 
   /// Onay: satırı "Hakkımda"ya ekler (kaynak koc).
@@ -468,6 +524,16 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       state = state.copyWith(gonderiyor: false, akan: '');
     }
   }
+}
+
+class _BekleyenTur {
+  _BekleyenTur({required this.istek, required this.kanal, required this.islemId, required this.yurutucu, required this.araclar});
+  final KocIstek istek;
+  final String kanal;
+  final String islemId;
+  final KocAracYurutucu yurutucu;
+  final KocAraclari araclar;
+  KocDevam? devam;
 }
 
 final kocSohbetDenetleyiciProvider = NotifierProvider<KocSohbetDenetleyici, KocSohbetDurumu>(KocSohbetDenetleyici.new);

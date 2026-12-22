@@ -1,6 +1,7 @@
 /// Ekran süresi (UsageStats) için Android yaması.
 ///
-/// Kanal `kocum/ekran`: `izinVarMi`, `izinAc` (Ayarlar > Kullanım erişimi), `kullanim`
+/// Kanal `kocum/ekran`: `izinVarMi`, `izinAc` (Ayarlar > Kullanım erişimi), `uygulamaBilgisi`
+/// (Koçum'un uygulama bilgisi sayfası: kısıtlı ayarlar), `kullanim`
 /// ({bas, bit} epoch ms → [{paket, ad, ms}]). Telefonun KENDİ kullanım kaydını okur;
 /// arka planda servis çalışmaz, ağ yok. İzin (PACKAGE_USAGE_STATS) kullanıcı Ayarlar'dan
 /// verir. Uygulama adları için tüm paketleri görme izni İSTENMEZ: görünmeyen uygulamanın
@@ -44,6 +45,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
@@ -89,6 +91,15 @@ class KocumEkranPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "izinAc" -> {
                 try {
                     c.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    result.success(true)
+                } catch (e: Exception) {
+                    result.success(false)
+                }
+            }
+            "uygulamaBilgisi" -> {
+                try {
+                    val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))
+                    c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     result.success(true)
                 } catch (e: Exception) {
                     result.success(false)

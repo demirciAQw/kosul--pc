@@ -33,6 +33,17 @@ class AndroidEkranSuresi implements EkranSuresiKaynagi {
   }
 
   @override
+  Future<bool> uygulamaBilgisiAc() async {
+    try {
+      return await _kanal.invokeMethod<bool>('uygulamaBilgisi') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  @override
   Future<List<UygulamaSuresi>?> kullanim(DateTime bas, DateTime bit) async {
     try {
       final r = await _kanal.invokeListMethod<Object?>('kullanim', {'bas': bas.millisecondsSinceEpoch, 'bit': bit.millisecondsSinceEpoch});

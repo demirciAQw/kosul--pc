@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show HttpException;
 
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -19,10 +20,22 @@ const key = ApiKey('sk-ant-api03-SIRRIN-TAMAMI-1234567890abcd');
 class _Transport implements ClaudeTransport {
   _Transport(this.metin);
   String metin;
+
+  /// Bu kadar istek, akış yarıdayken kopar (yeniden dene testleri).
+  int kopacak = 0;
   final istekler = <Map<String, dynamic>>[];
   @override
   Future<ClaudeHttpResponse> send(ClaudeRequest request, {required Duration connectTimeout}) async {
     istekler.add(jsonDecode(request.body) as Map<String, dynamic>);
+    if (kopacak > 0) {
+      kopacak--;
+      Stream<List<int>> kopuk() async* {
+        yield utf8.encode('event: message_start\ndata: {"type":"message_start","message":{"model":"claude-sonnet-5-5"}}\n\n');
+        throw const HttpException('Connection closed while receiving data');
+      }
+
+      return ClaudeHttpResponse(status: 200, headers: const {'request-id': 'req_kopma'}, body: kopuk());
+    }
     String ev(String n, Object o) => 'event: $n\ndata: ${jsonEncode(o)}\n\n';
     final body = ev('message_start', {'type': 'message_start', 'message': {'model': 'claude-sonnet-5-5', 'usage': {'input_tokens': 100, 'output_tokens': 1, 'cache_creation_input_tokens': 10, 'cache_read_input_tokens': 5}}}) +
         ev('content_block_delta', {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': metin}}) +
@@ -175,4 +188,32 @@ void main() {
     expect(tr.istekler, hasLength(1));
     expect([for (final m in await mesajlar()) m.$1], ['ahmet', 'koc']);
   });
+
+  test('akış koparsa: hata ve Yeniden dene; yeniden dene YENİ mesaj yazmadan sürer', () async {
+    tr.kopacak = 3; // ilk istek + 2 kendiliğinden deneme
+    await ctl().gonder('Selam koç');
+    final d = c.read(kocSohbetDenetleyiciProvider);
+    expect(d.yenidenDenenir, isTrue);
+    expect(d.hata, contains('koptu'));
+    expect(d.hata, isNot(contains('internet')));
+    expect(await mesajlar(), [('ahmet', 'ben', 'Selam koç')]);
+    expect(tr.istekler, hasLength(3));
+
+    await ctl().yenidenDene();
+    expect(await mesajlar(), [('ahmet', 'ben', 'Selam koç'), ('koc', 'claude', 'Merhaba Ahmet.')]);
+    expect(tr.istekler, hasLength(4));
+    expect((tr.istekler.last['messages'] as List).last['content'], 'Selam koç');
+    final son = c.read(kocSohbetDenetleyiciProvider);
+    expect((son.yenidenDenenir, son.hata, son.gonderiyor), (false, null, false));
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
+  test('yeni mesaj yazılınca yarıda kalan tur bırakılır', () async {
+    tr.kopacak = 3;
+    await ctl().gonder('Birinci');
+    expect(c.read(kocSohbetDenetleyiciProvider).yenidenDenenir, isTrue);
+    await ctl().gonder('İkinci');
+    expect(c.read(kocSohbetDenetleyiciProvider).yenidenDenenir, isFalse);
+    await ctl().yenidenDene(); // bekleyen yok: istek gitmez
+    expect(tr.istekler, hasLength(4));
+  }, timeout: const Timeout(Duration(seconds: 30)));
 }

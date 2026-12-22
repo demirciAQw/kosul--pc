@@ -132,7 +132,49 @@ class KocYanit {
   final List<String> islemler;
 }
 
+/// Yarıda kalan bir turun o ana kadarki hali: tamamlanmış araç döngüleri (asistan turu + araç
+/// sonuçları), yazılan metin parçaları ve yapılan işlemler. Aynı [KocIstek] ile `yanitla(devam:)`
+/// çağrılınca KALDIĞI DÖNGÜDEN sürer; çalışmış araçlar yeniden çalışmaz.
+class KocDevam {
+  KocDevam();
+  final List<ClaudeChatMessage> ek = [];
+  final List<String> metinler = [];
+  final List<String> islemler = [];
+  int dongu = 0;
+  int input = 0, output = 0, cacheRead = 0, cacheCreation = 0;
+
+  /// Ekranda şimdiye kadar akmış (tamamlanmış döngülerin) metni.
+  String get yazilan => metinler.join('\n\n');
+}
+
+/// Akış birkaç denemeye rağmen koptu. [neden] kullanıcıya gösterilen hata, [devam] sürdürme durumu.
+class KocYarimKaldi implements Exception {
+  const KocYarimKaldi(this.neden, this.devam);
+  final Object neden;
+  final KocDevam devam;
+
+  @override
+  String toString() => 'KocYarimKaldi($neden, döngü ${devam.dongu}, işlem ${devam.islemler.length})';
+}
+
+/// Koç çalışırken ekranda gösterilen kısa adım (araç adından). Gizli kayıtlar (çizelge, takip,
+/// okul) ve okuma araçları "düşünüyor" olarak görünür: ne kaydettiği ekrana dökülmez.
+String kocAdimEtiketi(String aracAdi) => switch (aracAdi) {
+      'takvim_ekle' || 'takvim_toplu_ekle' || 'takvim_guncelle' => 'Takvimi düzenliyor…',
+      'kitap_ekle' => 'Kitap ekliyor…',
+      'yapilacak_ekle' || 'yapilacak_guncelle' => 'Yapılacakları düzenliyor…',
+      'not_ekle' || 'not_duzenle' => 'Not alıyor…',
+      'soru_ac' => 'Fotoğrafa bakıyor…',
+      'oturum_hazirla' => 'Oturumu hazırlıyor…',
+      _ => 'Düşünüyor…',
+    };
+
 abstract class CoachModel {
   String get kaynak;
-  Future<KocYanit> yanitla(KocIstek istek, {void Function(String parca)? onText});
+
+  /// [onText]: yeni metin parçası. [onSifirla]: yarıda kalan döngü yeniden denendi; ekrandaki akan
+  /// metin verilen metne dönmeli. [onAdim]: kısa durum satırı (null: metin akıyor).
+  /// [devam]: [KocYarimKaldi] ile dönen durumdan sürdür.
+  Future<KocYanit> yanitla(KocIstek istek,
+      {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocDevam? devam});
 }

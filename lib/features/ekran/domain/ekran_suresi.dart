@@ -24,6 +24,9 @@ abstract interface class EkranSuresiKaynagi {
   /// Kullanım erişimi ayarını açar (Ahmet izni orada verir).
   Future<bool> izinAc();
 
+  /// Koçum'un "Uygulama bilgisi" sayfasını açar (Android 13+ kısıtlı ayarlar buradan açılır).
+  Future<bool> uygulamaBilgisiAc();
+
   /// Aralıktaki ön plan süreleri (30 sn altı ve Koçum hariç). İzin yoksa null.
   Future<List<UygulamaSuresi>?> kullanim(DateTime bas, DateTime bit);
 }
@@ -37,6 +40,8 @@ class OlcumsuzEkranSuresi implements EkranSuresiKaynagi {
   Future<bool> izinVarMi() async => false;
   @override
   Future<bool> izinAc() async => false;
+  @override
+  Future<bool> uygulamaBilgisiAc() async => false;
   @override
   Future<List<UygulamaSuresi>?> kullanim(DateTime bas, DateTime bit) async => null;
 }

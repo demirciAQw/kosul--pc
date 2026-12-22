@@ -77,6 +77,20 @@ jobs:
       - name: Yan yana deneme APK derle
         run: flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }} --android-project-arg yanYana=true
 
+      # Iki APK'de de ekran suresi izni (PACKAGE_USAGE_STATS) ve internet izni gercekten var mi.
+      - name: APK izinlerini denetle
+        run: |
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          for apk in "$RUNNER_TEMP/kocum.apk" build/app/outputs/flutter-apk/app-release.apk; do
+            echo "== $apk"
+            "$AAPT2" dump badging "$apk" | grep -E "^package:|^application-label:" || true
+            izinler="$("$AAPT2" dump permissions "$apk")"
+            echo "$izinler"
+            for izin in android.permission.PACKAGE_USAGE_STATS android.permission.INTERNET; do
+              echo "$izinler" | grep -q "$izin" || { echo "::error::$apk icinde $izin yok"; exit 1; }
+            done
+          done
+
       - uses: actions/upload-artifact@v4
         with:
           name: kocum-apk

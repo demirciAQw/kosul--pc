@@ -13,18 +13,39 @@ const kocAracDongusuSiniri = 8;
 /// dahil) OLDUĞU GİBİ ve tüm `tool_result` blokları TEK kullanıcı mesajında geri gönderilir.
 /// Araçlar yalnız `stop_reason == tool_use` iken ve girdileri sağlam ayrıştıysa çalışır.
 class ClaudeCoachModel implements CoachModel {
-  ClaudeCoachModel({required this.client, required this.anahtar, this.model = KocModelSecimi.sonnet, this.maxTokens = 4096, this.effort = 'medium'});
+  ClaudeCoachModel({
+    required this.client,
+    required this.anahtar,
+    this.model = KocModelSecimi.sonnet,
+    this.maxTokens = 16000,
+    this.effort = 'medium',
+    this.bekle = _bekle,
+    this.otomatikDeneme = const [Duration(seconds: 1), Duration(seconds: 3)],
+  });
 
   final ClaudeClient client;
   final Future<ApiKey?> Function() anahtar;
   final KocModelSecimi model;
+
+  /// Bir döngüdeki en çok çıktı (düşünme + metin + araç girdisi). Ders programı gibi uzun
+  /// araç girdileri 4096'ya sığmıyordu.
   final int maxTokens;
   final String effort;
+
+  /// Kopan döngü kendiliğinden bu aralıklarla yeniden denenir; sonra [KocYarimKaldi] atılır.
+  final List<Duration> otomatikDeneme;
+
+  /// Testte beklemesiz.
+  final Future<void> Function(Duration) bekle;
+
+  static Future<void> _bekle(Duration d) => Future<void>.delayed(d);
 
   @override
   String get kaynak => 'claude';
 
   /// İstek gövdesi (testte denetlenir). [ekMesajlar]: araç döngüsünün biriktirdiği turlar.
+  /// Konuşma da önbelleğe girer (`cache_control` üst düzeyde): araç döngüsünün her turunda
+  /// fotoğraf ve geçmiş baştan işlenmez.
   ClaudeRequest istekKur(ApiKey key, KocIstek istek, {List<ClaudeChatMessage> ekMesajlar = const []}) => buildClaudeChatRequest(
         key: key,
         model: model.modelKimligi,
@@ -39,36 +60,61 @@ class ClaudeCoachModel implements CoachModel {
         tools: istek.araclar,
         maxTokens: maxTokens,
         effort: effort,
+        cacheMessages: true,
       );
 
+  static bool _yenidenDenenir(ClaudeApiException e) =>
+      e.kind == ClaudeErrorKind.network ||
+      e.kind == ClaudeErrorKind.stream ||
+      e.kind == ClaudeErrorKind.timeout ||
+      e.kind == ClaudeErrorKind.overloaded ||
+      e.kind == ClaudeErrorKind.server;
+
   @override
-  Future<KocYanit> yanitla(KocIstek istek, {void Function(String parca)? onText}) async {
+  Future<KocYanit> yanitla(KocIstek istek,
+      {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocDevam? devam}) async {
     final key = await anahtar();
     if (key == null) throw const ClaudeApiException(ClaudeErrorKind.invalidKey);
-    final ek = <ClaudeChatMessage>[];
-    final metinler = <String>[];
-    final islemler = <String>[];
-    var input = 0, output = 0, cacheRead = 0, cacheCreation = 0;
+    final d = devam ?? KocDevam();
+    if (devam != null) onSifirla?.call(d.yazilan);
     ClaudeReply? reply;
-    for (var dongu = 0; dongu < kocAracDongusuSiniri; dongu++) {
-      // İkinci ve sonraki parçalar ekranda yeni paragrafla başlasın.
-      var ilk = true;
-      reply = await client.send(istekKur(key, istek, ekMesajlar: ek), onText: (p) {
-        if (ilk && metinler.isNotEmpty && onText != null) onText('\n\n');
-        ilk = false;
-        onText?.call(p);
-      });
-      final u = reply.usage;
-      if (u != null) {
-        input += u.inputTokens;
-        output += u.outputTokens;
-        cacheRead += u.cacheReadInputTokens;
-        cacheCreation += u.cacheCreationInputTokens;
+    onAdim?.call(istek.mesajlar.isNotEmpty && istek.mesajlar.last.gorseller.isNotEmpty && d.dongu == 0 ? 'Fotoğrafa bakıyor…' : 'Düşünüyor…');
+    while (d.dongu < kocAracDongusuSiniri) {
+      // Bu döngü: kopma olursa (araçlar henüz çalışmamıştır) aynı istek yeniden gider.
+      for (var deneme = 0;; deneme++) {
+        var ilk = true;
+        try {
+          reply = await client.send(istekKur(key, istek, ekMesajlar: d.ek), onText: (p) {
+            if (ilk) {
+              if (d.metinler.isNotEmpty) onText?.call('\n\n');
+              onAdim?.call(null);
+            }
+            ilk = false;
+            onText?.call(p);
+          });
+          break;
+        } on ClaudeApiException catch (e) {
+          if (!_yenidenDenenir(e)) rethrow;
+          // Yarım akan metin ekrandan geri alınır; tamamlanmış döngüler kalır.
+          onSifirla?.call(d.yazilan);
+          if (deneme >= otomatikDeneme.length) throw KocYarimKaldi(e, d);
+          onAdim?.call('Bağlantı koptu, yeniden deniyor…');
+          await bekle(otomatikDeneme[deneme]);
+        }
       }
-      if (reply.text.trim().isNotEmpty) metinler.add(reply.text.trim());
-      if (reply.stopReason != 'tool_use' || reply.toolUses.isEmpty) break;
+      final r = reply!;
+      final u = r.usage;
+      if (u != null) {
+        d.input += u.inputTokens;
+        d.output += u.outputTokens;
+        d.cacheRead += u.cacheReadInputTokens;
+        d.cacheCreation += u.cacheCreationInputTokens;
+      }
+      if (r.text.trim().isNotEmpty) d.metinler.add(r.text.trim());
+      if (r.stopReason != 'tool_use' || r.toolUses.isEmpty) break;
       final sonuclar = <Map<String, Object?>>[];
-      for (final t in reply.toolUses) {
+      for (final t in r.toolUses) {
+        onAdim?.call(kocAdimEtiketi(t.name));
         final KocAracCevabi c;
         if (t.inputError) {
           c = const KocAracCevabi('Araç girdisi bozuk JSON; tekrar dene.', hata: true);
@@ -77,7 +123,7 @@ class ClaudeCoachModel implements CoachModel {
         } else {
           c = await istek.aracCalistir!(t.name, t.input);
         }
-        if (!c.hata && c.ozet != null) islemler.add(c.ozet!);
+        if (!c.hata && c.ozet != null) d.islemler.add(c.ozet!);
         sonuclar.add({
           'type': 'tool_result',
           'tool_use_id': t.id,
@@ -85,19 +131,23 @@ class ClaudeCoachModel implements CoachModel {
           if (c.hata) 'is_error': true,
         });
       }
-      ek
-        ..add(ClaudeChatMessage('assistant', reply.blocks))
+      // Asistan turu ve sonuçları BİRLİKTE eklenir: kopma bu satırdan önce olursa döngü
+      // yeniden çalışmaz (araçlar çalıştı), sonra olursa bir sonraki döngüden sürer.
+      d.ek
+        ..add(ClaudeChatMessage('assistant', r.blocks))
         ..add(ClaudeChatMessage('user', sonuclar));
+      d.dongu++;
+      onAdim?.call('Düşünüyor…');
     }
-    final r = reply!;
+    final son = reply;
     return KocYanit(
-      metin: metinler.join('\n\n'),
-      model: r.model ?? model.modelKimligi,
+      metin: d.metinler.join('\n\n'),
+      model: son?.model ?? model.modelKimligi,
       kaynak: kaynak,
-      token: KocToken(input: input, output: output, cacheRead: cacheRead, cacheCreation: cacheCreation),
-      reddedildi: r.refused,
-      kesildi: r.truncated,
-      islemler: islemler,
+      token: KocToken(input: d.input, output: d.output, cacheRead: d.cacheRead, cacheCreation: d.cacheCreation),
+      reddedildi: son?.refused ?? false,
+      kesildi: son?.truncated ?? false,
+      islemler: d.islemler,
     );
   }
 }

@@ -63,5 +63,14 @@ class KocSohbetDeposu {
     return q.watch().map((rows) => [for (final r in rows) _mesaj(r)]);
   }
 
+  /// Mesaj varsa metnini değiştirir, yoksa ekler (yarıda kalan turun işlem satırı sürdürülünce
+  /// tamamlanır). Dönen: yeni eklendiyse true.
+  Future<bool> ekleYaDaGuncelle({required String id, required String rol, required String metin, String kaynak = 'ben', String kanal = anaKanal}) async {
+    final n = await (_db.update(_db.kocSohbet)..where((s) => s.id.equals(id))).write(KocSohbetCompanion(metin: Value(metin)));
+    if (n > 0) return false;
+    await ekle(rol: rol, metin: metin, kaynak: kaynak, id: id, kanal: kanal);
+    return true;
+  }
+
   Future<void> sil(String id) => (_db.delete(_db.kocSohbet)..where((s) => s.id.equals(id))).go();
 }

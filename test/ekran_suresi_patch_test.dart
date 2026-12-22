@@ -34,6 +34,9 @@ void main() {
     expect(k, contains('OPSTR_GET_USAGE_STATS'));
     expect(k, contains('"izinVarMi"'));
     expect(k, contains('"kullanim"'));
+    // Kısıtlı ayarlar (Android 13+) için Koçum'un uygulama bilgisi sayfası.
+    expect(k, contains('"uygulamaBilgisi"'));
+    expect(k, contains('ACTION_APPLICATION_DETAILS_SETTINGS'));
     expect(k.contains(r'$'), isFalse);
     expect(k.contains('Log.'), isFalse);
     expect(k.contains('QUERY_ALL_PACKAGES'), isFalse);

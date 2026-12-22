@@ -85,6 +85,7 @@ class KocAracYurutucu {
     'yapilacak_ekle',
     'yapilacak_guncelle',
     'takvim_ekle',
+    'takvim_toplu_ekle',
     'takvim_guncelle',
     'etiket_ekle',
     'silme_oner',
@@ -118,6 +119,38 @@ class KocAracYurutucu {
     } on NoteException catch (e) {
       return KocAracCevabi('Not kaydedilemedi: $e', hata: true);
     }
+  }
+
+  /// `takvim_toplu_ekle` bir çağrıda en çok bu kadar kalem alır (bir haftalık ders programı sığar).
+  static const enCokTopluTakvim = 80;
+
+  _TakvimOgesi _takvimOgesi(Map<String, Object?> g) {
+    final bas = saatCoz(_s(g, 'baslangic', zorunlu: true));
+    final bit = saatCoz(_s(g, 'bitis', zorunlu: true));
+    if (bas == null || bit == null) throw ArgumentError('Saat SS:DD olmalı.');
+    final gunler = _gunler(g['gunler']);
+    if (gunler.isEmpty) throw ArgumentError('En az bir gün gerekli.');
+    return _TakvimOgesi(
+      tur: TakvimTuru.coz(_s(g, 'tur')),
+      baslik: _s(g, 'baslik', zorunlu: true),
+      gunler: gunMaskesi(gunler),
+      bas: bas,
+      bit: bit,
+      yer: _sOrNull(g, 'yer'),
+      foto: _s(g, 'kaynak') == 'fotograf',
+    );
+  }
+
+  /// Aynı tür, başlık, gün ve saatte kalem varsa YAZMAZ: yarıda kalıp yeniden denenen tur
+  /// takvimi ikiye katlamaz.
+  Future<({String id, bool yeni})> _takvimEkle(_TakvimOgesi o, List<TakvimKalemi> mevcut) async {
+    for (final k in mevcut) {
+      if (k.tur == o.tur && k.baslik.trim().toLowerCase() == o.baslik.toLowerCase() && k.gunler == o.gunler && k.baslangicDk == o.bas && k.bitisDk == o.bit) {
+        return (id: k.id, yeni: false);
+      }
+    }
+    final id = await takvim.ekle(tur: o.tur, baslik: o.baslik, gunler: o.gunler, baslangicDk: o.bas, bitisDk: o.bit, yer: o.yer, kaynak: o.foto ? 'foto' : 'koc');
+    return (id: id, yeni: true);
   }
 
   static String _s(Map<String, Object?> g, String k, {bool zorunlu = false}) {
@@ -450,24 +483,38 @@ class KocAracYurutucu {
         );
         return KocAracCevabi('Güncellendi: $id', ozet: durum == 'bitti' ? 'Bitti işaretledim: ${eski.baslik}' : 'Güncelledim: ${eski.baslik}');
       case 'takvim_ekle':
-        final bas = saatCoz(_s(g, 'baslangic', zorunlu: true));
-        final bit = saatCoz(_s(g, 'bitis', zorunlu: true));
-        if (bas == null || bit == null) throw ArgumentError('Saat SS:DD olmalı.');
-        final gunler = _gunler(g['gunler']);
-        if (gunler.isEmpty) throw ArgumentError('En az bir gün gerekli.');
-        final baslik = _s(g, 'baslik', zorunlu: true);
-        final tur = TakvimTuru.coz(_s(g, 'tur'));
-        final id = await takvim.ekle(
-          tur: tur,
-          baslik: baslik,
-          gunler: gunMaskesi(gunler),
-          baslangicDk: bas,
-          bitisDk: bit,
-          yer: _sOrNull(g, 'yer'),
-          kaynak: _s(g, 'kaynak') == 'fotograf' ? 'foto' : 'koc',
-        );
-        return KocAracCevabi('Eklendi: $id',
-            ozet: 'Takvime ekledim: ${tur.ad} · $baslik, ${gunlerMetni(gunMaskesi(gunler))} ${saatMetni(bas)}–${saatMetni(bit)}');
+        final o = _takvimOgesi(g);
+        final r = await _takvimEkle(o, await takvim.hepsi());
+        return KocAracCevabi(r.yeni ? 'Eklendi: ${r.id}' : 'Zaten vardı, eklenmedi: ${r.id}',
+            ozet: r.yeni ? 'Takvime ekledim: ${o.tur.ad} · ${o.baslik}, ${gunlerMetni(o.gunler)} ${saatMetni(o.bas)}–${saatMetni(o.bit)}' : null);
+      case 'takvim_toplu_ekle':
+        final ham = g['ogeler'];
+        if (ham is! List || ham.isEmpty) throw ArgumentError('"ogeler" en az bir kalem içermeli.');
+        if (ham.length > enCokTopluTakvim) throw ArgumentError('Bir seferde en çok $enCokTopluTakvim kalem.');
+        // Önce HEPSİ denetlenir: biri bozuksa hiçbiri yazılmaz.
+        final ogeler = <_TakvimOgesi>[];
+        for (var i = 0; i < ham.length; i++) {
+          final x = ham[i];
+          if (x is! Map) throw ArgumentError('${i + 1}. kalem nesne değil.');
+          try {
+            ogeler.add(_takvimOgesi(x.cast<String, Object?>()));
+          } on ArgumentError catch (e) {
+            throw ArgumentError('${i + 1}. kalem: ${e.message}');
+          }
+        }
+        final mevcut = await takvim.hepsi();
+        var yeni = 0, vardi = 0;
+        for (final o in ogeler) {
+          final r = await _takvimEkle(o, mevcut);
+          if (r.yeni) {
+            yeni++;
+            mevcut.add(TakvimKalemi(id: r.id, tur: o.tur, baslik: o.baslik, gunler: o.gunler, baslangicDk: o.bas, bitisDk: o.bit, yer: o.yer));
+          } else {
+            vardi++;
+          }
+        }
+        return KocAracCevabi('Eklenen: $yeni, zaten vardı: $vardi.',
+            ozet: yeni == 0 ? null : 'Takvime $yeni kalem ekledim${vardi > 0 ? ' ($vardi kalem zaten vardı)' : ''}');
       case 'takvim_guncelle':
         final id = _s(g, 'id', zorunlu: true);
         final eski = await takvim.bul(id);
@@ -713,4 +760,15 @@ class _MedyaYok implements MediaStorage {
   Future<void> delete(String relativePath) async {}
   @override
   Future<void> discardTemp(String? absolutePath) async {}
+}
+
+class _TakvimOgesi {
+  const _TakvimOgesi({required this.tur, required this.baslik, required this.gunler, required this.bas, required this.bit, this.yer, this.foto = false});
+  final TakvimTuru tur;
+  final String baslik;
+  final int gunler;
+  final int bas;
+  final int bit;
+  final String? yer;
+  final bool foto;
 }

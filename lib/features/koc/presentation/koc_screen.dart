@@ -101,7 +101,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
     final medya = ref.read(mediaStorageProvider);
     setState(() => _ekYukleniyor = true);
     try {
-      final secilen = await ImagePicker().pickImage(source: kaynak, maxWidth: 1800, maxHeight: 1800, imageQuality: 82, requestFullMetadata: false);
+      final secilen = await ImagePicker().pickImage(source: kaynak, maxWidth: kocFotoKenar, maxHeight: kocFotoKenar, imageQuality: 80, requestFullMetadata: false);
       if (secilen == null) return;
       final yol = await medya.importFile(secilen.path, bucket: 'koc');
       await medya.discardTemp(secilen.path);
@@ -247,6 +247,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
     final hazir = durum.hazirKanal == aktifKanal ? durum.hazirOturum : null;
 
     final ogeler = <Widget>[
+      if (durum.gonderiyor && durum.adim != null) _AdimSatiri(key: const Key('koc-adim'), metin: durum.adim!),
       if (durum.akan.isNotEmpty) _Balon(key: const Key('koc-akan'), metin: onerisizMetin(durum.akan), ahmet: false, akan: true),
       for (final m in mesajlar.reversed)
         if (m.kaynak == kocIslemKaynagi)
@@ -270,7 +271,12 @@ class _KocScreenState extends ConsumerState<KocScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: const Padding(padding: EdgeInsets.all(10), child: KocLogo(boyut: 36)),
+        leading: IconButton(
+          key: const Key('koc-logo-ayarlar'),
+          tooltip: 'Ayarlar',
+          icon: const KocumCizgiLogo(boyut: 32),
+          onPressed: () => context.push(AppRoutes.settings),
+        ),
         title: InkWell(
           key: const Key('koc-kanal-sec'),
           borderRadius: BorderRadius.circular(8),
@@ -388,7 +394,16 @@ class _KocScreenState extends ConsumerState<KocScreen> {
         if (durum.hata != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Text(durum.hata!, key: const Key('koc-hata'), style: TextStyle(color: theme.colorScheme.error)),
+            child: Row(children: [
+              Expanded(child: Text(durum.hata!, key: const Key('koc-hata'), style: TextStyle(color: theme.colorScheme.error))),
+              if (durum.yenidenDenenir && !durum.gonderiyor)
+                TextButton.icon(
+                  key: const Key('koc-yeniden-dene'),
+                  onPressed: () => ref.read(kocSohbetDenetleyiciProvider.notifier).yenidenDene(),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Yeniden dene'),
+                ),
+            ]),
           ),
         SafeArea(
           top: false,
@@ -477,6 +492,29 @@ class _EkResmi extends ConsumerWidget {
         cacheWidth: (boyut * 3).round(),
         errorBuilder: (_, _, _) => SizedBox.square(dimension: boyut, child: const Icon(Icons.broken_image_outlined)),
       ),
+    );
+  }
+}
+
+/// Claude fotoğrafı uzun kenarı 1568 pikseli aşınca zaten küçültür; daha büyüğü yalnız
+/// yüklemeyi yavaşlatır. Ders programındaki küçük yazı bu boyutta okunur.
+const double kocFotoKenar = 1568;
+
+/// Koç çalışırken akan metnin üstünde kısa durum satırı.
+class _AdimSatiri extends StatelessWidget {
+  const _AdimSatiri({super.key, required this.metin});
+  final String metin;
+
+  @override
+  Widget build(BuildContext context) {
+    final renk = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Row(children: [
+        SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 2, color: renk)),
+        const SizedBox(width: 8),
+        Flexible(child: Text(metin, style: TextStyle(color: renk, fontStyle: FontStyle.italic))),
+      ]),
     );
   }
 }

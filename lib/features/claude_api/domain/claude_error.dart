@@ -59,10 +59,10 @@ class ClaudeApiException implements Exception {
         'Çok fazla istek (429). ${retryAfter == null ? 'Biraz bekleyip' : '${retryAfter!.inSeconds} saniye bekleyip'} yeniden dene.',
       ClaudeErrorKind.overloaded => 'Claude şu an yoğun (529). Yeniden dene.',
       ClaudeErrorKind.server => 'Claude sunucusunda sorun var (${status ?? 5}xx). Yeniden dene.',
-      ClaudeErrorKind.network => 'Ağ hatası: internete bağlanılamadı.',
+      ClaudeErrorKind.network => 'Claude\'a bağlanılamadı. İnternetini kontrol edip yeniden dene.',
       ClaudeErrorKind.timeout => 'Zaman aşımı: Claude zamanında yanıt vermedi.',
       ClaudeErrorKind.badRequest => 'İstek kabul edilmedi (${status ?? 400}).',
-      ClaudeErrorKind.stream => 'Yanıt akışı yarıda kesildi.',
+      ClaudeErrorKind.stream => 'Yanıt gelirken bağlantı koptu.',
       ClaudeErrorKind.unknown => 'Beklenmeyen yanıt${status == null ? '' : ' ($status)'}.',
     };
     return requestId == null ? base : '$base (istek: $requestId)';

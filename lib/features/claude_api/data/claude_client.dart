@@ -137,7 +137,7 @@ class ClaudeClient {
       throw const ClaudeApiException(ClaudeErrorKind.network);
     } on HandshakeException {
       throw const ClaudeApiException(ClaudeErrorKind.network);
-    } on HttpException {
+    } on IOException {
       throw const ClaudeApiException(ClaudeErrorKind.network);
     } on StateError {
       throw const ClaudeApiException(ClaudeErrorKind.unknown);
@@ -181,10 +181,10 @@ class ClaudeClient {
       rethrow;
     } on TimeoutException {
       throw ClaudeApiException(ClaudeErrorKind.timeout, requestId: rid);
-    } on SocketException {
-      throw ClaudeApiException(ClaudeErrorKind.network, requestId: rid);
-    } on HttpException {
-      throw ClaudeApiException(ClaudeErrorKind.network, requestId: rid);
+    } on IOException {
+      // Claude isteği kabul etti (request-id var), bağlantı yanıt gelirken koptu: "internet yok"
+      // değil. Socket, Http ve TLS hataları burada.
+      throw ClaudeApiException(ClaudeErrorKind.stream, requestId: rid);
     } on FormatException {
       throw ClaudeApiException(ClaudeErrorKind.stream, requestId: rid);
     }

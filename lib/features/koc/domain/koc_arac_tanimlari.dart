@@ -94,7 +94,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
     name: 'takvim_ekle',
     description: 'Haftalık takvime kalem ekler (ders, etüt, uyku, yemek, yurt, çarşı izni, rutin yer). '
         'SAATLERİ UYDURMA: yalnız Ahmet\'in söylediği ya da ders programı fotoğrafından okunan saatler. '
-        'Emin değilsen sor.',
+        'Emin değilsen sor. İkiden çok kalem için takvim_toplu_ekle kullan.',
     inputSchema: _obj({
       'tur': {'type': 'string', 'enum': ['ders', 'etut', 'uyku', 'yemek', 'yurt', 'carsi', 'yer', 'diger']},
       'baslik': _str,
@@ -109,6 +109,34 @@ final List<ClaudeToolDef> kocAracTanimlari = [
       'yer': _str,
       'kaynak': {'type': 'string', 'enum': ['ahmet_soyledi', 'fotograf']},
     }, ['tur', 'baslik', 'gunler', 'baslangic', 'bitis', 'kaynak']),
+  ),
+  ClaudeToolDef(
+    name: 'takvim_toplu_ekle',
+    description: 'Birden çok takvim kalemini TEK çağrıda ekler; ders programı fotoğrafı gibi çok kalemli işlerde '
+        'takvim_ekle yerine bunu kullan (tek tek çağırma). Aynı ders aynı saatte birden çok günde varsa tek kalemde '
+        'gunler listesine yaz. Aynı kalem zaten varsa yeniden eklenmez. Biri bozuksa hiçbiri yazılmaz; hatadaki '
+        'sıra numarasına bakıp düzelt. SAATLERİ UYDURMA.',
+    inputSchema: _obj({
+      'ogeler': {
+        'type': 'array',
+        'minItems': 1,
+        'maxItems': 80,
+        'items': _obj({
+          'tur': {'type': 'string', 'enum': ['ders', 'etut', 'uyku', 'yemek', 'yurt', 'carsi', 'yer', 'diger']},
+          'baslik': _str,
+          'gunler': {
+            'type': 'array',
+            'minItems': 1,
+            'items': {'type': 'integer', 'minimum': 1, 'maximum': 7},
+            'description': '1 = Pazartesi … 7 = Pazar.',
+          },
+          'baslangic': {'type': 'string', 'description': 'SS:DD'},
+          'bitis': {'type': 'string', 'description': 'SS:DD'},
+          'yer': _str,
+          'kaynak': {'type': 'string', 'enum': ['ahmet_soyledi', 'fotograf']},
+        }, ['tur', 'baslik', 'gunler', 'baslangic', 'bitis', 'kaynak']),
+      },
+    }, ['ogeler']),
   ),
   ClaudeToolDef(
     name: 'takvim_guncelle',

@@ -70,6 +70,7 @@ ClaudeRequest buildClaudeRequest({
   bool stream = true,
   String effort = 'high',
   bool fallback = true,
+  bool cacheMessages = false,
 }) {
   final body = <String, Object?>{
     'model': claudeModel,
@@ -140,6 +141,9 @@ ClaudeRequest buildClaudeChatRequest({
     'stream': stream,
     'output_config': {'effort': effort},
     if (fallback) 'fallbacks': 'default',
+    // Üst düzey otomatik önbellek: kırılma noktası son önbelleğe alınabilir bloğa kayar
+    // (sistemdeki işaretle birlikte en çok 2 nokta).
+    if (cacheMessages) 'cache_control': {'type': 'ephemeral'},
     if (tools.isNotEmpty) 'tools': [for (final t in tools) t.toJson()],
     if (system.isNotEmpty)
       'system': [
