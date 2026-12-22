@@ -284,10 +284,14 @@ void main() {
       expect(govde.contains('merhaba'), isTrue);
     });
 
-    test('ayar açıksa (kullanıcı izin verdi) metin isteğe girer', () async {
+    // v10 sade sürümde sağlık verisi yok (saat sonraki sürümde): eski ayar açık kalmış olsa da
+    // uyku türevi metin isteğe girmez.
+    test('eski sağlık ayarı açık kalsa da v10\'da uyku türevi metin isteğe GİTMEZ', () async {
       final (c, _) = await kur(izin: true);
       await c.read(kocSohbetDenetleyiciProvider.notifier).gonder('Merhaba');
-      expect(jsonEncode(tr.istekler.single), contains('uyumuşsun'));
+      final govde = jsonEncode(tr.istekler.single).toLowerCase();
+      expect(govde.contains('uyumuş'), isFalse);
+      expect(govde.contains('merhaba'), isTrue);
     });
   });
 
