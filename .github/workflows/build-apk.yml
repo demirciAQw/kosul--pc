@@ -3,7 +3,7 @@ name: APK derle
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, mobil-sade]
 
 jobs:
   apk:
