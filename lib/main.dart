@@ -10,6 +10,7 @@ import 'app/app.dart';
 import 'core/database/app_database.dart';
 import 'core/di/core_providers.dart';
 import 'core/export/geri_yukleme.dart';
+import 'features/settings/settings_providers.dart' show reminderServiceProvider;
 import 'core/media/local_media_storage.dart';
 import 'core/notifications/reminder_service.dart';
 import 'core/notifications/session_chronometer.dart';

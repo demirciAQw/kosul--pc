@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/core_providers.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../curriculum/domain/curriculum.dart';
 import '../../question_bank/domain/question_card.dart';

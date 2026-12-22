@@ -130,6 +130,7 @@ Future<void> kalemDuzenle(BuildContext context, WidgetRef ref, {TakvimKalemi? ka
   var gunler = kalem?.gunler ?? (gun == null ? haftaIci : gunMaskesi([gun]));
   var bas = TimeOfDay(hour: (kalem?.baslangicDk ?? 8 * 60) ~/ 60, minute: (kalem?.baslangicDk ?? 8 * 60) % 60);
   var bit = TimeOfDay(hour: (kalem?.bitisDk ?? 9 * 60) ~/ 60, minute: (kalem?.bitisDk ?? 9 * 60) % 60);
+  final messenger = ScaffoldMessenger.of(context);
   final sonuc = await showDialog<String>(
     context: context,
     builder: (c) => StatefulBuilder(
@@ -190,7 +191,6 @@ Future<void> kalemDuzenle(BuildContext context, WidgetRef ref, {TakvimKalemi? ka
       ),
     ),
   );
-  final messenger = ScaffoldMessenger.of(context);
   try {
     final depo = ref.read(takvimDeposuProvider);
     final b = baslik.text.trim().isEmpty ? tur.ad : baslik.text.trim();

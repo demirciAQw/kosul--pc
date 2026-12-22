@@ -29,7 +29,7 @@ void main() {
 
   test('Kotlin: kanal, izin denetimi; dolar işareti, günlük ve tüm paketleri görme izni yok', () {
     final k = ekranKotlin('com.kocum.kocum');
-    expect(k, startsWith('\npackage com.kocum.kocum'));
+    expect(k, startsWith('package com.kocum.kocum'));
     expect(k, contains('"kocum/ekran"'));
     expect(k, contains('OPSTR_GET_USAGE_STATS'));
     expect(k, contains('"izinVarMi"'));

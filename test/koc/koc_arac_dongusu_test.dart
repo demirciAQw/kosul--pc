@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -69,7 +68,8 @@ void main() {
       ),
       onText: akan.write,
     );
-    expect(calisan.single, ('yapilacak_ekle', {'baslik': 'Kimya 20 soru', 'tur': 'odev'}));
+    expect(calisan.single.$1, 'yapilacak_ekle');
+    expect(calisan.single.$2, {'baslik': 'Kimya 20 soru', 'tur': 'odev'});
     expect(tr.istekler, hasLength(2));
     expect((tr.istekler.first['tools'] as List).map((t) => t['name']), contains('takvim_ekle'));
     final ikinci = tr.istekler[1]['messages'] as List;

@@ -56,9 +56,13 @@ void main() {
       }
       if (from >= 24) {
         await d.customStatement('DROP INDEX IF EXISTS ix_koc_sohbet_kanal');
+        // Defter tetikleyicileri sütunu kullanır; sütun düşmeden önce kalkmalı.
+        for (final n in ledgerTriggerNames('koc_sohbet')) {
+          await d.customStatement('DROP TRIGGER IF EXISTS "$n"');
+        }
         await d.customStatement('ALTER TABLE koc_sohbet DROP COLUMN kanal');
       }
-      for (final t in from < 24 ? [...kocSyncTables, ...kocLocalTables] : ['koc_bildirimler']) {
+      for (final t in from < 24 ? [...kocSyncTables, ...kocLocalTables] : from < 25 ? ['koc_bildirimler'] : const <String>[]) {
         await d.customStatement('DROP TABLE IF EXISTS $t');
       }
       await d.customStatement('PRAGMA user_version = $from');
