@@ -53,10 +53,14 @@ void main() {
       await d.into(d.anlikNotes).insert(AnlikNotesCompanion.insert(id: 'eski', createdAt: _t, updatedAt: _t, body: 'eski not', searchText: const Value('eski not')));
       // v24 ve üstünde koç tabloları (bildirimler hariç) zaten vardır.
       // v27 tabloları ve koc_sohbet.kanal/ekler sütunları eski sürümde yoktur.
-      for (final t in ['koc_kanallar', 'takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_cizelge', 'okulda_islenen', 'koc_takipler', 'koc_dosyalar']) {
+      // v28 tablosu (koc_dosyalar) v27 ve öncesinde yoktur.
+      for (final t in [
+        if (from < 27) ...['koc_kanallar', 'takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_cizelge', 'okulda_islenen', 'koc_takipler'],
+        'koc_dosyalar',
+      ]) {
         await d.customStatement('DROP TABLE IF EXISTS $t');
       }
-      if (from >= 24) {
+      if (from >= 24 && from < 27) {
         await d.customStatement('DROP INDEX IF EXISTS ix_koc_sohbet_kanal');
         // Defter tetikleyicileri sütunu kullanır; sütun düşmeden önce kalkmalı.
         for (final n in ledgerTriggerNames('koc_sohbet')) {
