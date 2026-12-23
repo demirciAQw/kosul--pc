@@ -1,5 +1,5 @@
-import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpException;
 
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,20 +11,31 @@ import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/koc/koc_providers.dart';
-import 'package:kocum/features/koc/domain/coach_model.dart' show CoachModel, KocIstek, KocToken, KocYanit;
+import 'package:kocum/features/koc/domain/coach_model.dart' show KocToken;
 import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_kullanim.dart';
-import 'package:kocum/features/health/data/health_repository.dart';
 
 const key = ApiKey('sk-ant-api03-SIRRIN-TAMAMI-1234567890abcd');
 
 class _Transport implements ClaudeTransport {
   _Transport(this.metin);
   String metin;
+
+  /// Bu kadar istek, akış yarıdayken kopar (yeniden dene testleri).
+  int kopacak = 0;
   final istekler = <Map<String, dynamic>>[];
   @override
   Future<ClaudeHttpResponse> send(ClaudeRequest request, {required Duration connectTimeout}) async {
     istekler.add(jsonDecode(request.body) as Map<String, dynamic>);
+    if (kopacak > 0) {
+      kopacak--;
+      Stream<List<int>> kopuk() async* {
+        yield utf8.encode('event: message_start\ndata: {"type":"message_start","message":{"model":"claude-sonnet-5-5"}}\n\n');
+        throw const HttpException('Connection closed while receiving data');
+      }
+
+      return ClaudeHttpResponse(status: 200, headers: const {'request-id': 'req_kopma'}, body: kopuk());
+    }
     String ev(String n, Object o) => 'event: $n\ndata: ${jsonEncode(o)}\n\n';
     final body = ev('message_start', {'type': 'message_start', 'message': {'model': 'claude-sonnet-5-5', 'usage': {'input_tokens': 100, 'output_tokens': 1, 'cache_creation_input_tokens': 10, 'cache_read_input_tokens': 5}}}) +
         ev('content_block_delta', {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': metin}}) +
@@ -145,15 +156,9 @@ void main() {
     expect(komutlar, contains('ikinci_gorus'));
   });
 
-  test('ikinci görüş: soru yoksa hata; Ollama ayarı yerel olmayan adreste istek atmaz', () async {
+  test('ikinci görüş: soru yoksa hata', () async {
     await ctl().ikinciGorus();
     expect(c.read(kocSohbetDenetleyiciProvider).hata, contains('önce bir soru'));
-    await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(ikinciGorus: IkinciGorusKaynagi.ollama, ollamaAdres: '8.8.8.8'));
-    await ctl().gonder('Soru');
-    tr.istekler.clear();
-    await ctl().ikinciGorus();
-    expect(tr.istekler, isEmpty);
-    expect(c.read(kocSohbetDenetleyiciProvider).hata, contains('yerel ağ'));
   });
 
   test('API hatası: mesaj yazılmaz, hata gösterilir, Ahmet mesajı kalır', () async {
@@ -170,16 +175,8 @@ void main() {
     expect(await mesajlar(), [('ahmet', 'ben', 'Selam')]);
   });
 
-  test('uyku özete yalnız saglik.rapora_dahil açıksa girer; ekBaglam değişken bloğa', () async {
-    for (var i = 1; i <= 7; i++) {
-      await db.customStatement("INSERT INTO saglik_gunluk (id, gun, uyku_toplam_dk, kaynak, created_at, updated_at) VALUES (?, ?, 420, 'manuel', 1, 1)", ['h$i', '2026-11-2$i'.substring(0, 10)]);
-    }
-    await ctl().gonder('a');
-    expect(jsonEncode(tr.istekler.last), isNot(contains('Uyku:')));
-    await HealthRepository(db).setIncludeInReport(true);
+  test('ekBaglam değişken bloğa girer, sabit bloğa girmez', () async {
     await ctl().gonder('b', ekBaglam: 'Saat 01:00, geç oldu.');
-    final sys = jsonEncode(tr.istekler.last['system']);
-    expect(sys, contains('Uyku:'));
     expect((tr.istekler.last['system'] as List)[1]['text'], contains('## Ek bağlam\nSaat 01:00, geç oldu.'));
     expect((tr.istekler.last['system'] as List)[0]['text'], isNot(contains('01:00')));
   });
@@ -192,42 +189,31 @@ void main() {
     expect([for (final m in await mesajlar()) m.$1], ['ahmet', 'koc']);
   });
 
-  test('Ollama ikinci görüşüne uyku verisi gitmez (ayar açık olsa da); Claude ikinci görüşüne gider', () async {
-    for (var i = 1; i <= 7; i++) {
-      await db.customStatement("INSERT INTO saglik_gunluk (id, gun, uyku_toplam_dk, kaynak, created_at, updated_at) VALUES (?, ?, 420, 'manuel', 1, 1)", ['h$i', '2026-11-0$i']);
-    }
-    await HealthRepository(db).setIncludeInReport(true);
-    final sahte = _Sahte();
-    c.dispose();
-    c = ProviderContainer(overrides: [
-      appDatabaseProvider.overrideWithValue(db),
-      apiKeyStoreProvider.overrideWithValue(FakeApiKeyStore(key)),
-      claudeClientProvider.overrideWithValue(ClaudeClient(transport: tr)),
-      ikinciGorusModelProvider.overrideWithValue(sahte),
-    ]);
-    c.listen(kocSohbetDenetleyiciProvider, (_, __) {});
-    c.listen(kocAyarlarProvider, (_, __) {});
-    c.listen(kocSohbetProvider, (_, __) {});
-    c.listen(kocKullanimProvider, (_, __) {});
-    await c.read(kocAyarlarProvider.future);
-    await ctl().gonder('Soru');
-    await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(ikinciGorus: IkinciGorusKaynagi.ollama));
-    await ctl().ikinciGorus();
-    expect(sahte.istekler, hasLength(1));
-    expect(sahte.istekler.single.degisken, isNot(contains('Uyku:')));
-    await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari());
-    await ctl().ikinciGorus();
-    expect(sahte.istekler.last.degisken, contains('Uyku:'));
-  });
-}
+  test('akış koparsa: hata ve Yeniden dene; yeniden dene YENİ mesaj yazmadan sürer', () async {
+    tr.kopacak = 3; // ilk istek + 2 kendiliğinden deneme
+    await ctl().gonder('Selam koç');
+    final d = c.read(kocSohbetDenetleyiciProvider);
+    expect(d.yenidenDenenir, isTrue);
+    expect(d.hata, contains('koptu'));
+    expect(d.hata, isNot(contains('internet')));
+    expect(await mesajlar(), [('ahmet', 'ben', 'Selam koç')]);
+    expect(tr.istekler, hasLength(3));
 
-class _Sahte implements CoachModel {
-  final istekler = <KocIstek>[];
-  @override
-  String get kaynak => 'ollama';
-  @override
-  Future<KocYanit> yanitla(KocIstek istek, {void Function(String parca)? onText}) async {
-    istekler.add(istek);
-    return const KocYanit(metin: 'tamam', model: 'sahte', kaynak: 'ollama');
-  }
+    await ctl().yenidenDene();
+    expect(await mesajlar(), [('ahmet', 'ben', 'Selam koç'), ('koc', 'claude', 'Merhaba Ahmet.')]);
+    expect(tr.istekler, hasLength(4));
+    expect((tr.istekler.last['messages'] as List).last['content'], 'Selam koç');
+    final son = c.read(kocSohbetDenetleyiciProvider);
+    expect((son.yenidenDenenir, son.hata, son.gonderiyor), (false, null, false));
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
+  test('yeni mesaj yazılınca yarıda kalan tur bırakılır', () async {
+    tr.kopacak = 3;
+    await ctl().gonder('Birinci');
+    expect(c.read(kocSohbetDenetleyiciProvider).yenidenDenenir, isTrue);
+    await ctl().gonder('İkinci');
+    expect(c.read(kocSohbetDenetleyiciProvider).yenidenDenenir, isFalse);
+    await ctl().yenidenDene(); // bekleyen yok: istek gitmez
+    expect(tr.istekler, hasLength(4));
+  }, timeout: const Timeout(Duration(seconds: 30)));
 }

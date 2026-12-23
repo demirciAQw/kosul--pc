@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kocum/app/app_shell.dart';
-import 'package:kocum/app/tablet.dart';
 import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/core/di/core_providers.dart';
 import 'package:kocum/features/claude_api/claude_providers.dart';
@@ -85,9 +84,10 @@ void main() {
         StatefulShellRoute.indexedStack(
           builder: (c, s, shell) => AppShell(shell: shell),
           branches: [
-            for (final p in ['/', '/anlik', '/books', '/notebook', '/mock', '/insights'])
-              StatefulShellBranch(routes: [GoRoute(path: p, builder: (c, s) => _sayfa(p))]),
+            StatefulShellBranch(routes: [GoRoute(path: '/', builder: (c, s) => _sayfa('/'))]),
             StatefulShellBranch(routes: [GoRoute(path: '/koc', builder: (c, s) => KocScreen(bildirimId: s.uri.queryParameters['bildirim']))]),
+            for (final p in ['/notebook', '/books', '/mock'])
+              StatefulShellBranch(routes: [GoRoute(path: p, builder: (c, s) => _sayfa(p))]),
           ],
         ),
         GoRoute(path: '/koc/hakkimda', builder: (c, s) => const HakkimdaScreen()),
@@ -95,8 +95,6 @@ void main() {
       ]);
 
   Future<GoRouter> pumpKoc(WidgetTester t, {Size size = const Size(360, 800), bool anahtar = true}) async {
-    debugAndroidOverride = true;
-    addTearDown(() => debugAndroidOverride = null);
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -110,9 +108,7 @@ void main() {
     return r;
   }
 
-  uiTest('Koç sekmesi altı hedefli çubukta görünür, 360 dp\'de taşmaz ve açılır', (t) async {
-    debugAndroidOverride = true;
-    addTearDown(() => debugAndroidOverride = null);
+  uiTest('Koç sekmesi beş hedefli çubukta görünür, 360 dp\'de taşmaz ve açılır', (t) async {
     t.view.physicalSize = const Size(360, 800);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -120,7 +116,7 @@ void main() {
     addTearDown(r.dispose);
     await t.pumpWidget(ProviderScope(overrides: overrides().cast(), child: MaterialApp.router(routerConfig: r)));
     await t.pumpAndSettle();
-    for (final l in ['Anlık', 'Kitaplar', 'Defter', 'Deneme', 'Analiz', 'Koç']) {
+    for (final l in ['Bugün', 'Koç', 'Defter', 'Kitaplar', 'Deneme']) {
       expect(find.descendant(of: find.byType(NavigationBar), matching: find.text(l)), findsOneWidget, reason: l);
     }
     expect(t.takeException(), isNull); // RenderFlex taşması yok
@@ -232,7 +228,7 @@ void main() {
     expect(r.state.uri.path, '/settings');
   });
 
-  uiTest('Ayarlar kartı: sayaçlar, sohbet süresi, Console uyarısı, Fable notu, Ollama alanları', (t) async {
+  uiTest('Ayarlar kartı: sayaçlar, sohbet süresi, Console uyarısı, Fable notu, kayıt', (t) async {
     t.view.physicalSize = const Size(360, 1600);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -257,16 +253,12 @@ void main() {
     await settle(t);
     expect(find.byKey(const Key('koc-fable-not')), findsOneWidget);
     expect(find.textContaining('30 gün'), findsOneWidget);
-    await t.tap(find.text('Ollama'));
-    await settle(t);
-    expect(find.byKey(const Key('koc-ollama-adres')), findsOneWidget);
-    expect(find.textContaining('ŞİFRESİZ'), findsOneWidget);
-    expect(find.byKey(const Key('koc-ollama-dene')), findsOneWidget);
+    expect(find.text('Ollama'), findsNothing);
     await t.enterText(find.byKey(const Key('koc-sinir')), '1000');
     await t.tap(find.byKey(const Key('koc-ayar-kaydet')));
     await settle(t);
     final kayit = KocAyarlari.ayristir((await t.runAsync(() => db.select(db.appMeta).get()))!.firstWhere((e) => e.metaKey == 'koc.ayarlar').metaValue);
-    expect((kayit.model, kayit.gunlukSinir, kayit.ikinciGorus), (KocModelSecimi.fable, 1000, IkinciGorusKaynagi.ollama));
+    expect((kayit.model, kayit.gunlukSinir, kayit.ikinciGorus), (KocModelSecimi.fable, 1000, IkinciGorusKaynagi.claude));
     expect(t.takeException(), isNull);
   });
 

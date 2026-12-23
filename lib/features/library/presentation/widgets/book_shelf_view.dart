@@ -1,9 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../pdf/pdf_cover_providers.dart';
 import '../../domain/library.dart';
 import '../../domain/progress.dart';
 
@@ -344,8 +342,6 @@ class BookShelfView extends StatelessWidget {
     required this.onOpen,
     this.header,
     this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 96),
-    this.pdfBookIds = const {},
-    this.pdfShaByBook = const {},
     this.onLongPress,
   });
 
@@ -354,13 +350,7 @@ class BookShelfView extends StatelessWidget {
   final Widget? header;
   final EdgeInsets padding;
 
-  /// PDF'i olan kitapların kimlikleri (kapakta "PDF" rozeti).
-  final Set<String> pdfBookIds;
-
-  /// Kitap kimliği -> bağlı PDF'in sha256'sı (1. sayfa kapağı için).
-  final Map<String, String> pdfShaByBook;
-
-  /// Kapağa uzun basma (ör. "PDF'te aç").
+  /// Kapağa uzun basma.
   final void Function(Book book)? onLongPress;
 
   @override
@@ -369,15 +359,10 @@ class BookShelfView extends StatelessWidget {
       items: items,
       header: header,
       padding: padding,
-      itemBuilder: (context, p) => _BookCoverWithPdfImage(
-        sha: pdfShaByBook[p.book.id],
-        builder: (file) => BookCover(
-          progress: p,
-          onTap: () => onOpen(p.book),
-          hasPdf: pdfBookIds.contains(p.book.id),
-          coverImage: file,
-          onLongPress: onLongPress == null ? null : () => onLongPress!(p.book),
-        ),
+      itemBuilder: (context, p) => BookCover(
+        progress: p,
+        onTap: () => onOpen(p.book),
+        onLongPress: onLongPress == null ? null : () => onLongPress!(p.book),
       ),
     );
   }
@@ -467,17 +452,3 @@ class _ShelfRow<T> extends StatelessWidget {
   }
 }
 
-
-/// PDF'i olan kitapta 1. sayfa kapağını (tembel, sıralı üretim) bulup [builder]'a verir.
-class _BookCoverWithPdfImage extends ConsumerWidget {
-  const _BookCoverWithPdfImage({required this.sha, required this.builder});
-  final String? sha;
-  final Widget Function(File? image) builder;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final s = sha;
-    if (s == null) return builder(null);
-    return builder(ref.watch(pdfCoverFileProvider(s)).value);
-  }
-}

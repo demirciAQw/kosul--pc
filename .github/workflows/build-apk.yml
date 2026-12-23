@@ -3,7 +3,7 @@ name: APK derle
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, mobil-sade]
 
 jobs:
   apk:
@@ -69,7 +69,34 @@ jobs:
       - name: APK derle
         run: flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }}
 
+      - name: APK'yi kenara al
+        run: cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/kocum.apk"
+
+      # Yan yana deneme: kimlik com.kocum.kocum.gece, adi "Koçum (deneme)". Eski uygulamaya ve
+      # verisine dokunmaz. Normal APK bundan etkilenmez (ozellik yalniz bu komutta verilir).
+      - name: Yan yana deneme APK derle
+        run: flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }} --android-project-arg yanYana=true
+
+      # Iki APK'de de ekran suresi izni (PACKAGE_USAGE_STATS) ve internet izni gercekten var mi.
+      - name: APK izinlerini denetle
+        run: |
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          for apk in "$RUNNER_TEMP/kocum.apk" build/app/outputs/flutter-apk/app-release.apk; do
+            echo "== $apk"
+            "$AAPT2" dump badging "$apk" | grep -E "^package:|^application-label:" || true
+            izinler="$("$AAPT2" dump permissions "$apk")"
+            echo "$izinler"
+            for izin in android.permission.PACKAGE_USAGE_STATS android.permission.INTERNET; do
+              echo "$izinler" | grep -q "$izin" || { echo "::error::$apk icinde $izin yok"; exit 1; }
+            done
+          done
+
       - uses: actions/upload-artifact@v4
         with:
           name: kocum-apk
+          path: ${{ runner.temp }}/kocum.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kocum-deneme-yanyana-apk
           path: build/app/outputs/flutter-apk/app-release.apk

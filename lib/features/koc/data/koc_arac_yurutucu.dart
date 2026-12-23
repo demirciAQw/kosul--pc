@@ -1,0 +1,774 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/drift.dart' show Value, Variable;
+
+import '../../../core/database/app_database.dart';
+import '../../../core/ledger/ledger_service.dart';
+import '../../../core/media/media_storage.dart';
+import '../../../core/utils/id_generator.dart';
+import '../../anlik/domain/anlik.dart';
+import '../../anlik/domain/anlik_repository.dart';
+import '../../library/domain/library.dart';
+import '../../notes/data/note_repository_impl.dart';
+import '../../notes/domain/notes.dart';
+import '../../question_bank/data/question_card_repository_impl.dart';
+import '../../question_bank/domain/question_bank.dart';
+import '../../question_bank/domain/question_card.dart';
+import '../../study_session/domain/study_session.dart';
+import '../../takvim/data/takvim_deposu.dart';
+import '../../takvim/domain/takvim.dart';
+import '../../yapilacaklar/data/yapilacak_deposu.dart';
+import '../../yapilacaklar/domain/yapilacak.dart';
+import '../domain/koc_ara.dart';
+import '../domain/coach_model.dart';
+import '../domain/koc_arac_tanimlari.dart';
+import '../domain/koc_cizelge.dart';
+import 'koc_araclari.dart';
+import 'koc_cizelge_deposu.dart';
+import 'koc_gizli_deposu.dart';
+
+/// Koçun hazırladığı oturum: Ahmet BAŞLA'ya basınca başlar.
+class HazirOturum {
+  const HazirOturum(this.bolumler);
+  final List<SessionItemDraft> bolumler;
+}
+
+/// Araçları çalıştırır. Yazan araçlar `LedgerService.withSource('claude', session: oturum)`
+/// içinde çalışır: değişiklik defterine koç adıyla geçer, oturumca ya da tek tek geri alınır.
+/// Koç SİLMEZ. Koçtan gizlenen kayda dokunmaz.
+class KocAracYurutucu {
+  KocAracYurutucu({
+    required AppDatabase db,
+    required this.araclar,
+    required this.takvim,
+    required this.yapilacak,
+    required this.kutuphane,
+    required this.anlik,
+    required this.gizli,
+    KocCizelgeDeposu? cizelge,
+    QuestionCardRepository? sorular,
+    NoteRepository? notlar,
+    this.medya,
+    DateTime Function()? clock,
+    IdGenerator ids = const UuidV7Generator(),
+  })  : _db = db,
+        _ledger = LedgerService(db),
+        _clock = clock ?? DateTime.now,
+        _ids = ids,
+        cizelge = cizelge ?? KocCizelgeDeposu(db, clock: clock, ids: ids),
+        sorular = sorular ?? DriftQuestionCardRepository(db),
+        notlar = notlar ?? DriftNoteRepository(db);
+
+  final AppDatabase _db;
+  final LedgerService _ledger;
+  final KocAraclari araclar;
+  final TakvimDeposu takvim;
+  final YapilacakDeposu yapilacak;
+  final LibraryRepository kutuphane;
+  final AnlikRepository anlik;
+  final KocGizliDeposu gizli;
+  final KocCizelgeDeposu cizelge;
+  final QuestionCardRepository sorular;
+  final NoteRepository notlar;
+
+  /// Fotoğraflar (soru fotoğrafı, sohbet ekleri). Null ise fotoğraflı araçlar hata döner.
+  final MediaStorage? medya;
+  final DateTime Function() _clock;
+  final IdGenerator _ids;
+
+  /// Son `oturum_hazirla` çağrısı (yoksa null). Denetleyici okuyup sıfırlar.
+  HazirOturum? hazirOturum;
+
+  static const yazanAraclar = {
+    'kitap_ekle',
+    'yapilacak_ekle',
+    'yapilacak_guncelle',
+    'takvim_ekle',
+    'takvim_toplu_ekle',
+    'takvim_guncelle',
+    'etiket_ekle',
+    'silme_oner',
+    'cizelge_yaz',
+    'cizelge_duzelt',
+    'okulda_islenen_yaz',
+    'okulda_islenen_guncelle',
+    'takip_ekle',
+    'takip_guncelle',
+    'soru_guncelle',
+    'ek_soru_kaydet',
+    'not_ekle',
+    'not_duzenle',
+  };
+
+  /// Claude'un görsel başına sınırı 5 MB (base64). Ham dosya bunun altında kalmalı.
+  static const enBuyukGorselBayt = 3600 * 1024;
+
+  Future<KocAracCevabi> calistir(String ad, Map<String, Object?> girdi, {required String oturum}) async {
+    try {
+      if (yazanAraclar.contains(ad)) {
+        return await _ledger.withSource('claude', session: oturum, body: () => _yaz(ad, girdi, oturum));
+      }
+      return await _oku(ad, girdi);
+    } on ArgumentError catch (e) {
+      return KocAracCevabi('Geçersiz girdi: ${e.message}', hata: true);
+    } on FormatException catch (e) {
+      return KocAracCevabi('Geçersiz girdi: ${e.message}', hata: true);
+    } on QuestionDraftInvalid catch (e) {
+      return KocAracCevabi('Soru kaydedilemedi: $e', hata: true);
+    } on NoteException catch (e) {
+      return KocAracCevabi('Not kaydedilemedi: $e', hata: true);
+    }
+  }
+
+  /// `takvim_toplu_ekle` bir çağrıda en çok bu kadar kalem alır (bir haftalık ders programı sığar).
+  static const enCokTopluTakvim = 80;
+
+  _TakvimOgesi _takvimOgesi(Map<String, Object?> g) {
+    final bas = saatCoz(_s(g, 'baslangic', zorunlu: true));
+    final bit = saatCoz(_s(g, 'bitis', zorunlu: true));
+    if (bas == null || bit == null) throw ArgumentError('Saat SS:DD olmalı.');
+    final gunler = _gunler(g['gunler']);
+    if (gunler.isEmpty) throw ArgumentError('En az bir gün gerekli.');
+    return _TakvimOgesi(
+      tur: TakvimTuru.coz(_s(g, 'tur')),
+      baslik: _s(g, 'baslik', zorunlu: true),
+      gunler: gunMaskesi(gunler),
+      bas: bas,
+      bit: bit,
+      yer: _sOrNull(g, 'yer'),
+      foto: _s(g, 'kaynak') == 'fotograf',
+    );
+  }
+
+  /// Aynı tür, başlık, gün ve saatte kalem varsa YAZMAZ: yarıda kalıp yeniden denenen tur
+  /// takvimi ikiye katlamaz.
+  Future<({String id, bool yeni})> _takvimEkle(_TakvimOgesi o, List<TakvimKalemi> mevcut) async {
+    for (final k in mevcut) {
+      if (k.tur == o.tur && k.baslik.trim().toLowerCase() == o.baslik.toLowerCase() && k.gunler == o.gunler && k.baslangicDk == o.bas && k.bitisDk == o.bit) {
+        return (id: k.id, yeni: false);
+      }
+    }
+    final id = await takvim.ekle(tur: o.tur, baslik: o.baslik, gunler: o.gunler, baslangicDk: o.bas, bitisDk: o.bit, yer: o.yer, kaynak: o.foto ? 'foto' : 'koc');
+    return (id: id, yeni: true);
+  }
+
+  static String _s(Map<String, Object?> g, String k, {bool zorunlu = false}) {
+    final v = g[k];
+    if (v is String && v.trim().isNotEmpty) return v.trim();
+    if (zorunlu) throw ArgumentError('"$k" gerekli.');
+    return '';
+  }
+
+  static String? _sOrNull(Map<String, Object?> g, String k) {
+    final v = _s(g, k);
+    return v.isEmpty ? null : v;
+  }
+
+  static List<int> _gunler(Object? v) => [
+        if (v is List)
+          for (final x in v)
+            if (x is num && x >= 1 && x <= 7) x.toInt(),
+      ];
+
+  Future<KocAracCevabi> _oku(String ad, Map<String, Object?> g) async {
+    switch (ad) {
+      case 'veri_ara':
+        final turler = {
+          for (final t in (g['turler'] is List ? g['turler'] as List : const []))
+            for (final a in AraTur.values)
+              if (a.anahtar == t) a,
+        };
+        final sonuc = await araclar.ara(_s(g, 'sorgu', zorunlu: true), turler: turler.isEmpty ? null : turler, sinir: 20);
+        return KocAracCevabi(sonuc.isEmpty ? 'Sonuç yok.' : jsonEncode([for (final p in sonuc) p.toJson()]));
+      case 'oturum_hazirla':
+        final bolumler = <SessionItemDraft>[];
+        for (final b in (g['bolumler'] is List ? g['bolumler'] as List : const [])) {
+          if (b is! Map) continue;
+          final m = Map<String, Object?>.from(b);
+          final baslik = _s(m, 'baslik', zorunlu: true);
+          final kitapId = _sOrNull(m, 'kitap_id');
+          Book? kitap;
+          if (kitapId != null) {
+            kitap = await kutuphane.findById(kitapId);
+            if (kitap == null) return KocAracCevabi('Kitap bulunamadı: $kitapId. Önce kitap_ekle.', hata: true);
+          }
+          final etkinlik = switch (_s(m, 'etkinlik')) {
+            'konu' => StudyActivity.lecture,
+            'video' => StudyActivity.video,
+            'tekrar' => StudyActivity.review,
+            'diger' => StudyActivity.other,
+            'soru' => kitap == null ? StudyActivity.questions : null,
+            _ => kitap == null ? StudyActivity.lecture : null,
+          };
+          bolumler.add(SessionItemDraft(
+            label: baslik,
+            pages: const [],
+            bookId: kitap?.id,
+            subject: _sOrNull(m, 'ders') ?? (kitap == null ? null : '${kitap.examType} ${kitap.subject}'),
+            activity: etkinlik,
+          ));
+        }
+        if (bolumler.isEmpty) return const KocAracCevabi('En az bir bölüm gerekli.', hata: true);
+        hazirOturum = HazirOturum(bolumler);
+        return KocAracCevabi('Oturum hazır (${bolumler.length} bölüm). Ahmet ekranda BAŞLA\'ya basınca başlar; '
+            'sen başlatma ve başladı deme.');
+      case 'cizelge_oku':
+        final gun = tarihCoz(_s(g, 'gun', zorunlu: true));
+        if (gun == null) throw ArgumentError('gun YYYY-AA-GG olmalı.');
+        final kayitlar = await cizelge.cizelge(gun, gun.add(const Duration(days: 1)));
+        return KocAracCevabi(cizelgeOzeti(kayitlar, gun.add(const Duration(days: 1))));
+      case 'soru_listele':
+        return _soruListele(g);
+      case 'soru_ac':
+        return _soruAc(g);
+    }
+    return KocAracCevabi('Bilinmeyen araç: $ad', hata: true);
+  }
+
+  static const _durumlar = {'yanlis': QuestionStatus.wrong, 'bos': QuestionStatus.blank, 'dogru': QuestionStatus.correct};
+  static const _kaynaklar = {'kitap': QuestionOrigin.book, 'bagimsiz': QuestionOrigin.independent, 'deneme': QuestionOrigin.mockExam};
+
+  static MistakeReason? _neden(String? a) {
+    if (a == null) return null;
+    for (final r in MistakeReason.values) {
+      if (r.name == a) return r;
+    }
+    throw ArgumentError('neden geçersiz.');
+  }
+
+  static String _tarihMetni(DateTime t) =>
+      '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')} '
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  Future<KocAracCevabi> _soruListele(Map<String, Object?> g) async {
+    final kosul = <String>[];
+    final degiskenler = <Variable<Object>>[];
+    final bas = _sOrNull(g, 'bas_tarih');
+    final bit = _sOrNull(g, 'bit_tarih');
+    if (bas != null) {
+      final d = tarihCoz(bas) ?? (throw ArgumentError('bas_tarih YYYY-AA-GG olmalı.'));
+      kosul.add('created_at >= ?');
+      degiskenler.add(Variable<int>(d.millisecondsSinceEpoch ~/ 1000));
+    }
+    if (bit != null) {
+      final d = tarihCoz(bit) ?? (throw ArgumentError('bit_tarih YYYY-AA-GG olmalı.'));
+      kosul.add('created_at < ?');
+      degiskenler.add(Variable<int>(d.add(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000));
+    }
+    final ders = _sOrNull(g, 'ders');
+    if (ders != null) {
+      kosul.add('subject = ?');
+      degiskenler.add(Variable<String>(ders));
+    }
+    final durum = _sOrNull(g, 'durum');
+    if (durum != null) {
+      final d = _durumlar[durum] ?? (throw ArgumentError('durum geçersiz.'));
+      kosul.add('status = ?');
+      degiskenler.add(Variable<String>(d.name));
+    }
+    final kaynak = _sOrNull(g, 'kaynak');
+    if (kaynak != null) {
+      final k = _kaynaklar[kaynak] ?? (throw ArgumentError('kaynak geçersiz.'));
+      kosul.add('origin = ?');
+      degiskenler.add(Variable<String>(k.name));
+    }
+    final deneme = _sOrNull(g, 'deneme_id');
+    if (deneme != null) {
+      kosul.add('mock_exam_id = ?');
+      degiskenler.add(Variable<String>(deneme));
+    }
+    final sinirHam = g['sinir'];
+    final sinir = sinirHam is num ? sinirHam.toInt().clamp(1, 60) : 30;
+    final gizliKume = await gizli.hepsi();
+    // Gizli kartlar sonradan atılır; sınır kadar gizli olmayan kart kalsın diye fazladan çekilir.
+    final satirlar = await _db.customSelect(
+      'SELECT id, status, origin, subject, source_name, topic_text, reason, reason_note, note, created_at, '
+      'question_image IS NOT NULL AS foto, mock_exam_id, question_no, test_label FROM question_cards'
+      '${kosul.isEmpty ? '' : ' WHERE ${kosul.join(' AND ')}'} ORDER BY created_at DESC LIMIT ?',
+      variables: [...degiskenler, Variable<int>(sinir + gizliKume.length)],
+    ).get();
+    final liste = <Map<String, Object?>>[];
+    for (final r in satirlar) {
+      final id = r.read<String>('id');
+      if (gizliKume.gizliMi('question_cards', id)) continue;
+      if (liste.length >= sinir) break;
+      final neden = r.readNullable<String>('reason');
+      liste.add({
+        'id': id,
+        'tarih': _tarihMetni(DateTime.fromMillisecondsSinceEpoch(r.read<int>('created_at') * 1000)),
+        'durum': r.read<String>('status'),
+        'ders': r.read<String>('subject'),
+        'kaynak': r.read<String>('source_name'),
+        if (r.readNullable<String>('test_label') != null) 'test': r.readNullable<String>('test_label'),
+        if (r.readNullable<int>('question_no') != null) 'soru_no': r.readNullable<int>('question_no'),
+        if (r.readNullable<String>('topic_text') != null) 'konu': r.readNullable<String>('topic_text'),
+        if (neden != null) 'neden': neden,
+        if (r.readNullable<String>('reason_note') != null) 'neden_notu': r.readNullable<String>('reason_note'),
+        if (r.readNullable<String>('note') != null) 'not': r.readNullable<String>('note'),
+        if (r.readNullable<String>('mock_exam_id') != null) 'deneme_id': r.readNullable<String>('mock_exam_id'),
+        'foto': r.read<int>('foto') == 1,
+      });
+    }
+    if (liste.isEmpty) return const KocAracCevabi('Bu ölçütlere uyan soru yok.');
+    return KocAracCevabi(jsonEncode(liste));
+  }
+
+  /// Göreli medya yolundaki fotoğraf; okunamazsa ya da çok büyükse null ve [eksik]e neden.
+  Future<KocGorsel?> _gorsel(String yol, String etiket, List<String> eksik) async {
+    final m = medya;
+    final tur = sohbetEkTuru(yol);
+    if (m == null || tur == null) {
+      eksik.add('$etiket: biçim desteklenmiyor');
+      return null;
+    }
+    final dosya = m.resolve(yol);
+    if (!await dosya.exists()) {
+      eksik.add('$etiket: dosya bulunamadı');
+      return null;
+    }
+    if (await dosya.length() > enBuyukGorselBayt) {
+      eksik.add('$etiket: çok büyük');
+      return null;
+    }
+    return KocGorsel(mediaType: tur, base64: base64Encode(await dosya.readAsBytes()), etiket: etiket);
+  }
+
+  Future<KocAracCevabi> _soruAc(Map<String, Object?> g) async {
+    final idler = [
+      for (final x in (g['idler'] is List ? g['idler'] as List : const []))
+        if (x is String && x.trim().isNotEmpty) x.trim(),
+    ];
+    if (idler.isEmpty) throw ArgumentError('En az bir kimlik gerekli.');
+    if (idler.length > 6) throw ArgumentError('En çok 6 soru.');
+    final foto = g['foto'] != false;
+    final gizliKume = await gizli.hepsi();
+    final metin = <Map<String, Object?>>[];
+    final gorseller = <KocGorsel>[];
+    final eksik = <String>[];
+    for (final id in idler) {
+      if (gizliKume.gizliMi('question_cards', id)) {
+        metin.add({'id': id, 'hata': 'Bu kayıt koçtan gizli.'});
+        continue;
+      }
+      final c = await sorular.findById(id);
+      if (c == null) {
+        metin.add({'id': id, 'hata': 'bulunamadı'});
+        continue;
+      }
+      metin.add({
+        'id': c.id,
+        'tarih': _tarihMetni(c.createdAt),
+        'durum': c.status.name,
+        'kaynak_turu': c.origin.name,
+        'kaynak': c.sourceName,
+        'ders': c.subject,
+        if (c.testLabel != null) 'test': c.testLabel,
+        if (c.questionNo != null) 'soru_no': c.questionNo,
+        if (c.topicText != null) 'konu': c.topicText,
+        if (c.reason != null) 'neden': c.reason!.name,
+        if (c.reasonNote != null) 'neden_notu': c.reasonNote,
+        if (c.note != null) 'not': c.note,
+        if (c.correctAnswer != null) 'dogru_cevap': c.correctAnswer,
+        if (c.givenAnswer != null) 'verilen_cevap': c.givenAnswer,
+        if (c.solutionText != null) 'cozum_metni': c.solutionText,
+        if (c.mockExamId != null) 'deneme_id': c.mockExamId,
+        'soru_fotografi': c.questionImage != null,
+        'cozum_fotografi': c.solutionImage != null,
+      });
+      if (!foto) continue;
+      if (c.questionImage != null) {
+        final gr = await _gorsel(c.questionImage!, 'Soru ${c.id}: soru fotoğrafı', eksik);
+        if (gr != null) gorseller.add(gr);
+      }
+      if (c.solutionImage != null) {
+        final gr = await _gorsel(c.solutionImage!, 'Soru ${c.id}: çözüm fotoğrafı', eksik);
+        if (gr != null) gorseller.add(gr);
+      }
+    }
+    return KocAracCevabi(
+      '${jsonEncode(metin)}${eksik.isEmpty ? '' : '\nGönderilemeyen fotoğraflar: ${eksik.join('; ')}'}',
+      gorseller: gorseller,
+    );
+  }
+
+  /// Sohbet eki: yalnız `koc_sohbet.ekler` içinde geçen, gizli olmayan bir mesajın eki kabul edilir
+  /// (koç rastgele bir dosyayı içeri alamaz).
+  Future<File> _ek(String ek) async {
+    final m = medya;
+    if (m == null) throw ArgumentError('Fotoğraf deposu yok.');
+    if (!ek.startsWith('koc/') || ek.contains('..') || ek.contains('\\')) throw ArgumentError('ek geçersiz: $ek');
+    final satirlar = await _db.customSelect(
+      'SELECT id, ekler FROM koc_sohbet WHERE ekler LIKE ?',
+      variables: [Variable<String>('%"$ek"%')],
+    ).get();
+    final gizliKume = await gizli.hepsi();
+    final uygun = satirlar.any((r) {
+      if (gizliKume.gizliMi('koc_sohbet', r.read<String>('id'))) return false;
+      final l = jsonDecode(r.read<String>('ekler'));
+      return l is List && l.contains(ek);
+    });
+    if (!uygun) throw ArgumentError('Bu ek sohbette yok ya da koçtan gizli: $ek');
+    final dosya = m.resolve(ek);
+    if (!await dosya.exists()) throw ArgumentError('Ek dosyası bulunamadı: $ek');
+    return dosya;
+  }
+
+  Future<KocAracCevabi> _yaz(String ad, Map<String, Object?> g, String oturum) async {
+    switch (ad) {
+      case 'kitap_ekle':
+        final baslik = _s(g, 'baslik', zorunlu: true);
+        final sinav = _s(g, 'sinav', zorunlu: true).toUpperCase();
+        if (!{'TYT', 'AYT', 'YDT'}.contains(sinav)) throw ArgumentError('sinav TYT, AYT ya da YDT olmalı.');
+        final ders = _s(g, 'ders', zorunlu: true);
+        final id = _ids.next();
+        await kutuphane.save(Book(
+          id: id,
+          title: baslik,
+          publisher: _sOrNull(g, 'yayinevi'),
+          examType: sinav,
+          subject: ders,
+          pageCount: 0,
+          avgQuestionsPerPage: 0,
+          createdAt: _clock(),
+        ));
+        final yid = await yapilacak.ekle(
+          baslik: '"$baslik" kitabının bilgilerini doldur (sayfa sayısı, konular)',
+          tur: YapilacakTuru.eksikBilgi,
+          ders: '$sinav $ders',
+          kaynak: 'koc',
+          bagliTablo: 'books',
+          bagliId: id,
+        );
+        return KocAracCevabi('Kitap eklendi (kimlik $id), bilgisi eksik. Doldurma görevi: $yid. '
+            'Boş saatinde ya da yurtta Ahmet\'e hatırlat.', ozet: 'Kitap ekledim: $baslik (bilgisi eksik)');
+      case 'yapilacak_ekle':
+        final baslik = _s(g, 'baslik', zorunlu: true);
+        final son = _sOrNull(g, 'son_tarih');
+        final hat = _sOrNull(g, 'hatirlat');
+        final sonTarih = tarihCoz(son);
+        final hatirlat = zamanCoz(hat);
+        if (son != null && sonTarih == null) throw ArgumentError('son_tarih YYYY-AA-GG olmalı.');
+        if (hat != null && hatirlat == null) throw ArgumentError('hatirlat YYYY-AA-GGTSS:DD olmalı.');
+        final id = await yapilacak.ekle(
+          baslik: baslik,
+          tur: YapilacakTuru.coz(_s(g, 'tur')),
+          ders: _sOrNull(g, 'ders'),
+          sonTarih: sonTarih,
+          hatirlat: hatirlat,
+          kaynak: 'koc',
+          notMetni: _sOrNull(g, 'not'),
+        );
+        return KocAracCevabi('Eklendi: $id', ozet: 'Yapılacaklara ekledim: $baslik');
+      case 'yapilacak_guncelle':
+        final id = _s(g, 'id', zorunlu: true);
+        final eski = await yapilacak.bul(id);
+        if (eski == null) return KocAracCevabi('Yapılacak bulunamadı: $id', hata: true);
+        DateTime? Function()? tarihAlani(String k, DateTime? Function(String?) coz) {
+          final v = _sOrNull(g, k);
+          if (v == null) return null;
+          if (v == 'yok') return () => null;
+          final d = coz(v);
+          if (d == null) throw ArgumentError('$k biçimi geçersiz.');
+          return () => d;
+        }
+
+        final durum = _sOrNull(g, 'durum');
+        await yapilacak.guncelle(
+          id,
+          baslik: _sOrNull(g, 'baslik'),
+          durum: durum == null ? null : YapilacakDurumu.coz(durum),
+          sonTarih: tarihAlani('son_tarih', tarihCoz),
+          hatirlat: tarihAlani('hatirlat', zamanCoz),
+        );
+        return KocAracCevabi('Güncellendi: $id', ozet: durum == 'bitti' ? 'Bitti işaretledim: ${eski.baslik}' : 'Güncelledim: ${eski.baslik}');
+      case 'takvim_ekle':
+        final o = _takvimOgesi(g);
+        final r = await _takvimEkle(o, await takvim.hepsi());
+        return KocAracCevabi(r.yeni ? 'Eklendi: ${r.id}' : 'Zaten vardı, eklenmedi: ${r.id}',
+            ozet: r.yeni ? 'Takvime ekledim: ${o.tur.ad} · ${o.baslik}, ${gunlerMetni(o.gunler)} ${saatMetni(o.bas)}–${saatMetni(o.bit)}' : null);
+      case 'takvim_toplu_ekle':
+        final ham = g['ogeler'];
+        if (ham is! List || ham.isEmpty) throw ArgumentError('"ogeler" en az bir kalem içermeli.');
+        if (ham.length > enCokTopluTakvim) throw ArgumentError('Bir seferde en çok $enCokTopluTakvim kalem.');
+        // Önce HEPSİ denetlenir: biri bozuksa hiçbiri yazılmaz.
+        final ogeler = <_TakvimOgesi>[];
+        for (var i = 0; i < ham.length; i++) {
+          final x = ham[i];
+          if (x is! Map) throw ArgumentError('${i + 1}. kalem nesne değil.');
+          try {
+            ogeler.add(_takvimOgesi(x.cast<String, Object?>()));
+          } on ArgumentError catch (e) {
+            throw ArgumentError('${i + 1}. kalem: ${e.message}');
+          }
+        }
+        final mevcut = await takvim.hepsi();
+        var yeni = 0, vardi = 0;
+        for (final o in ogeler) {
+          final r = await _takvimEkle(o, mevcut);
+          if (r.yeni) {
+            yeni++;
+            mevcut.add(TakvimKalemi(id: r.id, tur: o.tur, baslik: o.baslik, gunler: o.gunler, baslangicDk: o.bas, bitisDk: o.bit, yer: o.yer));
+          } else {
+            vardi++;
+          }
+        }
+        return KocAracCevabi('Eklenen: $yeni, zaten vardı: $vardi.',
+            ozet: yeni == 0 ? null : 'Takvime $yeni kalem ekledim${vardi > 0 ? ' ($vardi kalem zaten vardı)' : ''}');
+      case 'takvim_guncelle':
+        final id = _s(g, 'id', zorunlu: true);
+        final eski = await takvim.bul(id);
+        if (eski == null) return KocAracCevabi('Takvim kalemi bulunamadı: $id', hata: true);
+        final basM = _sOrNull(g, 'baslangic');
+        final bitM = _sOrNull(g, 'bitis');
+        final bas = basM == null ? null : saatCoz(basM);
+        final bit = bitM == null ? null : saatCoz(bitM);
+        if ((basM != null && bas == null) || (bitM != null && bit == null)) throw ArgumentError('Saat SS:DD olmalı.');
+        final gunler = _gunler(g['gunler']);
+        final yer = _sOrNull(g, 'yer');
+        final tur = _sOrNull(g, 'tur');
+        await takvim.guncelle(
+          id,
+          tur: tur == null ? null : TakvimTuru.coz(tur),
+          baslik: _sOrNull(g, 'baslik'),
+          gunler: gunler.isEmpty ? null : gunMaskesi(gunler),
+          baslangicDk: bas,
+          bitisDk: bit,
+          yer: yer == null ? null : () => yer,
+        );
+        return KocAracCevabi('Güncellendi: $id', ozet: 'Takvimde değiştirdim: ${eski.baslik}');
+      case 'etiket_ekle':
+        final tablo = _s(g, 'tablo', zorunlu: true);
+        final id = _s(g, 'id', zorunlu: true);
+        if (tablo != 'anlik_notes' && tablo != 'question_cards') throw ArgumentError('tablo geçersiz.');
+        if ((await gizli.hepsi()).gizliMi(tablo, id)) return const KocAracCevabi('Bu kayıt koçtan gizli.', hata: true);
+        final satir = await _db.customSelect('SELECT 1 FROM $tablo WHERE id = ?', variables: [Variable<String>(id)]).get();
+        if (satir.isEmpty) return KocAracCevabi('Kayıt bulunamadı: $id', hata: true);
+        final etiketler = [
+          for (final e in (g['etiketler'] is List ? g['etiketler'] as List : const []))
+            if (e is String && e.trim().isNotEmpty) e.trim(),
+        ];
+        if (etiketler.isEmpty) throw ArgumentError('En az bir etiket gerekli.');
+        final mevcut = {for (final t in await anlik.allTags()) t.name: t};
+        for (final etiket in etiketler) {
+          var t = mevcut[tagKey(etiket)];
+          if (t == null) {
+            t = Tag(id: _ids.next(), name: tagKey(etiket), label: etiket, createdAt: _clock(), source: Source.claude);
+            await anlik.saveTag(t);
+            mevcut[t.name] = t;
+          }
+          if (tablo == 'anlik_notes') {
+            await anlik.addNoteTag(id, t.id, source: Source.claude);
+          } else {
+            await anlik.addCardTag(id, t.id, source: Source.claude);
+          }
+        }
+        return KocAracCevabi('Etiketlendi.', ozet: 'Etiketledim: ${etiketler.join(', ')}');
+      case 'silme_oner':
+        final tablo = _s(g, 'tablo', zorunlu: true);
+        final id = _s(g, 'id', zorunlu: true);
+        await _db.into(_db.silmeOnerileri).insert(SilmeOnerileriCompanion.insert(
+              id: _ids.next(),
+              tablo: tablo,
+              satirId: id,
+              neden: Value(_s(g, 'neden')),
+              oneren: const Value('claude'),
+              oturumId: Value(oturum),
+              createdAt: _clock(),
+            ));
+        return const KocAracCevabi('Silme önerisi Ahmet\'in onayına sunuldu; silinmedi.', ozet: 'Silmeyi önerdim (onayını bekliyor)');
+      case 'cizelge_yaz':
+        final bas = zamanCoz(_s(g, 'baslangic', zorunlu: true));
+        if (bas == null) throw ArgumentError('baslangic YYYY-AA-GGTSS:DD olmalı.');
+        final bitM = _sOrNull(g, 'bitis');
+        final bit = zamanCoz(bitM);
+        if (bitM != null && bit == null) throw ArgumentError('bitis YYYY-AA-GGTSS:DD olmalı.');
+        if (bas.isAfter(_clock().add(const Duration(minutes: 5)))) throw ArgumentError('Çizelge geleceğe yazılmaz; plan için takvim kullan.');
+        final guvenHam = g['guven'];
+        final id = await cizelge.cizelgeEkle(
+          baslangic: bas,
+          bitis: bit,
+          tur: CizelgeTuru.coz(_s(g, 'tur')),
+          aciklama: _s(g, 'aciklama'),
+          ders: _sOrNull(g, 'ders'),
+          kaynak: CizelgeKaynagi.coz(_s(g, 'kaynak')),
+          guven: guvenHam is num ? guvenHam.toInt() : 2,
+        );
+        // Gizli çizelge: Ahmet'e işlem satırı gösterilmez (ozet yok).
+        return KocAracCevabi('Çizelgeye yazıldı: $id');
+      case 'cizelge_duzelt':
+        final id = _s(g, 'id', zorunlu: true);
+        final bitM = _sOrNull(g, 'bitis');
+        final bit = zamanCoz(bitM);
+        if (bitM != null && bit == null) throw ArgumentError('bitis YYYY-AA-GGTSS:DD olmalı.');
+        final guvenHam = g['guven'];
+        final ok = await cizelge.cizelgeDuzelt(id, bitis: bit, guven: guvenHam is num ? guvenHam.toInt() : null, aciklama: _sOrNull(g, 'aciklama'));
+        return ok ? KocAracCevabi('Düzeltildi: $id') : KocAracCevabi('Çizelge bloğu bulunamadı: $id', hata: true);
+      case 'okulda_islenen_yaz':
+        final tarih = tarihCoz(_s(g, 'tarih', zorunlu: true));
+        if (tarih == null) throw ArgumentError('tarih YYYY-AA-GG olmalı.');
+        final ders = _s(g, 'ders', zorunlu: true);
+        final konu = _s(g, 'konu', zorunlu: true);
+        final notAldi = g['not_aldi'];
+        final id = await cizelge.okulEkle(tarih: tarih, ders: ders, konu: konu, notAldi: notAldi is bool ? notAldi : null);
+        return KocAracCevabi('Okul kaydı: $id', ozet: 'Okulda işleneni kaydettim: $ders · $konu');
+      case 'okulda_islenen_guncelle':
+        final id = _s(g, 'id', zorunlu: true);
+        final notAldi = g['not_aldi'];
+        final ok = await cizelge.okulGuncelle(id, konu: _sOrNull(g, 'konu'), notAldi: notAldi is bool ? notAldi : null);
+        return ok ? KocAracCevabi('Güncellendi: $id', ozet: 'Okul kaydını düzelttim') : KocAracCevabi('Okul kaydı bulunamadı: $id', hata: true);
+      case 'takip_ekle':
+        final soru = _s(g, 'soru', zorunlu: true);
+        final zaman = zamanCoz(_s(g, 'sorulacak', zorunlu: true));
+        if (zaman == null) throw ArgumentError('sorulacak YYYY-AA-GGTSS:DD olmalı.');
+        final id = await cizelge.takipEkle(soru: soru, sorulacak: zaman, neden: _s(g, 'neden'));
+        return KocAracCevabi('Takip kondu: $id');
+      case 'takip_guncelle':
+        final id = _s(g, 'id', zorunlu: true);
+        final sonuc = _s(g, 'sonuc', zorunlu: true);
+        if (sonuc == 'gecistirdi') {
+          final zaman = zamanCoz(_s(g, 'yeniden_sor', zorunlu: true));
+          if (zaman == null) throw ArgumentError('yeniden_sor YYYY-AA-GGTSS:DD olmalı.');
+          final ok = await cizelge.takipErtele(id, zaman);
+          return ok ? KocAracCevabi('Ertelendi: $id') : KocAracCevabi('Açık takip bulunamadı: $id', hata: true);
+        }
+        if (sonuc != 'cevaplandi' && sonuc != 'gereksiz') throw ArgumentError('sonuc geçersiz.');
+        final not = _sOrNull(g, 'not');
+        final ok = await cizelge.takipKapat(id, sonuc: not == null ? sonuc : '$sonuc: $not');
+        return ok ? KocAracCevabi('Kapandı: $id') : KocAracCevabi('Açık takip bulunamadı: $id', hata: true);
+      case 'soru_guncelle':
+        final id = _s(g, 'id', zorunlu: true);
+        if ((await gizli.hepsi()).gizliMi('question_cards', id)) return const KocAracCevabi('Bu kayıt koçtan gizli.', hata: true);
+        final kart = await sorular.findById(id);
+        if (kart == null) return KocAracCevabi('Soru bulunamadı: $id', hata: true);
+        final neden = _neden(_sOrNull(g, 'neden'));
+        final ters = _sOrNull(g, 'ne_ters_gitti');
+        final konu = _sOrNull(g, 'konu');
+        final yeniNot = _sOrNull(g, 'not');
+        if (neden != null && kart.status == QuestionStatus.correct) throw ArgumentError('Doğru soruya hata nedeni yazılmaz.');
+        final sonNeden = neden ?? kart.reason;
+        // "Diğer" nedeninin açıklaması reasonNote'a, öteki nedenlerde "ne ters gitti" karta not olarak eklenir.
+        String? notMetni = yeniNot ?? kart.note;
+        String? nedenNotu = kart.reasonNote;
+        if (ters != null) {
+          if (sonNeden == MistakeReason.other) {
+            nedenNotu = ters;
+          } else {
+            notMetni = [if (notMetni != null && notMetni.isNotEmpty) notMetni, 'Ne ters gitti: $ters'].join('\n');
+          }
+        }
+        if (sonNeden != MistakeReason.other) nedenNotu = null;
+        await sorular.update(kart.copyWith(
+          reason: () => sonNeden,
+          reasonNote: () => nedenNotu,
+          topicText: konu == null ? null : () => konu,
+          note: () => notMetni,
+        ));
+        return KocAracCevabi('Güncellendi: $id', ozet: 'Soru kartını düzenledim: ${kart.subject}${sonNeden == null ? '' : ' · ${sonNeden.label}'}');
+      case 'ek_soru_kaydet':
+        final m = medya;
+        if (m == null) return const KocAracCevabi('Fotoğraf deposu yok.', hata: true);
+        final dosya = await _ek(_s(g, 'ek', zorunlu: true));
+        final durum = _durumlar[_s(g, 'durum', zorunlu: true)] ?? (throw ArgumentError('durum geçersiz.'));
+        final denemeId = _sOrNull(g, 'deneme_id');
+        if (denemeId != null) {
+          final denemeVar = await _db.customSelect('SELECT 1 FROM mock_exams WHERE id = ?', variables: [Variable<String>(denemeId)]).get();
+          if (denemeVar.isEmpty) return KocAracCevabi('Deneme bulunamadı: $denemeId', hata: true);
+        }
+        final origin = _kaynaklar[_s(g, 'kaynak')] ?? (denemeId != null ? QuestionOrigin.mockExam : QuestionOrigin.independent);
+        final neden = durum == QuestionStatus.correct ? null : _neden(_sOrNull(g, 'neden'));
+        final ters = _sOrNull(g, 'ne_ters_gitti');
+        final noHam = g['soru_no'];
+        final kart = await SaveQuestionCard(repository: sorular, media: m, ids: _ids, clock: _clock).call(QuestionDraft(
+          status: durum,
+          origin: origin,
+          sourceName: _sOrNull(g, 'kaynak_adi') ?? unknownSourceName,
+          questionImagePath: dosya.path,
+          subject: _s(g, 'ders', zorunlu: true),
+          reason: neden,
+          reasonNote: neden == MistakeReason.other ? ters : null,
+          topicText: _sOrNull(g, 'konu'),
+          note: neden != MistakeReason.other && ters != null ? 'Ne ters gitti: $ters' : null,
+          questionNo: noHam is num ? noHam.toInt() : null,
+          mockExamId: denemeId,
+        ));
+        return KocAracCevabi('Soru kartı kaydedildi: ${kart.id}', ozet: 'Yanlış defterine kaydettim: ${kart.subject} (${durum.label})');
+      case 'not_ekle':
+        final defter = _s(g, 'defter', zorunlu: true);
+        final metin = _s(g, 'metin');
+        final ekler = [
+          for (final e in (g['ekler'] is List ? g['ekler'] as List : const []))
+            if (e is String && e.trim().isNotEmpty) e.trim(),
+        ];
+        if (defter == 'gunluk') {
+          if (ekler.isNotEmpty) throw ArgumentError('Günlüğe fotoğraf eklenmez; ders notu ya da soru olarak kaydet.');
+          if (metin.isEmpty) throw ArgumentError('metin gerekli.');
+          final now = _clock();
+          final not = AnlikNote(id: _ids.next(), createdAt: now, updatedAt: now, body: metin, subject: _sOrNull(g, 'ders'));
+          await anlik.commit(note: not, source: Source.claude);
+          return KocAracCevabi('Günlüğe yazıldı: ${not.id}', ozet: 'Günlüğe yazdım');
+        }
+        if (defter != 'ders_notu') throw ArgumentError('defter geçersiz.');
+        final m = medya;
+        if (ekler.isNotEmpty && m == null) return const KocAracCevabi('Fotoğraf deposu yok.', hata: true);
+        final fotolar = <NotePhotoDraft>[for (final e in ekler) NotePhotoDraft.fresh((await _ek(e)).path)];
+        final okulId = _sOrNull(g, 'okul_kaydi_id');
+        final not = await SaveNote(notlar, _ids, _clock, m ?? const _MedyaYok())(
+          subject: _sOrNull(g, 'ders'),
+          body: metin,
+          title: _sOrNull(g, 'baslik'),
+          photos: fotolar,
+        );
+        if (okulId != null) await cizelge.okulGuncelle(okulId, notAldi: true, notId: not.id);
+        return KocAracCevabi('Ders notu kaydedildi: ${not.id}', ozet: 'Ders notlarına ekledim: ${not.subject}${fotolar.isEmpty ? '' : ' (${fotolar.length} fotoğraf)'}');
+      case 'not_duzenle':
+        final tablo = _s(g, 'tablo', zorunlu: true);
+        final id = _s(g, 'id', zorunlu: true);
+        final metin = _s(g, 'metin', zorunlu: true);
+        if (tablo == 'anlik_notes') {
+          if ((await gizli.hepsi()).gizliMi(tablo, id)) return const KocAracCevabi('Bu kayıt koçtan gizli.', hata: true);
+          final n = await anlik.findNote(id);
+          if (n == null) return KocAracCevabi('Not bulunamadı: $id', hata: true);
+          await anlik.commit(note: n.copyWith(body: metin, updatedAt: _clock()), source: Source.claude);
+          return KocAracCevabi('Düzenlendi: $id', ozet: 'Günlük notunu düzenledim');
+        }
+        if (tablo != 'study_notes') throw ArgumentError('tablo geçersiz.');
+        if ((await gizli.hepsi()).gizliMi(tablo, id)) return const KocAracCevabi('Bu kayıt koçtan gizli.', hata: true);
+        final n = await notlar.findById(id);
+        if (n == null) return KocAracCevabi('Not bulunamadı: $id', hata: true);
+        await SaveNote(notlar, _ids, _clock, medya ?? const _MedyaYok())(
+          existing: n,
+          subject: n.subject,
+          body: metin,
+          title: _sOrNull(g, 'baslik') ?? n.title,
+          photos: [for (final f in n.photos) NotePhotoDraft.stored(f)],
+        );
+        return KocAracCevabi('Düzenlendi: $id', ozet: 'Ders notunu düzenledim: ${n.subject}');
+    }
+    return KocAracCevabi('Bilinmeyen araç: $ad', hata: true);
+  }
+}
+
+/// Fotoğrafsız not kaydı için: depo hiç çağrılmaz (yeni fotoğraf yok, eski fotoğraf silinmez).
+class _MedyaYok implements MediaStorage {
+  const _MedyaYok();
+  @override
+  Future<String> importFile(String sourcePath, {required String bucket}) => throw ArgumentError('Fotoğraf deposu yok.');
+  @override
+  File resolve(String relativePath) => throw ArgumentError('Fotoğraf deposu yok.');
+  @override
+  Future<void> delete(String relativePath) async {}
+  @override
+  Future<void> discardTemp(String? absolutePath) async {}
+}
+
+class _TakvimOgesi {
+  const _TakvimOgesi({required this.tur, required this.baslik, required this.gunler, required this.bas, required this.bit, this.yer, this.foto = false});
+  final TakvimTuru tur;
+  final String baslik;
+  final int gunler;
+  final int bas;
+  final int bit;
+  final String? yer;
+  final bool foto;
+}

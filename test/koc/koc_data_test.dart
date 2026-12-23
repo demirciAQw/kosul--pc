@@ -15,7 +15,6 @@ import 'package:kocum/features/koc/domain/coach_model.dart';
 import 'package:kocum/features/koc/domain/koc_ara.dart';
 import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_hakkimda_oneri.dart';
-import 'package:kocum/mcp/kocum_tools.dart' show lockReadOnly;
 
 final simdi = DateTime(2026, 11, 29, 12);
 
@@ -267,4 +266,10 @@ void main() {
       expect(raw.metaValue.toLowerCase(), isNot(contains('anahtar')));
     });
   });
+}
+
+/// Salt okunur bağlantı: araçların yazamadığını sınamak için.
+Future<void> lockReadOnly(AppDatabase db) async {
+  await db.customSelect('SELECT 1').get();
+  await db.customStatement('PRAGMA query_only = ON');
 }

@@ -27,7 +27,7 @@ KocModelSecimi ikinciGorusKademesi(KocModelSecimi ana) => ana == KocModelSecimi.
 
 /// Bir modele giden istek: sabit kurallar (önbelleğe girer) + her istekte değişen blok + mesajlar.
 class KocIstek {
-  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar});
+  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar, this.araclar = const [], this.aracCalistir});
 
   /// Değişmeyen sistem istemi (cache_control buraya konur).
   final String kurallar;
@@ -35,13 +35,70 @@ class KocIstek {
   /// Hakkımda + özet + ek bağlam.
   final String degisken;
   final List<KocTur> mesajlar;
+
+  /// Koçun araçları (boşsa araçsız istek, örn. ikinci görüş).
+  final List<ClaudeToolDef> araclar;
+
+  /// Araç çağrısını çalıştırır. Null ise araç çağrıları hata sonucu döner.
+  final Future<KocAracCevabi> Function(String ad, Map<String, Object?> girdi)? aracCalistir;
 }
 
-/// Bir konuşma turu: [rol] `user` | `assistant`.
+/// Araç çağrısının Claude'a dönecek sonucu ve (yazan araçta) sohbet satırı.
+class KocAracCevabi {
+  const KocAracCevabi(this.metin, {this.hata = false, this.ozet, this.gorseller = const []});
+  final String metin;
+  final bool hata;
+  final String? ozet;
+
+  /// `soru_ac` gibi araçların döndürdüğü fotoğraflar (tool_result içine görsel blok olarak girer).
+  final List<KocGorsel> gorseller;
+}
+
+/// Claude'a giden bir görsel: base64 veri ve türü (image/jpeg, image/png, image/webp, image/gif).
+class KocGorsel {
+  const KocGorsel({required this.mediaType, required this.base64, this.etiket});
+  final String mediaType;
+  final String base64;
+
+  /// Görselden önce giden kısa metin (örn. "soru 0193…: soru fotoğrafı").
+  final String? etiket;
+
+  Map<String, Object?> blok() => {
+        'type': 'image',
+        'source': {'type': 'base64', 'media_type': mediaType, 'data': base64},
+      };
+}
+
+/// Sohbet ekinin görsel türü (uzantıdan); desteklenmiyorsa null.
+String? sohbetEkTuru(String yol) => switch (yol.split('.').last.toLowerCase()) {
+      'jpg' || 'jpeg' => 'image/jpeg',
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'gif' => 'image/gif',
+      _ => null,
+    };
+
+/// Görsel blokları ve metni tek içerik listesinde birleştirir (etiket görselden önce).
+List<Map<String, Object?>> gorselliIcerik(String metin, List<KocGorsel> gorseller) => [
+      for (final g in gorseller) ...[
+        if (g.etiket != null) {'type': 'text', 'text': g.etiket},
+        g.blok(),
+      ],
+      if (metin.isNotEmpty) {'type': 'text', 'text': metin},
+    ];
+
+/// Bir konuşma turu: [rol] `user` | `assistant`. [gorseller] yalnız SON kullanıcı turunda
+/// (bu mesajla eklenen fotoğraflar) dolu olur; eski turlarda ek yolları metinde yazar.
 class KocTur {
-  const KocTur(this.rol, this.metin);
+  const KocTur(this.rol, this.metin, {this.gorseller = const [], this.ekler = const []});
   final String rol;
   final String metin;
+  final List<KocGorsel> gorseller;
+
+  /// Bu turdaki Ahmet mesajlarının ek yolları (görsel yüklemek için; istek gövdesine girmez).
+  final List<String> ekler;
+
+  KocTur gorselli(List<KocGorsel> g) => KocTur(rol, metin, gorseller: g, ekler: ekler);
 }
 
 class KocToken {
@@ -53,7 +110,15 @@ class KocToken {
 }
 
 class KocYanit {
-  const KocYanit({required this.metin, required this.model, required this.kaynak, this.token = const KocToken(), this.reddedildi = false, this.kesildi = false});
+  const KocYanit({
+    required this.metin,
+    required this.model,
+    required this.kaynak,
+    this.token = const KocToken(),
+    this.reddedildi = false,
+    this.kesildi = false,
+    this.islemler = const [],
+  });
   final String metin;
   final String model;
 
@@ -62,9 +127,54 @@ class KocYanit {
   final KocToken token;
   final bool reddedildi;
   final bool kesildi;
+
+  /// Bu yanıtta koçun yaptığı değişiklikler (kısa Türkçe satırlar).
+  final List<String> islemler;
 }
+
+/// Yarıda kalan bir turun o ana kadarki hali: tamamlanmış araç döngüleri (asistan turu + araç
+/// sonuçları), yazılan metin parçaları ve yapılan işlemler. Aynı [KocIstek] ile `yanitla(devam:)`
+/// çağrılınca KALDIĞI DÖNGÜDEN sürer; çalışmış araçlar yeniden çalışmaz.
+class KocDevam {
+  KocDevam();
+  final List<ClaudeChatMessage> ek = [];
+  final List<String> metinler = [];
+  final List<String> islemler = [];
+  int dongu = 0;
+  int input = 0, output = 0, cacheRead = 0, cacheCreation = 0;
+
+  /// Ekranda şimdiye kadar akmış (tamamlanmış döngülerin) metni.
+  String get yazilan => metinler.join('\n\n');
+}
+
+/// Akış birkaç denemeye rağmen koptu. [neden] kullanıcıya gösterilen hata, [devam] sürdürme durumu.
+class KocYarimKaldi implements Exception {
+  const KocYarimKaldi(this.neden, this.devam);
+  final Object neden;
+  final KocDevam devam;
+
+  @override
+  String toString() => 'KocYarimKaldi($neden, döngü ${devam.dongu}, işlem ${devam.islemler.length})';
+}
+
+/// Koç çalışırken ekranda gösterilen kısa adım (araç adından). Gizli kayıtlar (çizelge, takip,
+/// okul) ve okuma araçları "düşünüyor" olarak görünür: ne kaydettiği ekrana dökülmez.
+String kocAdimEtiketi(String aracAdi) => switch (aracAdi) {
+      'takvim_ekle' || 'takvim_toplu_ekle' || 'takvim_guncelle' => 'Takvimi düzenliyor…',
+      'kitap_ekle' => 'Kitap ekliyor…',
+      'yapilacak_ekle' || 'yapilacak_guncelle' => 'Yapılacakları düzenliyor…',
+      'not_ekle' || 'not_duzenle' => 'Not alıyor…',
+      'soru_ac' => 'Fotoğrafa bakıyor…',
+      'oturum_hazirla' => 'Oturumu hazırlıyor…',
+      _ => 'Düşünüyor…',
+    };
 
 abstract class CoachModel {
   String get kaynak;
-  Future<KocYanit> yanitla(KocIstek istek, {void Function(String parca)? onText});
+
+  /// [onText]: yeni metin parçası. [onSifirla]: yarıda kalan döngü yeniden denendi; ekrandaki akan
+  /// metin verilen metne dönmeli. [onAdim]: kısa durum satırı (null: metin akıyor).
+  /// [devam]: [KocYarimKaldi] ile dönen durumdan sürdür.
+  Future<KocYanit> yanitla(KocIstek istek,
+      {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocDevam? devam});
 }

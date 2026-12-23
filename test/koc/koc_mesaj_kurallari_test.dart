@@ -6,8 +6,8 @@ import 'package:kocum/features/koc/domain/koc_mesaj_kurallari.dart';
 // 2026-11-30 Pazartesi.
 DateTime g(int saat, [int dk = 0, int gun = 30, int ay = 11]) => DateTime(2026, ay, gun, saat, dk);
 
-KocBildirimKaydi kayit(DateTime z, {String sablon = 'anlik_yok', String durum = 'gonderildi', bool cevap = false}) =>
-    KocBildirimKaydi(zaman: z, sablon: sablon, durum: durum, cevaplandi: cevap ? z.add(const Duration(minutes: 5)) : null);
+KocBildirimKaydi kayit(DateTime z, {String sablon = 'anlik_yok', String durum = 'gonderildi', bool cevap = false, String metin = ''}) =>
+    KocBildirimKaydi(zaman: z, sablon: sablon, durum: durum, cevaplandi: cevap ? z.add(const Duration(minutes: 5)) : null, metin: metin);
 
 KocMesajGirdisi girdi(
   DateTime simdi, {
@@ -18,8 +18,25 @@ KocMesajGirdisi girdi(
   int planKalan = 0,
   int? uyku,
   bool gunVerisi = true,
+  List<DateTime> okul = const [],
+  DateTime? oturumBitis,
+  List<(DateTime, String)> takipler = const [],
+  String? deneme,
 }) =>
-    KocMesajGirdisi(simdi: simdi, ayar: ayar, gecmis: gecmis, sonAnlik: sonAnlik, bugunCalismaDk: calisma, planKalan: planKalan, dunUykuDk: uyku, gunVerisiVar: gunVerisi);
+    KocMesajGirdisi(
+      simdi: simdi,
+      ayar: ayar,
+      gecmis: gecmis,
+      sonAnlik: sonAnlik,
+      bugunCalismaDk: calisma,
+      planKalan: planKalan,
+      dunUykuDk: uyku,
+      gunVerisiVar: gunVerisi,
+      okulBitisleri: okul,
+      sonOturumBitis: oturumBitis,
+      takipler: takipler,
+      denemeFotoEksik: deneme,
+    );
 
 /// Her zaman bir tetikleyici veren girdi: 3 gündür Anlık yok.
 DateTime eskiAnlik(DateTime t) => t.subtract(const Duration(hours: 72));
@@ -214,12 +231,12 @@ void main() {
   });
 
   group('tetikleyiciler', () {
-    test('anlik_yok: 48 saatten az yok, 48 saat ve üstü var, hiç Anlık yoksa yok', () {
+    test('anlik_yok (son temas): 48 saatten az yok, 48 saat ve üstü var, hiç temas yoksa yok', () {
       final t = g(13);
       expect(kocMesajKarari(girdi(t, sonAnlik: t.subtract(const Duration(hours: 47)))).varMi, isFalse);
       final k = kocMesajKarari(girdi(t, sonAnlik: t.subtract(const Duration(hours: 49))));
-      expect((k.sablon, k.metin), (MesajSablonu.anlikYok, '2 gündür Anlık yok, her şey yolunda mı?'));
-      expect(kocMesajKarari(girdi(t, sonAnlik: t.subtract(const Duration(hours: 100)))).metin, '4 gündür Anlık yok, her şey yolunda mı?');
+      expect((k.sablon, k.metin), (MesajSablonu.anlikYok, '2 gündür konuşmadık; bu günlerde neler yaptın?'));
+      expect(kocMesajKarari(girdi(t, sonAnlik: t.subtract(const Duration(hours: 100)))).metin, '4 gündür konuşmadık; bu günlerde neler yaptın?');
       expect(kocMesajKarari(girdi(t)).varMi, isFalse);
     });
 
@@ -270,6 +287,9 @@ void main() {
       hedefGectiMetni,
       for (final n in [2, 3, 10, 30]) anlikYokMetni(n),
       uykuKisaMetni,
+      okulDonusuMetni,
+      oturumSonrasiMetni,
+      denemeFotoMetni('Özdebir TYT'),
     ];
 
     test('yasak sözcük yok', () {
@@ -377,6 +397,50 @@ void main() {
     test('yatma gece yarısından sonra (00:30)', () {
       expect(gecSaatBaglami(g(1), 30, 7 * 60), isNotNull);
       expect(gecSaatBaglami(g(0, 10), 30, 7 * 60), isNull);
+    });
+  });
+
+  group('olay mesajları (v10)', () {
+    test('okul dönüşü son dersten 20 dk sonra, günde bir', () {
+      final p = kocMesajPlani(girdi(g(8), okul: [g(15, 10), g(15, 10, 1, 12)]));
+      final okul = [for (final m in p) if (m.sablon == MesajSablonu.okulDonusu) m];
+      expect([for (final m in okul) m.zaman], [g(15, 30), g(15, 30, 1, 12)]);
+      expect(okul.first.metin, okulDonusuMetni);
+      // Bugün zaten soruldu: ikinci kez yok.
+      final k = kocMesajKarari(girdi(g(16), gecmis: [kayit(g(15, 30), sablon: 'okul_donusu')]),
+          olay: KocOlay(g(16), MesajSablonu.okulDonusu, okulDonusuMetni));
+      expect(k.neden, 'olay_tekrar');
+    });
+
+    test('oturumdan 7 dk sonra sorar; geçmişte kalan oturum için sormaz', () {
+      final p = kocMesajPlani(girdi(g(14), oturumBitis: g(13, 58)));
+      expect([for (final m in p) if (m.sablon == MesajSablonu.oturumSonrasi) m.zaman], [g(14, 5)]);
+      final eski = kocMesajPlani(girdi(g(14), oturumBitis: g(13, 50)));
+      expect(eski.where((m) => m.sablon == MesajSablonu.oturumSonrasi), isEmpty);
+    });
+
+    test('olay "bugün cevapsız" kuralına takılmaz ama sessiz saate ve tavana uyar', () {
+      final olay = KocOlay(g(15), MesajSablonu.oturumSonrasi, oturumSonrasiMetni);
+      expect(kocMesajKarari(girdi(g(15), gecmis: [kayit(g(13))]), olay: olay).sablon, MesajSablonu.oturumSonrasi);
+      final gece = KocOlay(g(23, 30), MesajSablonu.takip, 'Matematik denemesinin nedenini konuşalım mı?');
+      expect(kocMesajKarari(girdi(g(23, 30)), olay: gece).neden, 'sessiz');
+      final dolu = [kayit(g(10), cevap: true), kayit(g(12), cevap: true), kayit(g(14), cevap: true)];
+      expect(kocMesajKarari(girdi(g(15), gecmis: dolu), olay: olay).neden, 'tavan');
+    });
+
+    test('takip: koçun sorusu kendi saatinde, aynı gün aynı soru bir kez', () {
+      const soru = 'Matematik denemesinde neden düştüğünü konuşalım mı?';
+      final p = kocMesajPlani(girdi(g(8), takipler: [(g(17), soru)]));
+      expect([for (final m in p) if (m.sablon == MesajSablonu.takip) (m.zaman, m.metin)], [(g(17), soru)]);
+      final k = kocMesajKarari(girdi(g(18), gecmis: [kayit(g(17), sablon: 'takip', metin: soru)]), olay: KocOlay(g(18), MesajSablonu.takip, soru));
+      expect(k.neden, 'olay_tekrar');
+    });
+
+    test('deneme fotoğrafı eksikse sorar, 3 gün içinde bir kez', () {
+      final k = kocMesajKarari(girdi(g(13), deneme: 'Özdebir TYT'));
+      expect((k.sablon, k.metin), (MesajSablonu.denemeFoto, denemeFotoMetni('Özdebir TYT')));
+      final sonra = kocMesajKarari(girdi(g(13, 0, 1, 12), deneme: 'Özdebir TYT', gecmis: [kayit(g(13), sablon: 'deneme_foto', cevap: true)]));
+      expect(sonra.sablon, isNot(MesajSablonu.denemeFoto));
     });
   });
 }

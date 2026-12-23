@@ -11,6 +11,7 @@ const _tabloAdlari = {
   'ink_note_pages': 'Defter sayfası',
   'koc_sohbet': 'Koç mesajı',
   'koc_hakkimda': 'Hakkımda satırı',
+  'study_notes': 'Ders notu',
 };
 
 final _gizliListeProvider = FutureProvider.autoDispose<List<KocGizliRow>>((ref) {

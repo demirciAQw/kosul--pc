@@ -1,0 +1,44 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kocum/features/ekran/domain/ekran_suresi.dart';
+import 'package:kocum/features/takvim/domain/takvim.dart';
+
+void main() {
+  const etut = TakvimKalemi(id: 'e', tur: TakvimTuru.etut, baslik: 'Akşam etüdü', gunler: herGun, baslangicDk: 19 * 60, bitisDk: 21 * 60);
+
+  test('dünün etüdü tam, bugünün başlamış etüdü şimdiye kadar ölçülür', () {
+    final simdi = DateTime(2026, 12, 22, 20, 0);
+    final l = olcumAraliklari(takvim: const [etut], oturumlar: const [], simdi: simdi);
+    expect(l, hasLength(2));
+    expect(l[0].bas, DateTime(2026, 12, 21, 19));
+    expect(l[0].bit, DateTime(2026, 12, 21, 21));
+    expect(l[1].bas, DateTime(2026, 12, 22, 19));
+    expect(l[1].bit, simdi);
+    expect(l[1].id, startsWith('etut:'));
+  });
+
+  test('başlamamış etüt ve 5 dakikadan kısa oturum ölçülmez', () {
+    final simdi = DateTime(2026, 12, 22, 18, 0);
+    final l = olcumAraliklari(
+      takvim: const [etut],
+      oturumlar: [(DateTime(2026, 12, 22, 17), DateTime(2026, 12, 22, 17, 3)), (DateTime(2026, 12, 22, 15), DateTime(2026, 12, 22, 16))],
+      simdi: simdi,
+    );
+    expect(l.map((a) => a.baglam), ['etut', 'oturum']);
+  });
+
+  test('özet: en yeni önce, ilk üç uygulama', () {
+    final o = EkranOlcumu(
+      id: 'x',
+      bas: DateTime(2026, 12, 22, 19),
+      bit: DateTime(2026, 12, 22, 21),
+      toplamDk: 40,
+      uygulamalar: const [UygulamaSuresi(ad: 'Instagram', dk: 25), UygulamaSuresi(ad: 'YouTube', dk: 10), UygulamaSuresi(ad: 'WhatsApp', dk: 4), UygulamaSuresi(ad: 'Saat', dk: 1)],
+      baglam: 'etut',
+    );
+    final s = ekranOzeti([o]);
+    expect(s, contains('Etüt 22.12 19:00–21:00 (120 dk): telefonda 40 dk'));
+    expect(s, contains('Instagram 25 dk'));
+    expect(s, isNot(contains('Saat 1 dk')));
+    expect(ekranOzeti(const []), '');
+  });
+}

@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/di/core_providers.dart';
-import '../ocr/auto_tag_providers.dart';
 import 'data/anlik_repository_impl.dart';
 import 'domain/anlik.dart';
 import 'domain/anlik_repository.dart';
@@ -16,7 +15,8 @@ final saveAnlikProvider = Provider((ref) => SaveAnlik(
       ref.watch(anlikRepositoryProvider),
       ref.watch(idGeneratorProvider),
       ref.watch(clockProvider),
-      lexicon: ref.watch(topicLexiconProvider).value,
+      // 10.0: otomatik konu tahmini kapalı; etiketi Ahmet ya da koç verir. Eski
+      // otomatik etiketler yerinde kalır.
     ));
 
 final anlikNotesProvider = StreamProvider<List<AnlikNote>>((ref) => ref.watch(anlikRepositoryProvider).watchNotes());

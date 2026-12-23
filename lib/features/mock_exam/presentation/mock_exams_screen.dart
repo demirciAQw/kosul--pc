@@ -28,8 +28,12 @@ class _MockExamsScreenState extends ConsumerState<MockExamsScreen> {
   /// Grafikte seçilen deneme; null = ortalama görünümü.
   String? _selectedId;
 
-  void _select(List<MockExam> chronological, int? i) =>
-      setState(() => _selectedId = i == null ? null : chronological[i].id);
+  /// Grafikte bir nete dokununca o denemenin sonuçları doğrudan açılır (seçim de kalır:
+  /// geri dönünce başlıkta o denemenin neti görünür).
+  void _select(List<MockExam> chronological, int? i) {
+    setState(() => _selectedId = i == null ? null : chronological[i].id);
+    if (i != null) context.push(AppRoutes.mockExam(chronological[i].id));
+  }
 
   /// Branş denemelerinde grafiği çizilecek ders.
   String? _branchSubject;
@@ -296,7 +300,7 @@ class _ChartHint extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Text(
-          'Bir noktaya dokun: o denemenin sonuçları gelir. Kesikli çizgi ortalama.',
+          'Bir nete dokun: o denemenin sonuçları açılır. Kesikli çizgi ortalama.',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       );

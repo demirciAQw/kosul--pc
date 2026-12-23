@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/di/core_providers.dart';
+import '../features/ekran/ekran_providers.dart';
 import '../features/koc/koc_bildirim_servisi.dart';
 import '../features/koc/koc_providers.dart';
 import 'routes.dart';
@@ -28,7 +29,7 @@ class KocumApp extends ConsumerStatefulWidget {
 }
 
 class _KocumAppState extends ConsumerState<KocumApp> {
-  /// Kamera uygulama öndeyken hazır, arka planda ya da kapanırken kapalı.
+  /// Uygulama öne gelince ve arka plana geçince koç bildirimleri yeniden planlanır.
   late final AppLifecycleListener _lifecycle;
 
   Timer? _kocTimer;
@@ -49,14 +50,10 @@ class _KocumAppState extends ConsumerState<KocumApp> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onResume: () {
-        unawaited(ref.read(fastCameraProvider).warmUp());
         _kocYenidenPlanla();
+        unawaited(ref.read(ekranSuresiniOlcProvider)());
       },
-      onHide: () {
-        unawaited(ref.read(fastCameraProvider).close());
-        _kocYenidenPlanla(hemen: true);
-      },
-      onDetach: () => unawaited(ref.read(fastCameraProvider).close()),
+      onHide: () => _kocYenidenPlanla(hemen: true),
     );
     // Bildirim, veritabanındaki gerçeğin yansımasıdır (tek doğruluk kaynağı).
     // Telefon yeniden başlayıp bildirim kaybolsa bile uygulama açılınca geri gelir.
@@ -117,6 +114,7 @@ class _KocumAppState extends ConsumerState<KocumApp> {
       } catch (_) {}
     });
     _kocYenidenPlanla();
+    unawaited(ref.read(ekranSuresiniOlcProvider)());
   }
 
   void _kocYenidenPlanla({bool hemen = false}) {
@@ -164,33 +162,11 @@ class _KocumAppState extends ConsumerState<KocumApp> {
       if (settings != null) ref.read(ocrQueueProvider).enabled = settings.ocrEnabled;
     }, fireImmediately: true);
 
-    // Resim açıklaması (Gemini Nano): ayar açık ve cihaz hazırsa kuyruğa bağlanır;
-    // sürüm değiştiği için eski sorular da bir kez yeniden işlenir.
-    Future<void> syncGenAi() async {
-      final settings = ref.read(settingsProvider).value;
-      if (settings == null) return;
-      final queue = ref.read(ocrQueueProvider);
-      final status = settings.genAiDescriptions ? await ref.read(genAiStatusProvider.future) : 'off';
-      final wanted = status == 'available' ? ref.read(genAiDescriberProvider).describe : null;
-      if ((wanted == null) != (queue.describe == null)) {
-        queue.describe = wanted;
-        syncOcr();
-      }
-    }
-
-    ref.listenManual<AsyncValue<AppSettings>>(settingsProvider, (previous, next) => unawaited(syncGenAi()),
-        fireImmediately: true);
-    ref.listenManual<AsyncValue<String>>(genAiStatusProvider, (previous, next) => unawaited(syncGenAi()));
-
     // Hızlı fotoğraf modu: fotoğraf servisi ayarı izler.
     ref.listenManual<AsyncValue<AppSettings>>(settingsProvider, (previous, next) {
       final settings = next.value;
       if (settings == null) return;
-      final capture = ref.read(photoCaptureProvider)..fast = settings.fastPhotos;
-      // Performans modu: uygulama içi kamera; ayar açıksa öndeyken hazır bekler.
-      final camera = ref.read(fastCameraProvider)..keepWarm = settings.fastPhotos && settings.warmCamera;
-      capture.camera = settings.fastPhotos ? camera : null;
-      unawaited(camera.keepWarm ? camera.warmUp() : camera.close());
+      ref.read(photoCaptureProvider).fast = settings.fastPhotos;
     }, fireImmediately: true);
   }
 

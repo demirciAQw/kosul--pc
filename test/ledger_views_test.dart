@@ -87,8 +87,12 @@ void main() {
       expect((await db.select(db.anlikNotes).get()).length, 1);
       expect(find.text('geri alındı'), findsOneWidget);
 
-      // Oturumu geri al: kalan da gider.
+      // Oturumu geri al (menüden): kalan da gider.
       await tester.tap(find.byKey(const ValueKey('oturumu-geri-al:oturumABCDEFGH')));
+      await settle(tester);
+      // Açılır menünün açılış animasyonu bitmeden öğeye dokunulamaz.
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Bu konuşmadakileri geri al'));
       await settle(tester);
       await settle(tester);
       expect(await db.select(db.anlikNotes).get(), isEmpty);

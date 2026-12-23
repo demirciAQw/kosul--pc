@@ -8,7 +8,7 @@ import 'koc_sistem_istemi.dart';
 const istekSonMesaj = 8;
 
 class KocMesaj {
-  const KocMesaj({required this.id, required this.rol, required this.metin, required this.zaman, this.kaynak = 'ben', this.model});
+  const KocMesaj({required this.id, required this.rol, required this.metin, required this.zaman, this.kaynak = 'ben', this.model, this.kanal = anaKanal, this.ekler = const []});
   final String id;
 
   /// `ahmet` | `koc` | `ikinci_gorus`.
@@ -17,7 +17,19 @@ class KocMesaj {
   final DateTime zaman;
   final String kaynak;
   final String? model;
+
+  /// Sohbet kanalı: [anaKanal] ya da `koc_kanallar.id`.
+  final String kanal;
+
+  /// Ekli fotoğraflar: medya köküne göre göreli yollar (`koc/…`).
+  final List<String> ekler;
 }
+
+/// Ek yollarının metinde görünen biçimi: koç bunu `ek_soru_kaydet`/`not_ekle` araçlarına verir.
+String eklerMetni(List<String> ekler) => [for (final e in ekler) '[Ekli fotoğraf: $e]'].join('\n');
+
+/// Ana kanalın kimliği (satırı yok; `koc_sohbet.kanal` varsayılanı).
+const anaKanal = 'ana';
 
 class HakkimdaSatiri {
   const HakkimdaSatiri({required this.id, required this.metin, this.tur = 'olgu', this.sira = 0});
@@ -64,11 +76,14 @@ KocIstek kocIstekKur({
   final turlar = <KocTur>[];
   for (final m in son) {
     final rol = m.rol == 'ahmet' ? 'user' : 'assistant';
+    // Ekler metinde yol olarak yazar; görselleri yalnız son kullanıcı turunda gider (çağıran yükler).
+    final metin = m.ekler.isEmpty ? m.metin : [if (m.metin.isNotEmpty) m.metin, eklerMetni(m.ekler)].join('\n');
+    final ekler = rol == 'user' ? m.ekler : const <String>[];
     if (turlar.isNotEmpty && turlar.last.rol == rol) {
       final onceki = turlar.removeLast();
-      turlar.add(KocTur(rol, '${onceki.metin}\n\n${m.metin}'));
+      turlar.add(KocTur(rol, '${onceki.metin}\n\n$metin', ekler: [...onceki.ekler, ...ekler]));
     } else {
-      turlar.add(KocTur(rol, m.metin));
+      turlar.add(KocTur(rol, metin, ekler: ekler));
     }
   }
   while (turlar.isNotEmpty && turlar.first.rol != 'user') {

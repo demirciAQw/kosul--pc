@@ -60,16 +60,24 @@ class ClaudeChangesView extends ConsumerWidget {
                 initiallyExpanded: groups.first == g,
                 title: Text(g.session == null ? 'Oturumsuz değişiklikler' : 'Oturum ${_shortId(g.session!)}'),
                 subtitle: Text('${formatShortDate(g.at)} · ${g.changes.length} değişiklik'),
-                trailing: TextButton(
+                trailing: PopupMenuButton<String>(
                   key: ValueKey('oturumu-geri-al:${g.session}'),
-                  onPressed: g.session == null || g.changes.every((c) => undone.contains(c.id))
-                      ? null
-                      : () async {
-                          final ledger = ref.read(ledgerServiceProvider);
-                          final r = await ledger.undoSession(g.session!);
-                          if (context.mounted) _say(context, _undoText(r));
-                        },
-                  child: const Text('Oturumu geri al'),
+                  tooltip: 'Geri al',
+                  onSelected: (secim) async {
+                    final ledger = ref.read(ledgerServiceProvider);
+                    final r = secim == 'sonrasi'
+                        ? await ledger.undoClaudeSince(g.changes.map((c) => c.seq).reduce((a, b) => a < b ? a : b))
+                        : await ledger.undoSession(g.session!);
+                    if (context.mounted) _say(context, _undoText(r));
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem(
+                      value: 'oturum',
+                      enabled: g.session != null && !g.changes.every((c) => undone.contains(c.id)),
+                      child: const Text('Bu konuşmadakileri geri al'),
+                    ),
+                    const PopupMenuItem(value: 'sonrasi', child: Text('Bu andan sonra yaptığı her şeyi geri al')),
+                  ],
                 ),
                 children: [
                   for (final c in g.changes)

@@ -1,16 +1,13 @@
-import '../../../core/pen_diag.dart';
-import '../../../core/pen_diag_store.dart';
-import '../../../app/platform.dart';
-import '../../ink/data/ink_overlay_host.dart';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemNavigator;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../health/health_providers.dart';
 import '../../koc/koc_providers.dart';
 import '../../../app/palette.dart';
 import '../../../app/routes.dart';
@@ -39,7 +36,9 @@ import '../data/full_export.dart';
 import '../full_backup.dart';
 import '../domain/export_log.dart';
 import '../tools_providers.dart';
+import '../../../core/export/geri_yukleme.dart';
 import '../../../core/export/xlsx_writer.dart';
+import '../../../core/export/zip_reader.dart' show ZipFormatException;
 import '../data/workbook_export.dart';
 import '../../ocr/ocr_providers.dart';
 import '../../ocr/auto_tag_providers.dart';
@@ -108,7 +107,6 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
         stems: records == null ? null : analyzeStemsOf(cards, records, hidden: hidden),
         sessions: sessions,
         deadline: settings?.booksDeadline,
-        healthSection: await ref.read(healthReportSectionProvider.future),
         hiddenQuestionIds: hidden,
         learning: learning,
         learningFailed: learningFailed,
@@ -138,6 +136,50 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
       ));
     } on Exception catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Paket hazırlanamadı: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Yedek ZIP'inden geri yükleme: hazırlanır, uygulama kapanır; yeniden açılışta uygulanır.
+  Future<void> _geriYukle() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final secim = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['zip']);
+    final yol = secim?.files.single.path;
+    if (yol == null || !mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Yedekten geri yüklensin mi?'),
+        content: const Text('Şu anki verilerin silinmez: bir kenara taşınır ve yedekteki veriler gelir. '
+            'Yedekteki fotoğraflar eklenir. Sonra Koçum kapanır; yeniden açınca geri yüklenmiş olur.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Geri yükle')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final belgeler = await getApplicationDocumentsDirectory();
+      final ozet = await geriYuklemeHazirla(zip: File(yol), belgeler: belgeler, medya: Directory('${belgeler.path}/media'));
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (c) => AlertDialog(
+          title: const Text('Geri yükleme hazır'),
+          content: Text('${ozet.fotograf} fotoğraf eklendi. Koçum şimdi kapanacak; yeniden açınca veriler yedektekiyle değişir.'),
+          actions: [FilledButton(onPressed: () => SystemNavigator.pop(), child: const Text('Kapat'))],
+        ),
+      );
+    } on GeriYuklemeHatasi catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.mesaj)));
+    } on ZipFormatException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Yedek açılamadı: ${e.message}')));
+    } on FileSystemException {
+      messenger.showSnackBar(const SnackBar(content: Text('Yedek dosyası okunamadı ya da yer kalmadı.')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -299,32 +341,40 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                   ],
                 ),
               ),
-              const _Section('Bilgisayar'),
+              const _Section('Analiz ve koç'),
               Card(
                 child: Column(
                   children: [
                     tile(
-                      Icons.computer,
+                      Icons.insights_outlined,
                       KocumColors.blue,
-                      'Bilgisayarla eşitle',
-                      'Aynı Wi-Fi\'daki bilgisayardaki Koçum\'la (Linux) iki yönlü; ilkinde tam yedek, sonra yalnızca değişiklikler',
-                      () => context.push(AppRoutes.sendToComputer),
+                      'Analiz',
+                      'Derslere göre örüntüler, en çok yanlış yapılan konular, kayıp süre',
+                      () => context.push(AppRoutes.insights),
                     ),
                     const Divider(indent: 72),
                     tile(
                       Icons.auto_fix_high_outlined,
                       KocumColors.green,
-                      'Claude\'un değişiklikleri',
-                      'Oturum oturum; madde ya da oturum başına geri al',
+                      'Koçun değişiklikleri',
+                      'Koçun yaptığı her değişiklik, zamanıyla; tek tek ya da bir andan sonrasını geri al',
                       () => context.push(AppRoutes.claudeChanges),
                     ),
                     const Divider(indent: 72),
                     tile(
-                      Icons.merge_type_rounded,
-                      KocumColors.amber,
-                      'Çakışmalar',
-                      'İki cihazda da değişen satırların kaybeden sürümü',
-                      () => context.push(AppRoutes.conflicts),
+                      Icons.flag_outlined,
+                      KocumColors.red,
+                      'Hedef',
+                      'Hedef bölüm, hedef netler ve yakın hedef',
+                      () => context.push(AppRoutes.hedef),
+                    ),
+                    const Divider(indent: 72),
+                    tile(
+                      Icons.calendar_month_rounded,
+                      KocumColors.blue,
+                      'Takvim',
+                      'Ders, etüt, uyku, yemek, yurt ve çarşı izni saatleri',
+                      () => context.push(AppRoutes.takvim),
                     ),
                   ],
                 ),
@@ -367,6 +417,14 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                       'Her şey tek ZIP: veriler (JSON) ve tüm fotoğraflar. Koç sohbeti yedeğe girer, API anahtarı girmez.',
                       _fullBackup,
                     ),
+                    const Divider(indent: 72),
+                    tile(
+                      Icons.settings_backup_restore_rounded,
+                      KocumColors.amber,
+                      'Yedekten geri yükle',
+                      'Dışa aktardığın ZIP\'i seç. Şu anki veriler silinmez, kenara taşınır.',
+                      _geriYukle,
+                    ),
                   ],
                 ),
               ),
@@ -399,12 +457,6 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                   () => context.push(AppRoutes.settings),
                 ),
               ),
-              if (isAndroid) ...[
-                const _Section('Kalem'),
-                const Card(child: _InkNativeTile()),
-              ],
-              const _Section('Tanı'),
-              const Card(child: _PenDiagTile()),
               if (log.isNotEmpty) ...[
                 const _Section('Claude paket geçmişi'),
                 Card(
@@ -442,50 +494,5 @@ class _Section extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(4, 18, 4, 6),
         child: Text(text,
             style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
-      );
-}
-
-
-/// "Kalem giriş tanısı": açıkken işaretçi olayları günlüğe yazılır
-/// (`adb logcat -s flutter | grep KocumPen`). Kapalı varsayılan.
-class _PenDiagTile extends ConsumerStatefulWidget {
-  const _PenDiagTile();
-
-  @override
-  ConsumerState<_PenDiagTile> createState() => _PenDiagTileState();
-}
-
-class _PenDiagTileState extends ConsumerState<_PenDiagTile> {
-  @override
-  Widget build(BuildContext context) => SwitchListTile(
-        key: const Key('pen-diag-switch'),
-        secondary: const Icon(Icons.edit_note_rounded),
-        title: const Text('Kalem giriş tanısı'),
-        subtitle: const Text('Kalem ve parmak olaylarını günlüğe yazar (avuç/kalem takılma incelemesi). Kapalıyken hiçbir şey yapmaz.'),
-        value: PenDiag.enabled,
-        onChanged: (v) async {
-          await savePenDiag(ref.read(appDatabaseProvider), v);
-          if (mounted) setState(() {});
-        },
-      );
-}
-
-
-/// "Yerel Ink kalemi": Android'de kalem çizgisini Google Ink (yerel ıslak çizim) çizer.
-/// Varsayılan AÇIK; sorun olursa kapatılınca Flutter çizim yolu kullanılır.
-class _InkNativeTile extends ConsumerWidget {
-  const _InkNativeTile();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => ValueListenableBuilder<bool>(
-        valueListenable: InkOverlayHost.nativeEnabled,
-        builder: (context, on, _) => SwitchListTile(
-          key: const Key('ink-native-switch'),
-          secondary: const Icon(Icons.draw_outlined),
-          title: const Text('Yerel Ink kalemi'),
-          subtitle: const Text('Kalem çizgisini Google Ink çizer (daha düşük gecikme). Kalem takılır ya da yanlış çizerse kapat.'),
-          value: on,
-          onChanged: (v) => saveInkNative(ref.read(appDatabaseProvider), v),
-        ),
       );
 }

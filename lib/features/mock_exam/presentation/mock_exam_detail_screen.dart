@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../../app/routes.dart';
 import '../../../core/utils/formatters.dart';
 import '../../curriculum/curriculum_providers.dart';
+import '../../koc/domain/koc_istek.dart';
+import '../../koc/koc_providers.dart';
 import '../../curriculum/domain/curriculum.dart';
 import '../../curriculum/domain/yks.dart';
 import '../../question_bank/domain/question_card.dart';
@@ -76,6 +78,21 @@ class _Content extends ConsumerWidget {
         title: Text(exam.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
+            key: const Key('deneme-koca-sor'),
+            tooltip: 'Koçla konuş',
+            icon: const Icon(Icons.forum_outlined),
+            onPressed: () {
+              final dersler = [for (final s in exam.sections) '${s.subject} ${formatNet(s.net)}'].join(', ');
+              ref.read(kocAktifKanalProvider.notifier).sec(anaKanal);
+              ref.read(kocSohbetDenetleyiciProvider.notifier).gonder(
+                    '"${exam.title}" (${formatDate(exam.takenOn)}) denemem: toplam ${formatNet(exam.net)} net. $dersler. '
+                    'Önceki denemelerle ve hedefimle karşılaştır; ani bir artış ya da düşüş varsa nedenini bana sor.',
+                    kanal: anaKanal,
+                  );
+              context.go(AppRoutes.koc);
+            },
+          ),
+          IconButton(
             tooltip: 'Düzenle',
             onPressed: () => context.push(AppRoutes.editMockExam(exam.id)),
             icon: const Icon(Icons.edit_outlined),
@@ -97,6 +114,17 @@ class _Content extends ConsumerWidget {
             ].join(', '),
             style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
           ),
+          if (exam.wrong > mine.length) ...[
+            const SizedBox(height: 8),
+            Card(
+              color: scheme.tertiaryContainer,
+              child: ListTile(
+                leading: const Icon(Icons.add_a_photo_outlined),
+                title: Text('${exam.wrong - mine.length} yanlışın deftere girmedi'),
+                subtitle: const Text('Ders kartlarından işaretle, fotoğrafını ekle; koç neden yanlış yaptığını ancak böyle görür.'),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,

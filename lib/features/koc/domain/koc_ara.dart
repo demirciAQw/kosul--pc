@@ -7,7 +7,8 @@ enum AraTur {
   anlik('anlik'),
   soru('soru'),
   sayfa('sayfa'),
-  sohbet('sohbet');
+  sohbet('sohbet'),
+  not('not');
 
   const AraTur(this.anahtar);
   final String anahtar;

@@ -5,15 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/routes.dart';
-import '../../../pdf/domain/solve.dart';
-import '../../../pdf/pdf_providers.dart';
 import '../../domain/question_card.dart';
 import '../../question_bank_providers.dart';
 
 /// Bir soru kartında yapılabilen eylemler (görüntüleyici, ayrıntı, kart menüsü).
-enum QuestionAction { edit, openPdf, solve, select, delete }
-
-const kPdfMissingHint = 'PDF bu cihazda yok';
+enum QuestionAction { edit, select, delete }
 
 /// Bir eylemin o kart için görünümü: etiket, simge, açık mı.
 class QuestionActionEntry {
@@ -25,31 +21,13 @@ class QuestionActionEntry {
   final String? hint;
 }
 
-/// Kartın PDF'i bu cihazda var mı. PDF'siz kartta `null` (düğme hiç çıkmaz).
-bool? questionPdfAvailable(WidgetRef ref, QuestionCard card) {
-  if (!card.hasPdfAnchor) return null;
-  return ref.watch(pdfAvailableProvider(card.pdfDocumentId!)).value ?? false;
-}
-
 /// Kart için eylem listesi (saf: durum dışarıdan verilir).
 List<QuestionActionEntry> questionActionEntries(
   QuestionCard card, {
-  required bool? pdfAvailable,
   required bool selected,
 }) {
-  final canSolve = solveSpaceOf(hasPdfAnchor: card.hasPdfAnchor, hasImage: card.questionImage != null) !=
-      SolveSpace.none;
   return [
     const QuestionActionEntry(QuestionAction.edit, 'Düzenle', Icons.edit_outlined),
-    if (pdfAvailable != null)
-      QuestionActionEntry(
-        QuestionAction.openPdf,
-        'PDF\'te aç',
-        Icons.picture_as_pdf_outlined,
-        enabled: pdfAvailable,
-        hint: pdfAvailable ? null : kPdfMissingHint,
-      ),
-    if (canSolve) const QuestionActionEntry(QuestionAction.solve, 'Çiz / Çöz', Icons.draw_outlined),
     QuestionActionEntry(
       QuestionAction.select,
       selected ? 'Seçimden çıkar' : 'Seç',
@@ -92,13 +70,6 @@ Future<bool> performQuestionAction(
   switch (action) {
     case QuestionAction.edit:
       unawaited(context.push(AppRoutes.editQuestion(card.id)));
-    case QuestionAction.openPdf:
-      final b = card.pdfBox;
-      if (card.pdfDocumentId == null || card.pdfPage == null || b == null) return false;
-      unawaited(context.push(AppRoutes.pdfReaderAt(card.pdfDocumentId!, card.pdfPage!, b.left, b.top, b.right, b.bottom,
-          questionId: card.id)));
-    case QuestionAction.solve:
-      unawaited(context.push(AppRoutes.questionSolve(card.id)));
     case QuestionAction.select:
       ref.read(questionSelectionProvider.notifier).toggle(card.id);
     case QuestionAction.delete:
@@ -123,7 +94,7 @@ class QuestionActionBar extends ConsumerWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final selected = ref.watch(questionSelectionProvider).contains(card.id);
-    final entries = questionActionEntries(card, pdfAvailable: questionPdfAvailable(ref, card), selected: selected);
+    final entries = questionActionEntries(card, selected: selected);
     final theme = Theme.of(context);
     return SizedBox(
       height: 52,
@@ -156,8 +127,6 @@ class QuestionActionBar extends ConsumerWidget implements PreferredSizeWidget {
 
 String _keyName(QuestionAction a) => switch (a) {
       QuestionAction.edit => 'edit',
-      QuestionAction.openPdf => 'open-pdf',
-      QuestionAction.solve => 'solve',
       QuestionAction.select => 'select',
       QuestionAction.delete => 'delete',
     };

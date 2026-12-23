@@ -201,7 +201,7 @@ void main() {
       final onizleme = find.byKey(const Key('koc-mesaj-onizleme'));
       expect(find.descendant(of: onizleme, matching: find.text('Bugün 13:00')), findsOneWidget);
       expect(find.descendant(of: onizleme, matching: find.text('Yarın 13:00')), findsOneWidget);
-      expect(find.descendant(of: onizleme, matching: find.text('3 gündür Anlık yok, her şey yolunda mı?')), findsOneWidget);
+      expect(find.descendant(of: onizleme, matching: find.text('3 gündür konuşmadık; bu günlerde neler yaptın?')), findsOneWidget);
       expect(plugin.zamanli, isEmpty); // önizleme kurmaz
       final yazilar = [for (final w in t.widgetList<Text>(find.byType(Text))) (w.data ?? '').toLowerCase()].join(' | ');
       for (final y in yasakSozcukler) {
@@ -284,10 +284,14 @@ void main() {
       expect(govde.contains('merhaba'), isTrue);
     });
 
-    test('ayar açıksa (kullanıcı izin verdi) metin isteğe girer', () async {
+    // v10 sade sürümde sağlık verisi yok (saat sonraki sürümde): eski ayar açık kalmış olsa da
+    // uyku türevi metin isteğe girmez.
+    test('eski sağlık ayarı açık kalsa da v10\'da uyku türevi metin isteğe GİTMEZ', () async {
       final (c, _) = await kur(izin: true);
       await c.read(kocSohbetDenetleyiciProvider.notifier).gonder('Merhaba');
-      expect(jsonEncode(tr.istekler.single), contains('uyumuşsun'));
+      final govde = jsonEncode(tr.istekler.single).toLowerCase();
+      expect(govde.contains('uyumuş'), isFalse);
+      expect(govde.contains('merhaba'), isTrue);
     });
   });
 

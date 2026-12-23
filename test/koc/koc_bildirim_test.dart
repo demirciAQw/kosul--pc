@@ -119,7 +119,7 @@ void main() {
         expect(z.mod, AndroidScheduleMode.inexactAllowWhileIdle);
         expect(z.kanal, 'kocum_koc');
         expect(z.yuk, 'koc:${satirlar[i].id}');
-        expect(z.body, '${3 + i} gündür Anlık yok, her şey yolunda mı?');
+        expect(z.body, '${3 + i} gündür konuşmadık; bu günlerde neler yaptın?');
         expect(z.zaman, tz.TZDateTime.from(plan[i].zaman, tz.UTC));
       }
     });
@@ -274,7 +274,7 @@ void main() {
       final mesajlar = await k.sohbet.hepsi();
       expect(mesajlar, hasLength(1));
       expect((mesajlar.single.id, mesajlar.single.rol, mesajlar.single.kaynak), ('b-$id', 'koc', 'bildirim'));
-      expect(mesajlar.single.metin, '3 gündür Anlık yok, her şey yolunda mı?');
+      expect(mesajlar.single.metin, '3 gündür konuşmadık; bu günlerde neler yaptın?');
     });
 
     test('ikinci dokunuşta acildi ilk değerinde kalır', () async {

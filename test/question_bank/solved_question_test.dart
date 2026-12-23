@@ -157,7 +157,7 @@ void main() {
     }
 
     for (final v in [14, 17, 19, 20, 22, 23, 24, 25]) {
-      test('v$v -> v26', () => migrate(v));
+      test('v$v -> v${AppDatabase.kSchemaVersion}', () => migrate(v));
     }
 
     test('sıfırdan kurulum: tek id anahtarı ve indeksler', () async {

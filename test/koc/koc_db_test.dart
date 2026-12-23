@@ -6,9 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/core/database/koc_tables.dart';
 import 'package:kocum/core/ledger/ledger_triggers.dart';
-import 'package:kocum/desktop/import/data/snapshot_merger.dart';
-import 'package:kocum/desktop/import/domain/import_models.dart';
-import 'package:kocum/desktop/import/domain/import_rules.dart';
+import 'package:kocum/features/question_bank/data/question_card_repository_impl.dart';
+import 'package:kocum/features/question_bank/domain/question_card.dart';
 
 final _t = DateTime(2026, 11, 29, 10);
 
@@ -23,8 +22,8 @@ Future<Set<String>> _names(AppDatabase d, String type) async =>
     {for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = '$type'").get()) r.read<String>('name')};
 
 void main() {
-  test('şema sürümü 26 ve tek sabit', () async {
-    expect(AppDatabase.kSchemaVersion, 26);
+  test('şema sürümü 27 ve tek sabit', () async {
+    expect(AppDatabase.kSchemaVersion, 27);
     final d = await _open();
     expect(d.schemaVersion, AppDatabase.kSchemaVersion);
     expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
@@ -53,8 +52,21 @@ void main() {
       await d.customSelect('SELECT 1').get();
       await d.into(d.anlikNotes).insert(AnlikNotesCompanion.insert(id: 'eski', createdAt: _t, updatedAt: _t, body: 'eski not', searchText: const Value('eski not')));
       // v24 ve üstünde koç tabloları (bildirimler hariç) zaten vardır.
-      for (final t in from < 24 ? [...kocSyncTables, ...kocLocalTables] : ['koc_bildirimler']) {
-        await d.customStatement('DROP TABLE $t');
+      // v27 tabloları ve koc_sohbet.kanal/ekler sütunları eski sürümde yoktur.
+      for (final t in ['koc_kanallar', 'takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_cizelge', 'okulda_islenen', 'koc_takipler']) {
+        await d.customStatement('DROP TABLE IF EXISTS $t');
+      }
+      if (from >= 24) {
+        await d.customStatement('DROP INDEX IF EXISTS ix_koc_sohbet_kanal');
+        // Defter tetikleyicileri sütunu kullanır; sütun düşmeden önce kalkmalı.
+        for (final n in ledgerTriggerNames('koc_sohbet')) {
+          await d.customStatement('DROP TRIGGER IF EXISTS "$n"');
+        }
+        await d.customStatement('ALTER TABLE koc_sohbet DROP COLUMN kanal');
+        await d.customStatement('ALTER TABLE koc_sohbet DROP COLUMN ekler');
+      }
+      for (final t in from < 24 ? [...kocSyncTables, ...kocLocalTables] : from < 25 ? ['koc_bildirimler'] : const <String>[]) {
+        await d.customStatement('DROP TABLE IF EXISTS $t');
       }
       await d.customStatement('PRAGMA user_version = $from');
       await d.close();
@@ -68,12 +80,69 @@ void main() {
       // Tetikleyiciler baştan kurulmuş: yeni senkron tabloya yazı deftere düşer.
       await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ahmet', metin: 'selam', createdAt: _t));
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'koc_sohbet'").get(), hasLength(1));
+      final satir = await d.select(d.kocSohbet).getSingle();
+      expect(satir.kanal, 'ana');
+      expect(satir.ekler, '[]');
+      expect(await _names(d, 'table'), containsAll(['takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_kanallar', 'koc_cizelge', 'okulda_islenen', 'koc_takipler']));
+      expect(await _names(d, 'index'), containsAll(['ix_koc_cizelge_bas', 'ix_okulda_islenen_tarih', 'ix_koc_takip_durum']));
     }
 
-    test('v14 -> v26', () => migrate(14));
-    test('v22 -> v26', () => migrate(22));
-    test('v23 -> v26', () => migrate(23));
-    test('v24 -> v26', () => migrate(24));
+    // v8.5–8.x yedeği (şema 11): yalnız o günün tabloları vardı; soru kartında PDF sütunları yoktu.
+    test('v11 -> v27 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
+      final dir = await Directory.systemTemp.createTemp('koc_goc11');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/k.sqlite');
+      var d = AppDatabase(NativeDatabase(file));
+      await d.customSelect('SELECT 1').get();
+      await DriftQuestionCardRepository(d).insert(QuestionCard(
+        id: 'q1',
+        status: QuestionStatus.wrong,
+        origin: QuestionOrigin.independent,
+        sourceName: 'Föy',
+        subject: 'TYT Matematik',
+        difficulty: 5,
+        createdAt: _t,
+      ));
+      await d.into(d.studyNotes).insert(StudyNotesCompanion.insert(id: 'n1', subject: 'TYT Fizik', body: 'eski not', createdAt: _t, updatedAt: _t));
+      await d.customStatement('PRAGMA foreign_keys = OFF');
+      for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = 'trigger'").get()) {
+        await d.customStatement('DROP TRIGGER IF EXISTS "${r.read<String>('name')}"');
+      }
+      const v11 = {
+        'books', 'content_nodes', 'curriculum_nodes', 'study_plans', 'plan_tasks', 'study_sessions', 'session_items',
+        'question_cards', 'review_states', 'mock_exams', 'mock_exam_sections', 'test_results', 'study_notes', 'note_photos',
+        'ocr_results', 'app_meta',
+      };
+      for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").get()) {
+        final ad = r.read<String>('name');
+        if (!v11.contains(ad)) await d.customStatement('DROP TABLE IF EXISTS "$ad"');
+      }
+      for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'question_cards' AND sql LIKE '%pdf_%'").get()) {
+        await d.customStatement('DROP INDEX IF EXISTS "${r.read<String>('name')}"');
+      }
+      for (final c in ['pdf_document_id', 'pdf_page', 'pdf_box_left', 'pdf_box_top', 'pdf_box_right', 'pdf_box_bottom']) {
+        await d.customStatement('ALTER TABLE question_cards DROP COLUMN $c');
+      }
+      await d.customStatement('PRAGMA user_version = 11');
+      await d.close();
+
+      d = AppDatabase(NativeDatabase(file));
+      addTearDown(d.close);
+      expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
+      expect(await _names(d, 'table'), containsAll([...kocSyncTables, ...kocLocalTables, 'anlik_notes', 'degisiklikler', 'takvim_kalemleri', 'okulda_islenen']));
+      final kart = (await DriftQuestionCardRepository(d).findById('q1'))!;
+      expect((kart.subject, kart.pdfDocumentId), ('TYT Matematik', null));
+      expect((await d.select(d.studyNotes).getSingle()).body, 'eski not');
+      // Defter tetikleyicileri kuruldu: eski tabloya yazı deftere düşer.
+      await d.into(d.studyNotes).insert(StudyNotesCompanion.insert(id: 'n2', subject: 'TYT Fizik', body: 'yeni', createdAt: _t, updatedAt: _t));
+      expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'study_notes'").get(), isNotEmpty);
+    });
+
+    test('v14 -> v27', () => migrate(14));
+    test('v22 -> v27', () => migrate(22));
+    test('v23 -> v27', () => migrate(23));
+    test('v24 -> v27', () => migrate(24));
+    test('v26 -> v27', () => migrate(26));
   });
 
   test('tetikleyici: senkron koç tablolarında var, yerel tablolarda yok', () async {
@@ -90,6 +159,7 @@ void main() {
 
     await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ahmet', metin: 'a', createdAt: _t));
     await d.into(d.kocHakkimda).insert(KocHakkimdaCompanion.insert(id: 'h1', metin: 'b', createdAt: _t, updatedAt: _t));
+    await d.into(d.kocKanallar).insert(KocKanallarCompanion.insert(id: 'k1', baslik: 'Matematik', createdAt: _t, updatedAt: _t));
     await d.into(d.kocGizli).insert(KocGizliCompanion.insert(id: 'anlik_notes:x', tablo: 'anlik_notes', satirId: 'x', createdAt: _t));
     await d.into(d.kocKullanim).insert(KocKullanimCompanion.insert(id: '2026-11-29'));
     await d.into(d.kocOkumaGunlugu).insert(KocOkumaGunluguCompanion.insert(id: 'o1', zaman: 1, kanal: 'cli', komut: 'ozet'));
@@ -97,33 +167,5 @@ void main() {
     final tablolar = {for (final r in await d.customSelect('SELECT DISTINCT tablo FROM degisiklikler').get()) r.read<String>('tablo')};
     expect(tablolar, containsAll(kocSyncTables));
     expect(tablolar.intersection(kocLocalTables), isEmpty);
-  });
-
-  test('bilgisayara birleştirme: senkron koç tabloları alınır, yerel olanlar alınmaz', () async {
-    expect(skippedTables, containsAll(kocLocalTables));
-    expect(skippedTables.intersection(kocSyncTables), isEmpty);
-    expect(tombstoneExempt, containsAll(kocLocalTables));
-    expect(tableLabels['koc_sohbet'], 'Koç sohbeti');
-    expect(tableLabels['koc_hakkimda'], 'Hakkımda');
-    expect(tableLabels['koc_gizli'], 'Koçtan gizlenenler');
-
-    final dir = await Directory.systemTemp.createTemp('koc_bil');
-    addTearDown(() => dir.delete(recursive: true));
-    final phoneFile = File('${dir.path}/tel.db');
-    final phone = AppDatabase(NativeDatabase(phoneFile));
-    await phone.customSelect('SELECT 1').get();
-    await phone.into(phone.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ahmet', metin: 'selam', createdAt: _t));
-    await phone.into(phone.kocGizli).insert(KocGizliCompanion.insert(id: 'anlik_notes:x', tablo: 'anlik_notes', satirId: 'x', createdAt: _t));
-    await phone.into(phone.kocKullanim).insert(KocKullanimCompanion.insert(id: '2026-11-29'));
-    await phone.into(phone.kocOkumaGunlugu).insert(KocOkumaGunluguCompanion.insert(id: 'o1', zaman: 1, kanal: 'cli', komut: 'ozet'));
-    await phone.close();
-
-    final pc = await _open();
-    final res = await SnapshotMerger(pc).merge(phoneFile);
-    expect(res.any((t) => kocLocalTables.contains(t.table)), isFalse);
-    expect((await pc.select(pc.kocSohbet).get()).map((e) => e.id), ['s1']);
-    expect((await pc.select(pc.kocGizli).get()).map((e) => e.id), ['anlik_notes:x']);
-    expect(await pc.select(pc.kocKullanim).get(), isEmpty);
-    expect(await pc.select(pc.kocOkumaGunlugu).get(), isEmpty);
   });
 }

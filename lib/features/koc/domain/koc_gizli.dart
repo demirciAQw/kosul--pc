@@ -3,7 +3,8 @@
 /// yalnız uygulamada; CLI/MCP gizli EKLEYEBİLİR, KALDIRAMAZ.
 library;
 
-const gizlenebilirTablolar = {'anlik_notes', 'question_cards', 'ink_note_pages', 'koc_sohbet', 'koc_hakkimda'};
+/// `study_notes` (v10): ders notları da gizlenebilir.
+const gizlenebilirTablolar = {'anlik_notes', 'question_cards', 'ink_note_pages', 'koc_sohbet', 'koc_hakkimda', 'study_notes'};
 
 /// `koc_gizli.id`: `<tablo>:<satırId>`.
 String gizliId(String tablo, String satirId) => '$tablo:$satirId';

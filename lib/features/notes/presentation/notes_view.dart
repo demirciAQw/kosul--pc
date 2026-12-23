@@ -6,6 +6,8 @@ import '../../../app/palette.dart';
 import '../../../app/routes.dart';
 import '../../../app/widgets/tone_icon.dart';
 import '../../../core/utils/formatters.dart';
+import '../../koc/koc_providers.dart';
+import '../../koc/presentation/koc_gizle.dart';
 import '../../question_bank/presentation/widgets/media_image.dart';
 import '../domain/notes.dart';
 import '../notes_providers.dart';
@@ -108,6 +110,7 @@ class _NoteCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final n = note;
+    final gizli = ref.watch(kocGizliProvider).value?.gizliMi('study_notes', n.id) ?? false;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -132,6 +135,11 @@ class _NoteCard extends ConsumerWidget {
                           child: Text(n.heading,
                               maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
                         ),
+                        if (gizli)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Icon(Icons.lock, key: Key('not-gizli-${n.id}'), size: 14, color: scheme.onSurfaceVariant),
+                          ),
                       ],
                     ),
                     if (n.hasPhotos) ...[
@@ -171,11 +179,21 @@ class _NoteCard extends ConsumerWidget {
               ),
               PopupMenuButton<String>(
                 tooltip: 'Not seçenekleri',
-                onSelected: (a) => a == 'pin'
-                    ? ref.read(noteRepositoryProvider).setPinned(n.id, !n.isPinned)
-                    : deleteNoteWithUndo(context, ref, n),
+                onSelected: (a) async {
+                  switch (a) {
+                    case 'pin':
+                      await ref.read(noteRepositoryProvider).setPinned(n.id, !n.isPinned);
+                    case 'gizle':
+                      final messenger = ScaffoldMessenger.of(context);
+                      await kocGizleDegistir(ref, 'study_notes', n.id);
+                      messenger.showSnackBar(SnackBar(content: Text(gizli ? 'Gizlilik kaldırıldı.' : 'Koçtan gizlendi. $kocGizleBilgisi')));
+                    default:
+                      if (context.mounted) await deleteNoteWithUndo(context, ref, n);
+                  }
+                },
                 itemBuilder: (context) => [
                   PopupMenuItem(value: 'pin', child: Text(n.isPinned ? 'Sabitlemeyi kaldır' : 'Başa sabitle')),
+                  PopupMenuItem(value: 'gizle', key: Key('not-gizle-${n.id}'), child: Text(gizli ? 'Gizliliği kaldır' : 'Koçtan gizle')),
                   const PopupMenuItem(value: 'delete', child: Text('Notu sil')),
                 ],
               ),

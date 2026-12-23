@@ -58,6 +58,13 @@ part 'app_database.g.dart';
   KocKullanim,
   SolvedQuestions,
   KocBildirimler,
+  KocKanallar,
+  TakvimKalemleri,
+  Yapilacaklar,
+  EkranSuresi,
+  KocCizelge,
+  OkuldaIslenen,
+  KocTakipler,
 ])
 class AppDatabase extends _$AppDatabase {
   /// Testlerde: `AppDatabase(NativeDatabase.memory())`
@@ -87,11 +94,14 @@ class AppDatabase extends _$AppDatabase {
   /// v24: koç (koc_sohbet, koc_hakkimda, koc_gizli senkron; koc_okuma_gunlugu, koc_kullanim yerel).
   /// v25: koç bildirimleri (koc_bildirimler, yerel).
   /// v26: çözülen sorular (solved_questions, senkron): tablet "bu hatayı öğrendim mi?" girdisi.
+  /// v27 (Koçum 10.0): koç kanalları (koc_sohbet.kanal, koc_kanallar), haftalık takvim,
+  /// yapılacaklar, ekran süresi (yerel), koçun gizli çizelgesi ve takipleri (yerel), okulda
+  /// işlenenler, sohbet ekleri (koc_sohbet.ekler).
   @override
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 26;
+  static const kSchemaVersion = 27;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -113,6 +123,7 @@ class AppDatabase extends _$AppDatabase {
           await _createKocIndexes();
           await _createKocBildirimIndexes();
           await _createSolvedIndexes();
+          await _createV27Indexes();
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
@@ -281,6 +292,21 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(solvedQuestions);
             await _createSolvedIndexes();
           }
+          // v27: koç kanalları, takvim, yapılacaklar, ekran süresi.
+          if (from < 27) {
+            // 24'ten önceki kurulumda koc_sohbet yukarıda güncel şemayla (kanal dahil) kuruldu;
+            // sütun varsa yeniden eklenmez.
+            if (!await _hasColumn('koc_sohbet', 'kanal')) await m.addColumn(kocSohbet, kocSohbet.kanal);
+            if (!await _hasColumn('koc_sohbet', 'ekler')) await m.addColumn(kocSohbet, kocSohbet.ekler);
+            await m.createTable(kocKanallar);
+            await m.createTable(takvimKalemleri);
+            await m.createTable(yapilacaklar);
+            await m.createTable(ekranSuresi);
+            await m.createTable(kocCizelge);
+            await m.createTable(okuldaIslenen);
+            await m.createTable(kocTakipler);
+            await _createV27Indexes();
+          }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);
         },
@@ -318,6 +344,18 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> _createKocBildirimIndexes() =>
       customStatement('CREATE INDEX IF NOT EXISTS ix_koc_bildirim_zaman ON koc_bildirimler(zaman)');
+
+  Future<bool> _hasColumn(String table, String column) async =>
+      (await customSelect('PRAGMA table_info($table)').get()).any((r) => r.read<String>('name') == column);
+
+  Future<void> _createV27Indexes() async {
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_sohbet_kanal ON koc_sohbet(kanal, created_at)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_yapilacak_durum ON yapilacaklar(durum, son_tarih)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_ekran_suresi_bas ON ekran_suresi(baslangic)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_cizelge_bas ON koc_cizelge(baslangic)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_okulda_islenen_tarih ON okulda_islenen(tarih)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_takip_durum ON koc_takipler(durum, sorulacak)');
+  }
 
   Future<void> _createSolvedIndexes() async {
     await customStatement('CREATE INDEX IF NOT EXISTS ix_solved_pdf ON solved_questions(pdf_document_id, pdf_page, number)');

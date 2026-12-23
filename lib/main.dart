@@ -1,29 +1,24 @@
-import 'core/pen_diag_store.dart';
 import 'dart:async';
 
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app/app.dart';
-import 'app/platform.dart';
 import 'core/database/app_database.dart';
 import 'core/di/core_providers.dart';
+import 'core/export/geri_yukleme.dart';
+import 'features/settings/settings_providers.dart' show reminderServiceProvider;
 import 'core/media/local_media_storage.dart';
 import 'core/notifications/reminder_service.dart';
 import 'core/notifications/session_chronometer.dart';
 import 'core/startup_trace.dart';
-import 'desktop/desktop_main.dart';
 import 'features/curriculum/data/curriculum_data.dart';
-import 'features/ink/data/ink_overlay_host.dart';
-import 'features/settings/settings_providers.dart';
 
 /// Kompozisyon kökü: asenkron altyapı burada kurulur ve DI'a verilir.
 Future<void> main() async {
-  // Bilgisayar uygulaması ayrı kökten başlar; telefon akışı aşağıda aynen kalır.
-  if (isDesktop) return runDesktop();
-
   final trace = StartupTrace.instance..mark('main-basi');
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -37,13 +32,16 @@ Future<void> main() async {
     systemNavigationBarContrastEnforced: false,
   ));
 
+  // Yedekten geri yükleme bekliyorsa veritabanı AÇILMADAN uygulanır (eskisi taşınır, silinmez).
+  try {
+    await bekleyenGeriYuklemeyiUygula(await getApplicationDocumentsDirectory());
+  } catch (_) {}
+
   // Veritabanı tembel açılır; açılışı burada başlatıp medya klasörüyle paralel bekletiriz.
   final database = AppDatabase(driftDatabase(name: 'kocum'));
   final dbReady = database.customSelect('SELECT 1').get().then((_) => trace.mark('db-hazir'));
   final media = await LocalMediaStorage.open();
   await dbReady;
-  unawaited(loadPenDiag(database)); // kalem giriş tanısı (kapalı varsayılan)
-  unawaited(loadInkNative(database)); // yerel Ink kalemi (açık varsayılan)
   final chronometer = SessionChronometer();
   final reminders = ReminderService();
 
