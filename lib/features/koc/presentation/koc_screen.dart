@@ -1,6 +1,10 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../app/routes.dart';
@@ -10,6 +14,9 @@ import '../../claude_api/claude_providers.dart';
 import '../../study_session/presentation/screens/session_setup_screen.dart';
 import '../data/koc_kanal_deposu.dart';
 import 'koc_logo.dart';
+import '../data/koc_dosya_deposu.dart' show kocGorselEnBuyukBayt;
+import '../domain/coach_model.dart' show sohbetEkTuru;
+import '../domain/koc_dosya.dart';
 import '../domain/koc_hakkimda_oneri.dart';
 import '../domain/koc_istek.dart';
 import '../koc_providers.dart';
@@ -76,7 +83,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
   /// Kamera ya da galeriden fotoğraf: kalıcı depoya (`koc/`) alınır, gönderilince mesaja bağlanır.
   /// 1800 px ve %82 JPEG: soru ve defter yazısı okunur kalır, Claude'un görsel sınırının çok altında.
   Future<void> _ekSec() async {
-    final kaynak = await showModalBottomSheet<ImageSource>(
+    final secim = await showModalBottomSheet<Object>(
       context: context,
       showDragHandle: true,
       builder: (c) => SafeArea(
@@ -93,10 +100,20 @@ class _KocScreenState extends ConsumerState<KocScreen> {
             title: const Text('Galeriden seç'),
             onTap: () => Navigator.pop(c, ImageSource.gallery),
           ),
+          ListTile(
+            key: const Key('koc-ek-dosya'),
+            leading: const Icon(Icons.attach_file_rounded),
+            title: const Text('Dosya seç'),
+            subtitle: const Text('Her tür saklanır; PDF, metin ve fotoğrafı koç okur'),
+            onTap: () => Navigator.pop(c, _dosyaKaynagi),
+          ),
         ]),
       ),
     );
-    if (kaynak == null || !mounted) return;
+    if (secim == null || !mounted) return;
+    if (secim == _dosyaKaynagi) return _dosyaSec();
+    if (secim is! ImageSource) return;
+    final kaynak = secim;
     final messenger = ScaffoldMessenger.of(context);
     final medya = ref.read(mediaStorageProvider);
     setState(() => _ekYukleniyor = true);
@@ -108,6 +125,56 @@ class _KocScreenState extends ConsumerState<KocScreen> {
       if (mounted) setState(() => _ekler.add(yol));
     } catch (_) {
       messenger.showSnackBar(const SnackBar(content: Text('Fotoğraf eklenemedi.')));
+    } finally {
+      if (mounted) setState(() => _ekYukleniyor = false);
+    }
+  }
+
+  /// Alt sayfada "Dosya seç" işareti (ImageSource dışında bir değer).
+  static const _dosyaKaynagi = 'dosya';
+
+  /// Her türden dosya: kalıcı depoya (`koc/`) kopyalanır, adı ve türü `koc_dosyalar`a yazılır.
+  /// Büyük fotoğraf küçültülür (koç okuyabilsin); öbürleri olduğu gibi saklanır.
+  Future<void> _dosyaSec() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final medya = ref.read(mediaStorageProvider);
+    final depo = ref.read(kocDosyaDeposuProvider);
+    setState(() => _ekYukleniyor = true);
+    try {
+      final secim = await FilePicker.platform.pickFiles(allowMultiple: true);
+      if (secim == null) return;
+      final buyuk = <String>[];
+      for (final f in secim.files) {
+        final yolu = f.path;
+        if (yolu == null) continue;
+        if (f.size > kocDosyaEnBuyukBayt) {
+          buyuk.add(f.name);
+          continue;
+        }
+        var kaynakYol = yolu;
+        String? gecici;
+        if (dosyaTuru(f.name) == KocDosyaTuru.gorsel && !f.name.toLowerCase().endsWith('.gif') && f.size > kocGorselEnBuyukBayt) {
+          final hedef = '${Directory.systemTemp.path}/koc_kucuk_${DateTime.now().microsecondsSinceEpoch}.jpg';
+          final kucuk = await FlutterImageCompress.compressAndGetFile(yolu, hedef,
+              quality: 82, minWidth: kocFotoKenar.round(), minHeight: kocFotoKenar.round(), format: CompressFormat.jpeg);
+          if (kucuk != null) kaynakYol = gecici = kucuk.path;
+        }
+        final yol = await medya.importFile(kaynakYol, bucket: 'koc');
+        final ad = gecici == null ? f.name : '${f.name.replaceAll(RegExp(r'\.[^.]*$'), '')}.jpg';
+        await depo.ekle(yol: yol, ad: ad, boyut: await medya.resolve(yol).length());
+        if (gecici != null) {
+          try {
+            await File(gecici).delete();
+          } catch (_) {}
+        }
+        await medya.discardTemp(yolu);
+        if (mounted) setState(() => _ekler.add(yol));
+      }
+      if (buyuk.isNotEmpty) {
+        messenger.showSnackBar(SnackBar(content: Text('${buyuk.join(', ')}: ${boyutMetni(kocDosyaEnBuyukBayt)} sınırını aşıyor, eklenmedi.')));
+      }
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Dosya eklenemedi.')));
     } finally {
       if (mounted) setState(() => _ekYukleniyor = false);
     }
@@ -482,6 +549,26 @@ class _EkResmi extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final dosya = ref.watch(mediaStorageProvider).resolve(yol);
+    final bilgi = ref.watch(kocDosyalarProvider).value?[yol];
+    if (sohbetEkTuru(yol) == null) {
+      final renk = Theme.of(context).colorScheme;
+      final ad = bilgi?.ad ?? yol.split('/').last;
+      return Container(
+        key: Key('koc-dosya-$yol'),
+        width: boyut * 1.6,
+        height: boyut,
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(color: renk.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(switch (bilgi?.tur ?? dosyaTuru(yol)) {
+            KocDosyaTuru.pdf => Icons.picture_as_pdf_outlined,
+            KocDosyaTuru.metin => Icons.description_outlined,
+            _ => Icons.insert_drive_file_outlined,
+          }, size: boyut * 0.32),
+          Text(ad, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+        ]),
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: Image.file(

@@ -1,4 +1,3 @@
-import 'dart:convert' show base64Encode;
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,10 +17,12 @@ import '../takvim/takvim_providers.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
 import 'data/koc_arac_yurutucu.dart';
 import 'data/koc_cizelge_deposu.dart';
+import 'data/koc_dosya_deposu.dart';
 import 'data/koc_kanal_deposu.dart';
 import 'data/koc_mesaj_cesitlendirici.dart';
 import 'domain/koc_arac_tanimlari.dart';
 import 'domain/koc_cizelge.dart';
+import 'domain/koc_dosya.dart';
 import 'domain/koc_hedef.dart';
 import 'domain/koc_v10_baglam.dart';
 import 'data/claude_coach_model.dart';
@@ -106,6 +107,11 @@ MediaStorage? _medyaVarsa(Ref ref) {
     return null;
   }
 }
+
+final kocDosyaDeposuProvider = Provider<KocDosyaDeposu>((ref) => KocDosyaDeposu(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider)));
+
+/// Sohbet dosyalarının adları (balon ve ek çipi için).
+final kocDosyalarProvider = StreamProvider<Map<String, KocDosya>>((ref) => ref.watch(kocDosyaDeposuProvider).izle());
 
 final kocCizelgeDeposuProvider = Provider<KocCizelgeDeposu>((ref) => KocCizelgeDeposu(
       ref.watch(appDatabaseProvider),
@@ -346,23 +352,22 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     );
   }
 
-  /// Son kullanıcı turunun eklerini görsel bloğa çevirir (yalnız bu tur; eskiler metinde yol olarak kalır).
-  /// Okunamayan ya da çok büyük fotoğraf atlanır; koç yolu metinde yine görür.
-  Future<List<KocTur>> _sonTuraGorselleri(List<KocTur> turlar) async {
+  /// Son kullanıcı turunun eklerini bloğa çevirir: fotoğraf, PDF ve düz metin içeriğiyle gider;
+  /// öbür türler yalnız saklıdır (koç adını ve türünü metinde görür). Yalnız bu tur: eskiler
+  /// metinde yol olarak kalır, koç gerekirse `dosya_ac` ile açar.
+  Future<List<KocTur>> _sonTuraEkleri(List<KocTur> turlar, Map<String, KocDosya> dosyalar) async {
     if (turlar.isEmpty || turlar.last.ekler.isEmpty) return turlar;
     final medya = _medyaVarsa(ref);
     if (medya == null) return turlar;
-    final gorseller = <KocGorsel>[];
+    final bloklar = <KocGorsel>[];
+    final eksik = <String>[];
     for (final e in turlar.last.ekler) {
-      final tur = sohbetEkTuru(e);
-      if (tur == null) continue;
       try {
-        final f = medya.resolve(e);
-        if (!await f.exists() || await f.length() > KocAracYurutucu.enBuyukGorselBayt) continue;
-        gorseller.add(KocGorsel(mediaType: tur, base64: base64Encode(await f.readAsBytes()), etiket: 'Ekli fotoğraf: $e'));
+        final b = await kocEkYukle(medya.resolve(e), yol: e, ad: dosyalar[e]?.ad, eksik: eksik);
+        if (b != null) bloklar.add(b);
       } catch (_) {}
     }
-    return [...turlar.take(turlar.length - 1), turlar.last.gorselli(gorseller)];
+    return [...turlar.take(turlar.length - 1), turlar.last.gorselli(bloklar)];
   }
 
   /// Hazırlanan oturum kartını kapatır (başlatıldı ya da vazgeçildi).
@@ -394,12 +399,14 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       final ozet = await araclar.ozet();
       // Sağlıktan türeyen koç bildirimleri (uyku_kisa) ayar kapalıyken Claude'a GİTMEZ.
       final saglikMesajlari = uykuIzni ? const <String>{} : await ref.read(kocBildirimDeposuProvider).saglikTurevliSohbetKimlikleri(saglikTurevSablonlari);
+      final dosyalar = await ref.read(kocDosyaDeposuProvider).hepsi();
       final temel = kocIstekKur(
         gecmis: [for (final m in await sohbet.hepsi(kanal: k)) if (!saglikMesajlari.contains(m.id)) m],
         ozet: '$ozet\n\n${await _v10Baglam()}',
         hakkimda: await ref.read(kocHakkimdaDeposuProvider).hepsi(),
         gizli: await ref.read(kocGizliDeposuProvider).hepsi(),
         ekBaglam: ekBaglam ?? await _gecSaatBaglami(),
+        dosyalar: dosyalar,
       );
       // Bu turun yaptıkları tek bir defter oturumunda toplanır: "geri al" hepsini birden alır.
       final islemId = ref.read(idGeneratorProvider).next();
@@ -407,7 +414,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       final istek = KocIstek(
         kurallar: temel.kurallar,
         degisken: temel.degisken,
-        mesajlar: await _sonTuraGorselleri(temel.mesajlar),
+        mesajlar: await _sonTuraEkleri(temel.mesajlar, dosyalar),
         araclar: kocAracTanimlari,
         aracCalistir: (ad, girdi) => yurutucu.calistir(ad, girdi, oturum: kocIslemOturumu(islemId)),
       );

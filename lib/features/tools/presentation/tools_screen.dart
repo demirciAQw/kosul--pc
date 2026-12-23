@@ -198,6 +198,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
         cards: cards,
         notes: backup.notes,
         media: ref.read(mediaStorageProvider),
+        ekYollari: await ref.read(kocDosyaDeposuProvider).tumEkYollari(),
         extraFiles: backup.extraFiles,
         database: backup.database,
       );

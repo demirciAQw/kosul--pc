@@ -1280,3 +1280,20 @@ class KocTakipler extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+/// Koça sohbetten gelen her türden dosyanın kaydı (şema 28, yerel). Dosyanın kendisi medya
+/// klasöründe (`koc/…`) durur; burada özgün adı, türü ve boyutu tutulur ki koç sonra bulabilsin.
+/// Hangi mesaja bağlı olduğu `koc_sohbet.ekler`dedir (gizli mesajın dosyası koça gösterilmez).
+@DataClassName('KocDosyaRow')
+class KocDosyalar extends Table {
+  TextColumn get yol => text()();
+  TextColumn get ad => text()();
+
+  /// gorsel | pdf | metin | diger
+  TextColumn get tur => text()();
+  IntColumn get boyut => integer()();
+  IntColumn get createdAt => integer()();
+
+  @override
+  Set<Column> get primaryKey => {yol};
+}

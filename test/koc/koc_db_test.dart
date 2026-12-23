@@ -22,8 +22,8 @@ Future<Set<String>> _names(AppDatabase d, String type) async =>
     {for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = '$type'").get()) r.read<String>('name')};
 
 void main() {
-  test('şema sürümü 27 ve tek sabit', () async {
-    expect(AppDatabase.kSchemaVersion, 27);
+  test('şema sürümü 28 ve tek sabit', () async {
+    expect(AppDatabase.kSchemaVersion, 28);
     final d = await _open();
     expect(d.schemaVersion, AppDatabase.kSchemaVersion);
     expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
@@ -53,7 +53,7 @@ void main() {
       await d.into(d.anlikNotes).insert(AnlikNotesCompanion.insert(id: 'eski', createdAt: _t, updatedAt: _t, body: 'eski not', searchText: const Value('eski not')));
       // v24 ve üstünde koç tabloları (bildirimler hariç) zaten vardır.
       // v27 tabloları ve koc_sohbet.kanal/ekler sütunları eski sürümde yoktur.
-      for (final t in ['koc_kanallar', 'takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_cizelge', 'okulda_islenen', 'koc_takipler']) {
+      for (final t in ['koc_kanallar', 'takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_cizelge', 'okulda_islenen', 'koc_takipler', 'koc_dosyalar']) {
         await d.customStatement('DROP TABLE IF EXISTS $t');
       }
       if (from >= 24) {
@@ -84,11 +84,11 @@ void main() {
       expect(satir.kanal, 'ana');
       expect(satir.ekler, '[]');
       expect(await _names(d, 'table'), containsAll(['takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_kanallar', 'koc_cizelge', 'okulda_islenen', 'koc_takipler']));
-      expect(await _names(d, 'index'), containsAll(['ix_koc_cizelge_bas', 'ix_okulda_islenen_tarih', 'ix_koc_takip_durum']));
+      expect(await _names(d, 'index'), containsAll(['ix_koc_cizelge_bas', 'ix_okulda_islenen_tarih', 'ix_koc_takip_durum', 'ix_koc_dosya_zaman']));
     }
 
     // v8.5–8.x yedeği (şema 11): yalnız o günün tabloları vardı; soru kartında PDF sütunları yoktu.
-    test('v11 -> v27 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
+    test('v11 -> v28 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
       final dir = await Directory.systemTemp.createTemp('koc_goc11');
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/k.sqlite');
@@ -138,11 +138,12 @@ void main() {
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'study_notes'").get(), isNotEmpty);
     });
 
-    test('v14 -> v27', () => migrate(14));
-    test('v22 -> v27', () => migrate(22));
-    test('v23 -> v27', () => migrate(23));
-    test('v24 -> v27', () => migrate(24));
-    test('v26 -> v27', () => migrate(26));
+    test('v14 -> v28', () => migrate(14));
+    test('v22 -> v28', () => migrate(22));
+    test('v23 -> v28', () => migrate(23));
+    test('v24 -> v28', () => migrate(24));
+    test('v26 -> v28', () => migrate(26));
+    test('v27 -> v28', () => migrate(27));
   });
 
   test('tetikleyici: senkron koç tablolarında var, yerel tablolarda yok', () async {

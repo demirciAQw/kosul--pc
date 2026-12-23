@@ -139,6 +139,26 @@ final List<ClaudeToolDef> kocAracTanimlari = [
     }, ['ogeler']),
   ),
   ClaudeToolDef(
+    name: 'dosya_listele',
+    description: 'Ahmet\'in sohbete eklediği dosyaları listeler (en yeniden eskiye): yol, ad, tür, boyut, tarih, '
+        'okunur mu. Daha önce gönderilmiş bir dosyayı bulmak için kullan; açmak için dosya_ac. Koçtan gizlenen '
+        'mesajların dosyaları listelenmez.',
+    inputSchema: _obj({
+      'ara': {'type': 'string', 'description': 'Dosya adında geçen kelime (isteğe bağlı).'},
+      'tur': {'type': 'string', 'enum': ['gorsel', 'pdf', 'metin', 'diger']},
+      'sinir': {'type': 'integer', 'minimum': 1, 'maximum': 50},
+    }, []),
+  ),
+  ClaudeToolDef(
+    name: 'dosya_ac',
+    description: 'Sohbetteki bir dosyayı açar (yol: mesajdaki "[Ekli dosya: …]" ya da dosya_listele yolu). '
+        'Fotoğraf, PDF ve düz metin içeriğiyle döner; Word, Excel, ses, video gibi türler yalnız saklıdır, '
+        'içini okuyamazsın: bunu Ahmet\'e dürüstçe söyle, gerekirse PDF ya da fotoğraf olarak göndermesini iste.',
+    inputSchema: _obj({
+      'yol': _str,
+    }, ['yol']),
+  ),
+  ClaudeToolDef(
     name: 'takvim_guncelle',
     description: 'Takvim kalemini değiştirir (kimlik özetteki takvimden). Silmek için silme_oner kullan.',
     inputSchema: _obj({

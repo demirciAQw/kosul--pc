@@ -65,6 +65,7 @@ part 'app_database.g.dart';
   KocCizelge,
   OkuldaIslenen,
   KocTakipler,
+  KocDosyalar,
 ])
 class AppDatabase extends _$AppDatabase {
   /// Testlerde: `AppDatabase(NativeDatabase.memory())`
@@ -101,7 +102,7 @@ class AppDatabase extends _$AppDatabase {
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 27;
+  static const kSchemaVersion = 28;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -124,6 +125,7 @@ class AppDatabase extends _$AppDatabase {
           await _createKocBildirimIndexes();
           await _createSolvedIndexes();
           await _createV27Indexes();
+          await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_dosya_zaman ON koc_dosyalar(created_at)');
         },
         onUpgrade: (m, from, to) async {
           if (from < 2) {
@@ -306,6 +308,11 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(okuldaIslenen);
             await m.createTable(kocTakipler);
             await _createV27Indexes();
+          }
+          // v28: koça gelen her türden dosyanın kaydı (yerel).
+          if (from < 28) {
+            await m.createTable(kocDosyalar);
+            await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_dosya_zaman ON koc_dosyalar(created_at)');
           }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);

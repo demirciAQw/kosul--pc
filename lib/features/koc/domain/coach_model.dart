@@ -54,19 +54,44 @@ class KocAracCevabi {
   final List<KocGorsel> gorseller;
 }
 
-/// Claude'a giden bir görsel: base64 veri ve türü (image/jpeg, image/png, image/webp, image/gif).
+/// Claude'a giden bir ek: görsel (image/jpeg, image/png, image/webp, image/gif), PDF
+/// (application/pdf, base64) ya da düz metin belgesi (text/plain, [metin] ile).
 class KocGorsel {
-  const KocGorsel({required this.mediaType, required this.base64, this.etiket});
+  const KocGorsel({required this.mediaType, this.base64 = '', this.metin, this.etiket, this.baslik});
   final String mediaType;
   final String base64;
+
+  /// Yalnız text/plain belgede: belgenin metni.
+  final String? metin;
 
   /// Görselden önce giden kısa metin (örn. "soru 0193…: soru fotoğrafı").
   final String? etiket;
 
-  Map<String, Object?> blok() => {
-        'type': 'image',
+  /// Belgenin başlığı (dosya adı).
+  final String? baslik;
+
+  bool get belge => !mediaType.startsWith('image/');
+
+  Map<String, Object?> blok() {
+    if (mediaType == 'application/pdf') {
+      return {
+        'type': 'document',
         'source': {'type': 'base64', 'media_type': mediaType, 'data': base64},
+        if (baslik != null) 'title': baslik,
       };
+    }
+    if (mediaType == 'text/plain') {
+      return {
+        'type': 'document',
+        'source': {'type': 'text', 'media_type': 'text/plain', 'data': metin ?? ''},
+        if (baslik != null) 'title': baslik,
+      };
+    }
+    return {
+      'type': 'image',
+      'source': {'type': 'base64', 'media_type': mediaType, 'data': base64},
+    };
+  }
 }
 
 /// Sohbet ekinin görsel türü (uzantıdan); desteklenmiyorsa null.
@@ -165,6 +190,7 @@ String kocAdimEtiketi(String aracAdi) => switch (aracAdi) {
       'yapilacak_ekle' || 'yapilacak_guncelle' => 'Yapılacakları düzenliyor…',
       'not_ekle' || 'not_duzenle' => 'Not alıyor…',
       'soru_ac' => 'Fotoğrafa bakıyor…',
+      'dosya_ac' => 'Dosyaya bakıyor…',
       'oturum_hazirla' => 'Oturumu hazırlıyor…',
       _ => 'Düşünüyor…',
     };

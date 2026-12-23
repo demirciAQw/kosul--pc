@@ -154,13 +154,15 @@ Set<String> photoPathsOf(List<QuestionCard> cards, List<StudyNote> notes) => {
     };
 
 /// Yedek ZIP: kocum_yedek.json + kocum.db (veritabanı kopyası, varsa) +
-/// media/… (soru, çözüm ve not fotoğrafları). [withPhotos] kapalıysa fotoğrafsız.
+/// media/… (soru, çözüm ve not fotoğrafları, [ekYollari]: koç sohbetinin her türden dosyası).
+/// [withPhotos] kapalıysa fotoğrafsız (sohbet dosyaları da girmez).
 Future<({Uint8List bytes, int photos, int missing})> buildFullExportZip({
   required Map<String, dynamic> data,
   required List<QuestionCard> cards,
   required List<StudyNote> notes,
   required MediaStorage media,
   bool withPhotos = true,
+  Iterable<String> ekYollari = const [],
   Map<String, List<int>> extraFiles = const {},
   List<int>? database,
 }) async {
@@ -173,7 +175,7 @@ Future<({Uint8List bytes, int photos, int missing})> buildFullExportZip({
   }
   var photos = 0, missing = 0;
   if (withPhotos) {
-    for (final p in photoPathsOf(cards, notes)) {
+    for (final p in {...photoPathsOf(cards, notes), ...ekYollari}) {
       final f = media.resolve(p);
       if (await f.exists()) {
         zip.add('media/$p', await f.readAsBytes());

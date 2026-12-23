@@ -24,8 +24,10 @@ import '../domain/koc_ara.dart';
 import '../domain/coach_model.dart';
 import '../domain/koc_arac_tanimlari.dart';
 import '../domain/koc_cizelge.dart';
+import '../domain/koc_dosya.dart';
 import 'koc_araclari.dart';
 import 'koc_cizelge_deposu.dart';
+import 'koc_dosya_deposu.dart';
 import 'koc_gizli_deposu.dart';
 
 /// Koçun hazırladığı oturum: Ahmet BAŞLA'ya basınca başlar.
@@ -49,6 +51,7 @@ class KocAracYurutucu {
     KocCizelgeDeposu? cizelge,
     QuestionCardRepository? sorular,
     NoteRepository? notlar,
+    KocDosyaDeposu? dosyalar,
     this.medya,
     DateTime Function()? clock,
     IdGenerator ids = const UuidV7Generator(),
@@ -58,7 +61,8 @@ class KocAracYurutucu {
         _ids = ids,
         cizelge = cizelge ?? KocCizelgeDeposu(db, clock: clock, ids: ids),
         sorular = sorular ?? DriftQuestionCardRepository(db),
-        notlar = notlar ?? DriftNoteRepository(db);
+        notlar = notlar ?? DriftNoteRepository(db),
+        dosyalar = dosyalar ?? KocDosyaDeposu(db, clock: clock);
 
   final AppDatabase _db;
   final LedgerService _ledger;
@@ -71,6 +75,7 @@ class KocAracYurutucu {
   final KocCizelgeDeposu cizelge;
   final QuestionCardRepository sorular;
   final NoteRepository notlar;
+  final KocDosyaDeposu dosyalar;
 
   /// Fotoğraflar (soru fotoğrafı, sohbet ekleri). Null ise fotoğraflı araçlar hata döner.
   final MediaStorage? medya;
@@ -222,6 +227,10 @@ class KocAracYurutucu {
         return _soruListele(g);
       case 'soru_ac':
         return _soruAc(g);
+      case 'dosya_listele':
+        return _dosyaListele(g);
+      case 'dosya_ac':
+        return _dosyaAc(g);
     }
     return KocAracCevabi('Bilinmeyen araç: $ad', hata: true);
   }
@@ -390,6 +399,70 @@ class KocAracYurutucu {
       '${jsonEncode(metin)}${eksik.isEmpty ? '' : '\nGönderilemeyen fotoğraflar: ${eksik.join('; ')}'}',
       gorseller: gorseller,
     );
+  }
+
+  /// Gizli olmayan mesajlardaki ekler: yol → (mesaj kimliği, kanal, zaman). Gizli mesajın eki
+  /// listede görünmez.
+  Future<Map<String, ({String kanal, DateTime zaman})>> _gorunurEkler() async {
+    final gizliKume = await gizli.hepsi();
+    final out = <String, ({String kanal, DateTime zaman})>{};
+    final satirlar = await _db.customSelect("SELECT id, kanal, created_at, ekler FROM koc_sohbet WHERE ekler != '[]' ORDER BY created_at").get();
+    for (final r in satirlar) {
+      if (gizliKume.gizliMi('koc_sohbet', r.read<String>('id'))) continue;
+      final List<Object?> l;
+      try {
+        final x = jsonDecode(r.read<String>('ekler'));
+        if (x is! List) continue;
+        l = x;
+      } on FormatException {
+        continue;
+      }
+      final zaman = DateTime.fromMillisecondsSinceEpoch(r.read<int>('created_at') * 1000);
+      for (final y in l.whereType<String>()) {
+        out.putIfAbsent(y, () => (kanal: r.read<String>('kanal'), zaman: zaman));
+      }
+    }
+    return out;
+  }
+
+  Future<KocAracCevabi> _dosyaListele(Map<String, Object?> g) async {
+    final ara = _s(g, 'ara').toLowerCase();
+    final tur = _sOrNull(g, 'tur');
+    final sinir = (g['sinir'] is num ? (g['sinir'] as num).toInt() : 20).clamp(1, 50);
+    final kayitlar = await dosyalar.hepsi();
+    final liste = <Map<String, Object?>>[];
+    final ekler = (await _gorunurEkler()).entries.toList()..sort((a, b) => b.value.zaman.compareTo(a.value.zaman));
+    for (final e in ekler) {
+      final k = kayitlar[e.key];
+      final ad = k?.ad ?? e.key.split('/').last;
+      final t = k?.tur ?? dosyaTuru(e.key);
+      if (tur != null && t.name != tur) continue;
+      if (ara.isNotEmpty && !ad.toLowerCase().contains(ara)) continue;
+      liste.add({
+        'yol': e.key,
+        'ad': ad,
+        'tur': t.name,
+        if (k != null) 'boyut': boyutMetni(k.boyut),
+        'tarih': _tarihMetni(e.value.zaman),
+        'kanal': e.value.kanal,
+        'okunur': t.okunur,
+      });
+      if (liste.length >= sinir) break;
+    }
+    if (liste.isEmpty) return const KocAracCevabi('Bu ölçütlere uyan dosya yok.');
+    return KocAracCevabi(jsonEncode(liste));
+  }
+
+  Future<KocAracCevabi> _dosyaAc(Map<String, Object?> g) async {
+    final yol = _s(g, 'yol', zorunlu: true);
+    final dosya = await _ek(yol);
+    final k = await dosyalar.bul(yol);
+    final eksik = <String>[];
+    final b = await kocEkYukle(dosya, yol: yol, ad: k?.ad, eksik: eksik);
+    final ad = k?.ad ?? yol.split('/').last;
+    if (b == null) return KocAracCevabi('$ad: ${eksik.join('; ')}');
+    if (b.mediaType == 'text/plain') return KocAracCevabi('$ad içeriği:\n${b.metin}');
+    return KocAracCevabi('$ad (${(k?.tur ?? dosyaTuru(yol)).ad})', gorseller: [b]);
   }
 
   /// Sohbet eki: yalnız `koc_sohbet.ekler` içinde geçen, gizli olmayan bir mesajın eki kabul edilir
