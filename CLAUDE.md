@@ -211,6 +211,15 @@ Plan ve kararlar `docs/PLAN_G3_G4.md`. `features/koc/domain` saf Dart, `data` ya
   dolunca istek GİTMEZ ("bugünlük yeter"). Hakkımda önerileri Ahmet onaylamadan yazılmaz. İkinci görüş geçmişsiz ve ana
   geçmişe girmez. Denetleyici: `koc_providers.dart` `KocSohbetDenetleyici`.
 
+## Bilgi deposu (v10.1, şema 29)
+
+`koc_bilgiler` (senkron, defterde): dosyadan ve sohbetten çıkan "konu · alan = değer" GÖZLEMLERİ. Satır silinmez, değeri değişmez; yalnız `durum`.
+- Kurallar saf Dart `domain/koc_bilgi.dart`: güven (`bilgiGuveni`) ve çelişki HESAPLANIR, modelin sözüyle saklanmaz. İsteğe `bilgiSec` kadarı girer.
+- `tur = dosya` satırı "bu dosya işlendi" demektir: `dosya_ac` artık dosyayı değil depodakini döner (`yeniden_oku` ile açılır).
+- Haftalık saat buraya yazılmaz (`takvim_kalemleri`). Koça ve dışa giden her okuma `KocBilgiDeposu.gorunur(gizli)` üzerinden geçer.
+- Başka modele geçiş: `CoachModel`i uygulayan yeni sınıf yeter; depo düz metindir, `koc_bilgi_aktar.dart` JSONL verir. Vektör gerekirse bu metinden
+  kurulan bir arama dizini olur, asıl kayıt olmaz.
+
 ## Koç mesajları (v9.26, şema 25)
 
 Koçtan gelen yerel bildirimler: ŞABLONLA, yerelde üretilir; LLM çağrısı yok, veri Claude'a gitmez. Arka plan işi YOK.

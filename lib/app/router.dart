@@ -5,6 +5,7 @@ import '../features/anlik/presentation/anlik_screens.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/ledger/presentation/ledger_screens.dart';
 import '../features/home/home_screen.dart';
+import '../features/koc/presentation/bilgi_deposu_screen.dart';
 import '../features/koc/presentation/gizli_kayitlar_screen.dart';
 import '../features/koc/presentation/hakkimda_screen.dart';
 import '../features/koc/presentation/koc_screen.dart';
@@ -93,6 +94,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: AppRoutes.kocHakkimda, builder: (context, state) => const HakkimdaScreen()),
       GoRoute(path: AppRoutes.kocGizli, builder: (context, state) => const GizliKayitlarScreen()),
+      GoRoute(path: AppRoutes.kocBilgi, builder: (context, state) => const BilgiDeposuScreen()),
       GoRoute(path: AppRoutes.kocOkuma, builder: (context, state) => const OkumaGunluguScreen()),
       // Analiz artık Araçlar'ın altında, tam ekran sayfa.
       GoRoute(path: AppRoutes.insights, builder: (context, state) => const DashboardScreen()),

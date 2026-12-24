@@ -123,6 +123,8 @@ final kocBilgiDeposuProvider = Provider<KocBilgiDeposu>((ref) => KocBilgiDeposu(
       ids: ref.watch(idGeneratorProvider),
     ));
 
+final kocBilgilerProvider = StreamProvider<List<BilgiGozlemi>>((ref) => ref.watch(kocBilgiDeposuProvider).izle());
+
 final kocCizelgeDeposuProvider = Provider<KocCizelgeDeposu>((ref) => KocCizelgeDeposu(
       ref.watch(appDatabaseProvider),
       clock: ref.watch(clockProvider),

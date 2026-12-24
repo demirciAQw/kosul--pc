@@ -10,6 +10,7 @@ abstract final class AppRoutes {
   static const kocHakkimda = '/koc/hakkimda';
   static const kocGizli = '/koc/gizli';
   static const kocOkuma = '/koc/okuma';
+  static const kocBilgi = '/koc/bilgi';
   static const tools = '/tools';
   static const practiceTest = '/tools/test';
   static const claudeChanges = '/tools/degisiklikler';

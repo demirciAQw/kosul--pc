@@ -14,8 +14,11 @@ import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/data/koc_bilgi_deposu.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
 import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
+import 'package:kocum/features/koc/domain/koc_bilgi.dart';
+import 'package:kocum/features/koc/presentation/bilgi_deposu_screen.dart';
 import 'package:kocum/features/koc/presentation/hakkimda_screen.dart';
 import 'package:kocum/features/koc/presentation/koc_ayarlar_karti.dart';
 import 'package:kocum/features/koc/presentation/koc_gizle.dart';
@@ -287,4 +290,24 @@ class KocSohbetDeposuHelper {
     await db.into(db.kocSohbet).insert(KocSohbetCompanion.insert(id: id, rol: 'ahmet', metin: 'eski mesaj', createdAt: zaman ?? DateTime.now()));
     return id;
   }
+
+  uiTest('Koçun bildikleri: çelişen iki değer görünür, yanlış işaretlenen listeden düşer ve geri gelir', (t) async {
+    final depo = KocBilgiDeposu(db);
+    for (final deger in ['klasik', 'test']) {
+      await depo.ekle(tur: BilgiTuru.ogretmen, konu: 'Fizik öğretmeni', alan: 'sınav tipi', deger: deger, kaynak: BilgiKaynagi.ahmetDedi);
+    }
+    await t.pumpWidget(ProviderScope(overrides: overrides().cast(), child: const MaterialApp(home: BilgiDeposuScreen())));
+    await settle(t);
+    expect(find.textContaining('çelişiyor'), findsNWidgets(2));
+    final yanlis = (await depo.hepsi()).firstWhere((g) => g.deger == 'test');
+    await t.tap(find.byKey(Key('bilgi-menu-${yanlis.id}')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Yanlış'));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(find.text('Fizik öğretmeni: test'), findsNothing);
+    expect(find.textContaining('çelişiyor'), findsNothing);
+    expect(find.text('Geçersiz sayılanlar (1)'), findsOneWidget);
+    expect(await depo.hepsi(), hasLength(2));
+  });
 }
