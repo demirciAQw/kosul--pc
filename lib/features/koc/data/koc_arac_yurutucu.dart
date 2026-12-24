@@ -340,7 +340,8 @@ class KocAracYurutucu {
       eksik.add('$etiket: çok büyük');
       return null;
     }
-    return KocGorsel(mediaType: tur, base64: base64Encode(await dosya.readAsBytes()), etiket: etiket);
+    final bayt = await dosya.readAsBytes();
+    return KocGorsel(mediaType: gorselTuruBayttan(bayt) ?? tur, base64: base64Encode(bayt), etiket: etiket);
   }
 
   Future<KocAracCevabi> _soruAc(Map<String, Object?> g) async {

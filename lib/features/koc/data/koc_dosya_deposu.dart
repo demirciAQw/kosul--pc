@@ -78,7 +78,8 @@ Future<KocGorsel?> kocEkYukle(File dosya, {required String yol, String? ad, requ
         eksik.add('$gorunen: fotoğraf çok büyük');
         return null;
       }
-      return KocGorsel(mediaType: mt, base64: base64Encode(await dosya.readAsBytes()), etiket: 'Ekli dosya: $yol ($gorunen)');
+      final bayt = await dosya.readAsBytes();
+      return KocGorsel(mediaType: gorselTuruBayttan(bayt) ?? mt, base64: base64Encode(bayt), etiket: 'Ekli dosya: $yol ($gorunen)');
     case KocDosyaTuru.pdf:
       if (boyut > kocPdfEnBuyukBayt) {
         eksik.add('$gorunen: PDF çok büyük (${boyutMetni(boyut)}), yalnız saklandı');

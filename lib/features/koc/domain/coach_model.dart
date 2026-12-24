@@ -103,6 +103,24 @@ String? sohbetEkTuru(String yol) => switch (yol.split('.').last.toLowerCase()) {
       _ => null,
     };
 
+/// Görselin GERÇEK türü (ilk baytlardan); tanınmıyorsa null. Seçici küçülttüğü PNG'yi JPEG olarak
+/// yazıp adını .png bırakabilir; tür uymazsa Claude isteği 400 ile reddeder.
+String? gorselTuruBayttan(List<int> b) {
+  bool bas(List<int> imza, [int kayma = 0]) {
+    if (b.length < kayma + imza.length) return false;
+    for (var i = 0; i < imza.length; i++) {
+      if (b[kayma + i] != imza[i]) return false;
+    }
+    return true;
+  }
+
+  if (bas(const [0xFF, 0xD8, 0xFF])) return 'image/jpeg';
+  if (bas(const [0x89, 0x50, 0x4E, 0x47])) return 'image/png';
+  if (bas(const [0x47, 0x49, 0x46, 0x38])) return 'image/gif';
+  if (bas(const [0x52, 0x49, 0x46, 0x46]) && bas(const [0x57, 0x45, 0x42, 0x50], 8)) return 'image/webp';
+  return null;
+}
+
 /// Görsel blokları ve metni tek içerik listesinde birleştirir (etiket görselden önce).
 List<Map<String, Object?>> gorselliIcerik(String metin, List<KocGorsel> gorseller) => [
       for (final g in gorseller) ...[

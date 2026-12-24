@@ -144,7 +144,13 @@ ClaudeRequest buildClaudeChatRequest({
     // Üst düzey otomatik önbellek: kırılma noktası son önbelleğe alınabilir bloğa kayar
     // (sistemdeki işaretle birlikte en çok 2 nokta).
     if (cacheMessages) 'cache_control': {'type': 'ephemeral'},
-    if (tools.isNotEmpty) 'tools': [for (final t in tools) t.toJson()],
+    // `eager_input_streaming`: araç girdisi yazıldıkça akar. Yoksa API bir alanın (ör. ders
+    // programındaki bütün `ogeler` listesi) tamamı bitene kadar hiçbir şey göndermez ve sessiz
+    // kalan bağlantı mobil ağda kopabilir. Karşılığında girdiyi UYGULAMA denetler (aracGirdiHatasi).
+    if (tools.isNotEmpty)
+      'tools': [
+        for (final t in tools) {...t.toJson(), if (stream) 'eager_input_streaming': true},
+      ],
     if (system.isNotEmpty)
       'system': [
         for (var i = 0; i < system.length; i++)
@@ -168,4 +174,43 @@ ClaudeRequest buildClaudeChatRequest({
     },
     body: jsonEncode(body),
   );
+}
+
+/// Araç girdisini şemaya göre denetler (`eager_input_streaming` açıkken API denetlemez). Sorun
+/// yoksa null, varsa kısa Türkçe neden. Desteklenen: type, required, properties, items, enum.
+String? aracGirdiHatasi(Map<String, Object?> sema, Object? deger, [String yol = 'girdi']) {
+  final uygun = switch (sema['type']) {
+    'object' => deger is Map,
+    'array' => deger is List,
+    'string' => deger is String,
+    'integer' => deger is num && deger == deger.roundToDouble(),
+    'number' => deger is num,
+    'boolean' => deger is bool,
+    _ => true,
+  };
+  if (!uygun) return '$yol: ${sema['type']} olmalı';
+  final secenekler = sema['enum'];
+  if (secenekler is List && !secenekler.contains(deger)) return '$yol: ${secenekler.join(', ')} değerlerinden biri olmalı';
+  if (deger is Map) {
+    for (final k in (sema['required'] as List? ?? const [])) {
+      if (deger[k] == null) return '$yol.$k gerekli';
+    }
+    final alanlar = sema['properties'];
+    if (alanlar is Map) {
+      for (final e in alanlar.entries) {
+        final v = deger[e.key];
+        if (v == null || e.value is! Map) continue;
+        final h = aracGirdiHatasi((e.value as Map).cast<String, Object?>(), v, '$yol.${e.key}');
+        if (h != null) return h;
+      }
+    }
+  }
+  final oge = sema['items'];
+  if (deger is List && oge is Map) {
+    for (var i = 0; i < deger.length; i++) {
+      final h = aracGirdiHatasi(oge.cast<String, Object?>(), deger[i], '$yol[${i + 1}]');
+      if (h != null) return h;
+    }
+  }
+  return null;
 }

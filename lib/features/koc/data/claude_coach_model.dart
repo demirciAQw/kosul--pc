@@ -1,6 +1,7 @@
 import '../../claude_api/data/claude_client.dart';
 import '../../claude_api/domain/claude_error.dart';
 import '../../claude_api/domain/claude_request.dart';
+import '../../claude_api/domain/sse.dart';
 import '../domain/coach_model.dart';
 
 /// Bir turda en çok bu kadar araç döngüsü (sonsuz döngüye karşı).
@@ -70,6 +71,22 @@ class ClaudeCoachModel implements CoachModel {
       e.kind == ClaudeErrorKind.overloaded ||
       e.kind == ClaudeErrorKind.server;
 
+  /// Yeniden denerken ekranda yazan kısa neden (hepsi "bağlantı koptu" değildir).
+  static String _kisaNeden(ClaudeApiException e) => switch (e.kind) {
+        ClaudeErrorKind.network => 'Claude\'a ulaşılamadı',
+        ClaudeErrorKind.timeout => e.kod == 'yukleme' ? 'Yükleme takıldı' : 'Claude yanıt vermedi',
+        ClaudeErrorKind.overloaded => 'Claude şu an yoğun',
+        ClaudeErrorKind.server => 'Claude sunucusunda sorun var',
+        _ => 'Bağlantı koptu',
+      };
+
+  static String? _girdiHatasi(KocIstek istek, ClaudeToolUse t) {
+    for (final d in istek.araclar) {
+      if (d.name == t.name) return aracGirdiHatasi(d.inputSchema, t.input);
+    }
+    return null;
+  }
+
   @override
   Future<KocYanit> yanitla(KocIstek istek,
       {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocDevam? devam}) async {
@@ -98,7 +115,7 @@ class ClaudeCoachModel implements CoachModel {
           // Yarım akan metin ekrandan geri alınır; tamamlanmış döngüler kalır.
           onSifirla?.call(d.yazilan);
           if (deneme >= otomatikDeneme.length) throw KocYarimKaldi(e, d);
-          onAdim?.call('Bağlantı koptu, yeniden deniyor…');
+          onAdim?.call('${_kisaNeden(e)}, yeniden deniyor…');
           await bekle(otomatikDeneme[deneme]);
         }
       }
@@ -116,8 +133,11 @@ class ClaudeCoachModel implements CoachModel {
       for (final t in r.toolUses) {
         onAdim?.call(kocAdimEtiketi(t.name));
         final KocAracCevabi c;
+        final girdiHatasi = t.inputError ? null : _girdiHatasi(istek, t);
         if (t.inputError) {
           c = const KocAracCevabi('Araç girdisi bozuk JSON; tekrar dene.', hata: true);
+        } else if (girdiHatasi != null) {
+          c = KocAracCevabi('Geçersiz girdi: $girdiHatasi. Düzeltip tekrar dene.', hata: true);
         } else if (istek.aracCalistir == null) {
           c = const KocAracCevabi('Bu sohbette araç yok.', hata: true);
         } else {
