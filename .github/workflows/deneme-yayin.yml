@@ -1,0 +1,49 @@
+# "Koçum (deneme)" APK'sını (derleme 14, Actions run 51385425481) herkese açık bir ön sürüm
+# (pre-release) olarak Releases'e koyar: telefonda giriş yapmadan tek dokunuşla iner.
+# Yeniden DERLEMEZ: aynı imzalı dosyayı o çalışmadan alır. Yalnız bu dosya değişince çalışır.
+name: Deneme APK yayini
+
+on:
+  push:
+    branches: [mobil-sade]
+    paths: ['.github/workflows/deneme-yayin.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KAYNAK_RUN: '51385425481'
+      KAYNAK_SHA: 6199ebd
+      ETIKET: v10.0.0-deneme-14
+    steps:
+      - name: Derleme 14'un deneme APK'sini indir
+        uses: actions/download-artifact@v4
+        with:
+          name: kocum-deneme-yanyana-apk
+          run-id: ${{ env.KAYNAK_RUN }}
+          github-token: ${{ github.token }}
+          path: apk
+
+      - name: Dosyayi denetle
+        run: |
+          ls -l apk
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$AAPT2" dump badging apk/app-release.apk | grep -E "^package:|^application-label:"
+          "$AAPT2" dump badging apk/app-release.apk | grep -q "name='com.kocum.kocum.gece'" || { echo "::error::deneme paketi degil"; exit 1; }
+          mv apk/app-release.apk kocum-deneme-14.apk
+          sha256sum kocum-deneme-14.apk
+
+      - name: On surumu olustur
+        run: |
+          SHA="$(gh api repos/${{ github.repository }}/commits/$KAYNAK_SHA --jq .sha)"
+          gh release create "$ETIKET" kocum-deneme-14.apk \
+            --repo "${{ github.repository }}" \
+            --target "$SHA" \
+            --prerelease \
+            --title "Koçum (deneme) 10.0.0, derleme 14" \
+            --notes "Yan yana deneme sürümü: \"Koçum (deneme)\" adıyla ayrı kurulur, asıl Koçum'a ve verisine dokunmaz. Derleme 14 (mobil-sade, $KAYNAK_SHA). Bu derleme sabit bir imza anahtarıyla imzalı değildir; sonraki deneme sürümleri bunun üstüne kurulmayabilir."
