@@ -279,17 +279,6 @@ void main() {
     expect(find.byIcon(Icons.lock_open_outlined), findsOneWidget);
     expect(await t.runAsync(() => db.select(db.kocGizli).get()), isEmpty);
   });
-}
-
-/// Testte hızlı mesaj ekleme (depo üzerinden, sabit kimlik).
-class KocSohbetDeposuHelper {
-  KocSohbetDeposuHelper(this.db);
-  final AppDatabase db;
-  Future<String> ekle({DateTime? zaman}) async {
-    final id = 'm${DateTime.now().microsecondsSinceEpoch}${zaman?.microsecond ?? 0}';
-    await db.into(db.kocSohbet).insert(KocSohbetCompanion.insert(id: id, rol: 'ahmet', metin: 'eski mesaj', createdAt: zaman ?? DateTime.now()));
-    return id;
-  }
 
   uiTest('Koçun bildikleri: çelişen iki değer görünür, yanlış işaretlenen listeden düşer ve geri gelir', (t) async {
     final depo = KocBilgiDeposu(db);
@@ -310,4 +299,15 @@ class KocSohbetDeposuHelper {
     expect(find.text('Geçersiz sayılanlar (1)'), findsOneWidget);
     expect(await depo.hepsi(), hasLength(2));
   });
+}
+
+/// Testte hızlı mesaj ekleme (depo üzerinden, sabit kimlik).
+class KocSohbetDeposuHelper {
+  KocSohbetDeposuHelper(this.db);
+  final AppDatabase db;
+  Future<String> ekle({DateTime? zaman}) async {
+    final id = 'm${DateTime.now().microsecondsSinceEpoch}${zaman?.microsecond ?? 0}';
+    await db.into(db.kocSohbet).insert(KocSohbetCompanion.insert(id: id, rol: 'ahmet', metin: 'eski mesaj', createdAt: zaman ?? DateTime.now()));
+    return id;
+  }
 }
