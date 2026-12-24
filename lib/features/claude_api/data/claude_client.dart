@@ -24,7 +24,7 @@ abstract class ClaudeTransport {
 /// adrese gitmesin); yalnızca https.
 ///
 /// Gövde parça parça yazılır: yavaş ama ilerleyen bir yükleme (fotoğraf) süreye takılmaz,
-/// yalnız [yuklemeDurgun] boyunca HİÇ ilerlemeyen yükleme kesilir. Her hatada soket kapatılır.
+/// yalnız [yuklemeDurgun] boyunca HİÇ ilerlemeyen yükleme kesilir. Hatada soket kapatılır.
 class IoClaudeTransport implements ClaudeTransport {
   IoClaudeTransport({
     HttpClient Function()? istemci,
@@ -42,15 +42,37 @@ class IoClaudeTransport implements ClaudeTransport {
 
   static const _parca = 32 * 1024;
 
+  /// Açık bağlantı bu süre boşta kalırsa kapanır. Koçun araç adımları art arda istek gönderir;
+  /// aynı bağlantı kullanılınca her adımda yeniden TLS kurulmaz.
+  static const bosta = Duration(seconds: 15);
+
+  HttpClient? _client;
+  final _saat = Stopwatch()..start();
+  Duration _sonKullanim = Duration.zero;
+
+  HttpClient _al(Duration connectTimeout) {
+    // Uygulama arkada dondurulduysa eski bağlantı ölmüş olabilir: yenisi açılır.
+    if (_client != null && _saat.elapsed - _sonKullanim > bosta) _birak();
+    return (_client ??= _istemci()..idleTimeout = bosta)..connectionTimeout = connectTimeout;
+  }
+
+  /// Bağlantı havuzunu bırakır; süren başka istekler tamamlanır.
+  void _birak() {
+    _client?.close();
+    _client = null;
+  }
+
   @override
   Future<ClaudeHttpResponse> send(ClaudeRequest request, {required Duration connectTimeout}) async {
     if (request.url.scheme != 'https' || request.url.host != 'api.anthropic.com') {
       throw StateError('Yalnızca api.anthropic.com');
     }
-    final client = _istemci()..connectionTimeout = connectTimeout;
     var kod = 'baglanti';
+    HttpClientRequest? req;
     try {
-      final req = await client.postUrl(request.url).timeout(connectTimeout * 2);
+      req = await _al(connectTimeout).postUrl(request.url).timeout(connectTimeout * 2);
+      // Kesilen istekte `done` da hata verir; asıl hata aşağıda yakalanır.
+      unawaited(req.done.then((_) {}, onError: (Object _) {}));
       req.followRedirects = false;
       request.headers.forEach(req.headers.set);
       // Sıkıştırılmış akış olayları bekletebilir; düz istenir.
@@ -67,46 +89,63 @@ class IoClaudeTransport implements ClaudeTransport {
       final headers = <String, String>{};
       res.headers.forEach((k, v) => headers[k.toLowerCase()] = v.join(','));
       final controller = StreamController<List<int>>();
-      // Dinleyen bırakınca (hata, zaman aşımı, bitiş) soket de kapanır.
-      controller.onCancel = () => client.close(force: true);
-      res.listen(controller.add, onError: (Object e, StackTrace s) {
+      final sub = res.listen(controller.add, onError: (Object e, StackTrace s) {
+        _birak();
         controller.addError(e, s);
         controller.close();
-      }, onDone: controller.close, cancelOnError: true);
+      }, onDone: () {
+        _sonKullanim = _saat.elapsed;
+        controller.close();
+      }, cancelOnError: true);
+      // Dinleyen bırakınca (hata, zaman aşımı) yarım yanıtın soketi de kapanır.
+      controller.onCancel = sub.cancel;
       return ClaudeHttpResponse(status: res.statusCode, headers: headers, body: controller.stream);
     } on TimeoutException {
-      client.close(force: true);
+      req?.abort();
+      _birak();
       throw ClaudeApiException(ClaudeErrorKind.timeout, kod: kod);
     } on IOException {
-      client.close(force: true);
+      _birak();
       throw ClaudeApiException(ClaudeErrorKind.network, kod: kod);
     } catch (_) {
-      client.close(force: true);
+      req?.abort();
+      _birak();
       rethrow;
     }
   }
 }
 
 /// Parçalar arası sessizlik [idle]'ı aşarsa TimeoutException ile biter.
-/// (`Stream.timeout` yerine elle: sahte zamanlı testlerde de güvenilir.)
-Stream<List<int>> _idleGuard(Stream<List<int>> source, Duration idle) {
+///
+/// Sessizlik saat farkıyla değil sayaç adımıyla ölçülür: uygulama arkada DONDURULDUYSA geçen süre
+/// sayılmaz (dönünce bekleyen veri okunur, istek boşuna kesilmez). Donma anlaşılınca (iki adım arası
+/// 15 sn'den uzun) bağlantı ölmüş olabilir: veri gelmesi için yalnız [uyanma] kadar beklenir.
+Stream<List<int>> sessizlikBekcisi(Stream<List<int>> source, Duration idle,
+    {Duration uyanma = const Duration(seconds: 30), int Function()? simdiMs}) {
+  final saat = Stopwatch()..start();
+  final simdi = simdiMs ?? () => saat.elapsedMilliseconds;
   final out = StreamController<List<int>>();
   StreamSubscription<List<int>>? sub;
   Timer? timer;
-  void arm() {
-    timer?.cancel();
-    timer = Timer(idle, () {
+  final adim = (idle.inMilliseconds ~/ 20).clamp(1, 5000);
+  var kalan = idle.inMilliseconds;
+  out.onListen = () {
+    var son = simdi();
+    timer = Timer.periodic(Duration(milliseconds: adim), (t) {
+      final s = simdi();
+      final gecen = s - son;
+      son = s;
+      kalan -= adim;
+      if (gecen > adim + 15000) kalan = math.min(kalan, uyanma.inMilliseconds);
+      if (kalan > 0) return;
+      t.cancel();
       sub?.cancel();
       out.addError(TimeoutException('sessizlik'));
       out.close();
     });
-  }
-
-  out.onListen = () {
-    arm();
     sub = source.listen(
       (c) {
-        arm();
+        kalan = idle.inMilliseconds;
         out.add(c);
       },
       onError: out.addError,
@@ -236,7 +275,7 @@ class ClaudeClient {
     }
 
     try {
-      await for (final chunk in _idleGuard(res.body, idleTimeout).transform(utf8.decoder)) {
+      await for (final chunk in sessizlikBekcisi(res.body, idleTimeout).transform(utf8.decoder)) {
         await feed(parser.add(chunk));
       }
       await feed(parser.close());

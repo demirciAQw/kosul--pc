@@ -16,6 +16,7 @@ import 'dart:io';
 
 import 'abi_patch.dart';
 import 'camera_patch.dart';
+import 'cevap_servisi_patch.dart';
 import 'ekran_suresi_patch.dart';
 import 'gece_patch.dart';
 import 'lint_patch.dart';
@@ -51,6 +52,7 @@ void main() {
   _patchMainActivityBase();
   _patchSecureStore();
   _patchEkranSuresi();
+  _patchCevapServisi();
   _patchR8(kts, groovy);
   _patchGece(kts, groovy);
   _patchAbi(kts, groovy);
@@ -127,6 +129,18 @@ void _patchEkranSuresi() {
   }
   File('${activity.parent.path}/KocumEkran.kt').writeAsStringSync(ekranKotlin(pkg));
   activity.writeAsStringSync(patchEkranMainActivity(activity.readAsStringSync()));
+}
+
+/// Koç cevap yazarken süreci ayakta tutan kısa servis. _patchMainActivityBase'den SONRA.
+void _patchCevapServisi() {
+  final activity = _mainActivity();
+  final pkg = activity == null ? null : packageOf(activity.readAsStringSync());
+  if (activity == null || pkg == null) {
+    stderr.writeln('Uyarı: MainActivity.kt bulunamadı; cevap servisi eklenmedi.');
+    return;
+  }
+  File('${activity.parent.path}/KocumCevap.kt').writeAsStringSync(cevapKotlin(pkg));
+  activity.writeAsStringSync(patchCevapMainActivity(activity.readAsStringSync()));
 }
 
 /// Claude API anahtarı için Keystore korumalı depo (kanal kocum/secure).
@@ -209,6 +223,8 @@ void _patchManifest(File file) {
   s = addInternetPermission(s);
   // Ekran süresi: kullanıcı Ayarlar > Kullanım erişimi'nden açar.
   s = addUsageStatsPermission(s);
+  // Koç cevap yazarken uygulamadan çıkılınca kısa servis.
+  s = addCevapServisi(s);
   file.writeAsStringSync(s);
 }
 

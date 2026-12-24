@@ -2,6 +2,7 @@
 library;
 
 import '../../claude_api/domain/claude_request.dart';
+import '../../claude_api/domain/sse.dart';
 
 /// Ayarlardan seçilen Claude modeli. Varsayılan Sonnet.
 enum KocModelSecimi {
@@ -161,6 +162,7 @@ class KocYanit {
     this.reddedildi = false,
     this.kesildi = false,
     this.islemler = const [],
+    this.istek = 1,
   });
   final String metin;
   final String model;
@@ -170,6 +172,9 @@ class KocYanit {
   final KocToken token;
   final bool reddedildi;
   final bool kesildi;
+
+  /// Bu yanıt için giden istek sayısı.
+  final int istek;
 
   /// Bu yanıtta koçun yaptığı değişiklikler (kısa Türkçe satırlar).
   final List<String> islemler;
@@ -184,10 +189,62 @@ class KocDevam {
   final List<String> metinler = [];
   final List<String> islemler = [];
   int dongu = 0;
+
+  /// Bu tur için Claude'a giden istek sayısı (yeniden denemeler dahil).
+  int istek = 0;
+
+  /// Yarıda kalan araç adımı: asistan turu geldi, araçlar sırayla çalışıyor. Biten aracın sonucu
+  /// [aracSonuclari]'na yazılır; uygulama kapansa da biten araç YENİDEN çalışmaz.
+  List<Map<String, Object?>>? asistanBloklari;
+  List<ClaudeToolUse> bekleyenAraclar = const [];
+  final Map<String, Map<String, Object?>> aracSonuclari = {};
+
+  /// Her tamamlanan adımdan sonra çağrılır (turu saklayan taraf verir).
+  Future<void> Function()? kaydet;
+
   int input = 0, output = 0, cacheRead = 0, cacheCreation = 0;
 
   /// Ekranda şimdiye kadar akmış (tamamlanmış döngülerin) metni.
   String get yazilan => metinler.join('\n\n');
+
+  Map<String, Object?> toJson() => {
+        'ek': [for (final m in ek) {'rol': m.role, 'icerik': m.content}],
+        'metinler': metinler,
+        'islemler': islemler,
+        'dongu': dongu,
+        'istek': istek,
+        'token': [input, output, cacheRead, cacheCreation],
+        if (asistanBloklari != null) ...{
+          'asistan': asistanBloklari,
+          'araclar': [for (final t in bekleyenAraclar) {'id': t.id, 'ad': t.name, 'girdi': t.input, 'hata': t.inputError}],
+          'sonuclar': aracSonuclari,
+        },
+      };
+
+  factory KocDevam.fromJson(Map<String, Object?> j) {
+    final d = KocDevam();
+    for (final m in (j['ek'] as List).cast<Map<String, Object?>>()) {
+      d.ek.add(ClaudeChatMessage(m['rol'] as String, m['icerik'] as Object));
+    }
+    d.metinler.addAll((j['metinler'] as List).cast<String>());
+    d.islemler.addAll((j['islemler'] as List).cast<String>());
+    d.dongu = j['dongu'] as int;
+    d.istek = j['istek'] as int;
+    final t = (j['token'] as List).cast<int>();
+    d.input = t[0];
+    d.output = t[1];
+    d.cacheRead = t[2];
+    d.cacheCreation = t[3];
+    if (j['asistan'] is List) {
+      d.asistanBloklari = (j['asistan'] as List).cast<Map<String, Object?>>();
+      d.bekleyenAraclar = [
+        for (final a in (j['araclar'] as List).cast<Map<String, Object?>>())
+          ClaudeToolUse(id: a['id'] as String, name: a['ad'] as String, input: a['girdi'] as Map<String, Object?>, inputError: a['hata'] == true),
+      ];
+      (j['sonuclar'] as Map<String, Object?>).forEach((k, v) => d.aracSonuclari[k] = v as Map<String, Object?>);
+    }
+    return d;
+  }
 }
 
 /// Akış birkaç denemeye rağmen koptu. [neden] kullanıcıya gösterilen hata, [devam] sürdürme durumu.

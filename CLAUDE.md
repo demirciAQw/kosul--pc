@@ -220,6 +220,15 @@ Plan ve kararlar `docs/PLAN_G3_G4.md`. `features/koc/domain` saf Dart, `data` ya
 - Başka modele geçiş: `CoachModel`i uygulayan yeni sınıf yeter; depo düz metindir, `koc_bilgi_aktar.dart` JSONL verir. Vektör gerekirse bu metinden
   kurulan bir arama dizini olur, asıl kayıt olmaz.
 
+## Koç cevabının yarıda kalmaması (v10.2)
+
+- Arkaya gidince: `kocum/cevap` kanalı kısa ön plan servisi açar (`tool/cevap_servisi_patch.dart`, `shortService`, en çok ~3 dk). YALNIZ cevap
+  beklenirken. Kronometredeki "arka planda servis yok" kararı bozulmaz: başka iş için servis açılmaz.
+- Öne dönünce ve açılışta `KocSohbetDenetleyici.oneGeldi` yarım turu sürdürür. Tur her adımda önbellekteki `koc_bekleyen.json`'a yazılır
+  (`KocBekleyenDeposu`); biten araç yeniden çalışmaz, cevabın kimliği önceden bellidir. Sürüm, model ya da gizli liste değiştiyse sürdürülmez.
+- Süreler Ayarlar > Koç'ta: hazırlık, ilk yazı, toplam, istek sayısı. "Hızlı cevap" = `effort: low` (varsayılan kapalı).
+- Akan metni yalnız `_AkanYanit` dinler; `KocScreen.build` içinde `akan` izlenmez.
+
 ## Koç mesajları (v9.26, şema 25)
 
 Koçtan gelen yerel bildirimler: ŞABLONLA, yerelde üretilir; LLM çağrısı yok, veri Claude'a gitmez. Arka plan işi YOK.

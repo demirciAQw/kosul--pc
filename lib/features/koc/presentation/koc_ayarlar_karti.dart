@@ -11,6 +11,11 @@ import '../koc_providers.dart';
 
 String _sayi(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
 
+String _sn(Duration d) => '${(d.inMilliseconds / 1000).toStringAsFixed(1).replaceAll('.', ',')} sn';
+
+/// Son cevabın süreleri: yavaşlığın nerede olduğunu gösterir.
+String _sureMetni(KocSure s) => 'Son cevap: hazırlık ${_sn(s.hazirlik)}, ilk yazı ${s.ilkYazi == null ? 'yok' : _sn(s.ilkYazi!)}, toplam ${_sn(s.toplam)}, ${s.istek} istek';
+
 /// Ayarlar: koç kartı (model, günlük sınır, bugünkü sayaçlar).
 /// `ClaudeApiCard`'ın altında durur. API anahtarı burada YOK.
 class KocAyarlarKarti extends ConsumerStatefulWidget {
@@ -52,6 +57,7 @@ class _KocAyarlarKartiState extends ConsumerState<KocAyarlarKarti> {
     final mesajlar = ref.watch(kocSohbetProvider).value ?? const [];
     final sure = gununSohbetSuresi([for (final m in mesajlar) m.zaman], ref.watch(clockProvider)());
     if (ayar != null) _doldur(ayar);
+    final sonSure = ref.watch(kocSohbetDenetleyiciProvider.select((d) => d.sure));
     final a = ayar ?? const KocAyarlari();
 
     Widget satir(String ad, String deger) => Padding(
@@ -83,6 +89,17 @@ class _KocAyarlarKartiState extends ConsumerState<KocAyarlarKarti> {
               padding: const EdgeInsets.only(top: 6),
               child: Text('Fable daha pahalıdır ve hesapta 30 gün veri saklama gerekir (sıfır veri saklamada istek reddedilir).', key: const Key('koc-fable-not'), style: theme.textTheme.bodySmall),
             ),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            key: const Key('koc-hizli'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Hızlı cevap'),
+            subtitle: const Text('Koç cevaplamadan önce daha az düşünür, yazmaya daha çabuk başlar. Zor planlamada daha çok hata yapabilir.'),
+            value: a.hizli,
+            onChanged: (v) => ref.read(kocAyarlarProvider.notifier).guncelle(a.copyWith(hizli: v)),
+          ),
+          if (sonSure != null)
+            Text(_sureMetni(sonSure), key: const Key('koc-sure'), style: theme.textTheme.bodySmall),
           const SizedBox(height: 12),
           TextField(
             key: const Key('koc-sinir'),

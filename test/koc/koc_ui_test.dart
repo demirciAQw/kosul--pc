@@ -154,6 +154,26 @@ void main() {
     expect(find.byKey(const Key('koc-oneri-ekle')), findsOneWidget);
   });
 
+  uiTest('akan yanıt yazılırken eski mesajlar yeniden çizilmez', (t) async {
+    await pumpKoc(t);
+    await t.enterText(find.byKey(const Key('koc-input')), 'Merhaba koç');
+    await t.tap(find.byKey(const Key('koc-gonder')));
+    await settle(t);
+    String parca(String m) => _ev('content_block_delta', {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': m}});
+    tr.akis!.add(utf8.encode(_ev('message_start', {'type': 'message_start', 'message': {'model': 'm', 'usage': {'input_tokens': 10, 'output_tokens': 1}}}) + parca('Bir ')));
+    await settle(t);
+    final mesaj = find.ancestor(of: find.text('Merhaba koç'), matching: find.byType(GestureDetector)).first;
+    final once = t.widget(mesaj);
+    tr.akis!.add(utf8.encode(parca('iki ') + parca('üç')));
+    await settle(t);
+    expect(find.textContaining('Bir iki üç'), findsOneWidget);
+    expect(identical(t.widget(mesaj), once), isTrue);
+    tr.akis!.add(utf8.encode(_ev('message_delta', {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {'output_tokens': 5}})));
+    await t.runAsync(() => tr.akis!.close());
+    await settle(t);
+    expect(find.text('Bir iki üç'), findsOneWidget);
+  });
+
   uiTest('öneri "Ekle": Hakkımda ekranında satır görünür; "Geç" hiçbir şey yazmaz', (t) async {
     tr.hazir = 'Yorum.<hakkimda tur="olgu">Okul: lise</hakkimda><hakkimda tur="oruntu">Pazar 40 dk (n=6)</hakkimda>';
     final r = await pumpKoc(t);

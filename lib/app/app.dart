@@ -51,8 +51,11 @@ class _KocumAppState extends ConsumerState<KocumApp> {
     _lifecycle = AppLifecycleListener(
       onResume: () {
         _kocYenidenPlanla();
+        unawaited(ref.read(kocSohbetDenetleyiciProvider.notifier).oneGeldi());
         unawaited(ref.read(ekranSuresiniOlcProvider)());
       },
+      // Hâlâ görünürken (onPause): Android servis başlatmaya burada izin verir.
+      onInactive: () => ref.read(kocSohbetDenetleyiciProvider.notifier).arkayaGidiyor(),
       onHide: () => _kocYenidenPlanla(hemen: true),
     );
     // Bildirim, veritabanındaki gerçeğin yansımasıdır (tek doğruluk kaynağı).
@@ -96,6 +99,10 @@ class _KocumAppState extends ConsumerState<KocumApp> {
       if (next.hasValue && previous?.value != next.value) refreshReminders();
     });
     _kocMesajlariKur();
+    // Cevap gelmeden kapandıysa koç kaldığı yerden sürer.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(ref.read(kocSohbetDenetleyiciProvider.notifier).oneGeldi());
+    });
   }
 
   /// Koç mesajları (G4): arka plan işi YOK. Yalnız Android'de; uygulama açılınca, öne gelince,

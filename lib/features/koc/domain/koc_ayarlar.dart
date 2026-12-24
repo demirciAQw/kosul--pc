@@ -24,6 +24,7 @@ class KocAyarlari {
     this.ikinciGorus = IkinciGorusKaynagi.claude,
     this.ollamaAdres = '',
     this.ollamaModel = 'llama3.1',
+    this.hizli = false,
   });
 
   final KocModelSecimi model;
@@ -34,13 +35,20 @@ class KocAyarlari {
   final String ollamaAdres;
   final String ollamaModel;
 
-  KocAyarlari copyWith({KocModelSecimi? model, int? gunlukSinir, IkinciGorusKaynagi? ikinciGorus, String? ollamaAdres, String? ollamaModel}) =>
+  /// Hızlı cevap: koç cevaplamadan önce daha az düşünür (`effort: low`). Varsayılan kapalı.
+  final bool hizli;
+
+  /// Claude'a giden düşünme düzeyi.
+  String get effort => hizli ? 'low' : 'medium';
+
+  KocAyarlari copyWith({KocModelSecimi? model, int? gunlukSinir, IkinciGorusKaynagi? ikinciGorus, String? ollamaAdres, String? ollamaModel, bool? hizli}) =>
       KocAyarlari(
         model: model ?? this.model,
         gunlukSinir: gunlukSinir ?? this.gunlukSinir,
         ikinciGorus: ikinciGorus ?? this.ikinciGorus,
         ollamaAdres: ollamaAdres ?? this.ollamaAdres,
         ollamaModel: ollamaModel ?? this.ollamaModel,
+        hizli: hizli ?? this.hizli,
       );
 
   String toJson() => jsonEncode({
@@ -49,6 +57,7 @@ class KocAyarlari {
         'ikinci_gorus': ikinciGorus.anahtar,
         'ollama_adres': ollamaAdres,
         'ollama_model': ollamaModel,
+        'hizli': hizli,
       });
 
   /// Bozuk/eksik JSON varsayılana düşer (hata fırlatmaz).
@@ -64,6 +73,7 @@ class KocAyarlari {
         ikinciGorus: j['ikinci_gorus'] == 'ollama' ? IkinciGorusKaynagi.ollama : IkinciGorusKaynagi.claude,
         ollamaAdres: j['ollama_adres'] is String ? j['ollama_adres'] as String : '',
         ollamaModel: j['ollama_model'] is String && (j['ollama_model'] as String).isNotEmpty ? j['ollama_model'] as String : 'llama3.1',
+        hizli: j['hizli'] == true,
       );
     } on FormatException {
       return const KocAyarlari();

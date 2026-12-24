@@ -87,6 +87,41 @@ class ClaudeCoachModel implements CoachModel {
     return null;
   }
 
+  /// Tek istek; kopma olursa (bu döngünün araçları henüz çalışmamıştır) aynı istek yeniden gider.
+  Future<ClaudeReply> _dongu(ApiKey key, KocIstek istek, KocDevam d,
+      {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim}) async {
+    for (var deneme = 0;; deneme++) {
+      var ilk = true;
+      try {
+        d.istek++;
+        return await client.send(istekKur(key, istek, ekMesajlar: d.ek), onText: (p) {
+          if (ilk) {
+            if (d.metinler.isNotEmpty) onText?.call('\n\n');
+            onAdim?.call(null);
+          }
+          ilk = false;
+          onText?.call(p);
+        });
+      } on ClaudeApiException catch (e) {
+        if (!_yenidenDenenir(e)) rethrow;
+        // Yarım akan metin ekrandan geri alınır; tamamlanmış döngüler kalır.
+        onSifirla?.call(d.yazilan);
+        if (deneme >= otomatikDeneme.length) throw KocYarimKaldi(e, d);
+        onAdim?.call('${_kisaNeden(e)}, yeniden deniyor…');
+        await bekle(otomatikDeneme[deneme]);
+      }
+    }
+  }
+
+  Future<KocAracCevabi> _aracCalistir(KocIstek istek, ClaudeToolUse t) async {
+    if (t.inputError) return const KocAracCevabi('Araç girdisi bozuk JSON; tekrar dene.', hata: true);
+    final girdiHatasi = _girdiHatasi(istek, t);
+    if (girdiHatasi != null) return KocAracCevabi('Geçersiz girdi: $girdiHatasi. Düzeltip tekrar dene.', hata: true);
+    final calistir = istek.aracCalistir;
+    if (calistir == null) return const KocAracCevabi('Bu sohbette araç yok.', hata: true);
+    return calistir(t.name, t.input);
+  }
+
   @override
   Future<KocYanit> yanitla(KocIstek istek,
       {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocDevam? devam}) async {
@@ -97,66 +132,45 @@ class ClaudeCoachModel implements CoachModel {
     ClaudeReply? reply;
     onAdim?.call(istek.mesajlar.isNotEmpty && istek.mesajlar.last.gorseller.isNotEmpty && d.dongu == 0 ? 'Fotoğrafa bakıyor…' : 'Düşünüyor…');
     while (d.dongu < kocAracDongusuSiniri) {
-      // Bu döngü: kopma olursa (araçlar henüz çalışmamıştır) aynı istek yeniden gider.
-      for (var deneme = 0;; deneme++) {
-        var ilk = true;
-        try {
-          reply = await client.send(istekKur(key, istek, ekMesajlar: d.ek), onText: (p) {
-            if (ilk) {
-              if (d.metinler.isNotEmpty) onText?.call('\n\n');
-              onAdim?.call(null);
-            }
-            ilk = false;
-            onText?.call(p);
-          });
-          break;
-        } on ClaudeApiException catch (e) {
-          if (!_yenidenDenenir(e)) rethrow;
-          // Yarım akan metin ekrandan geri alınır; tamamlanmış döngüler kalır.
-          onSifirla?.call(d.yazilan);
-          if (deneme >= otomatikDeneme.length) throw KocYarimKaldi(e, d);
-          onAdim?.call('${_kisaNeden(e)}, yeniden deniyor…');
-          await bekle(otomatikDeneme[deneme]);
+      if (d.asistanBloklari == null) {
+        final r = reply = await _dongu(key, istek, d, onText: onText, onSifirla: onSifirla, onAdim: onAdim);
+        final u = r.usage;
+        if (u != null) {
+          d.input += u.inputTokens;
+          d.output += u.outputTokens;
+          d.cacheRead += u.cacheReadInputTokens;
+          d.cacheCreation += u.cacheCreationInputTokens;
         }
+        if (r.text.trim().isNotEmpty) d.metinler.add(r.text.trim());
+        if (r.stopReason != 'tool_use' || r.toolUses.isEmpty) break;
+        d.asistanBloklari = r.blocks;
+        d.bekleyenAraclar = r.toolUses;
+        d.aracSonuclari.clear();
+        await d.kaydet?.call();
       }
-      final r = reply!;
-      final u = r.usage;
-      if (u != null) {
-        d.input += u.inputTokens;
-        d.output += u.outputTokens;
-        d.cacheRead += u.cacheReadInputTokens;
-        d.cacheCreation += u.cacheCreationInputTokens;
-      }
-      if (r.text.trim().isNotEmpty) d.metinler.add(r.text.trim());
-      if (r.stopReason != 'tool_use' || r.toolUses.isEmpty) break;
-      final sonuclar = <Map<String, Object?>>[];
-      for (final t in r.toolUses) {
+      for (final t in d.bekleyenAraclar) {
+        if (d.aracSonuclari.containsKey(t.id)) continue; // kapanmadan önce çalışmıştı
         onAdim?.call(kocAdimEtiketi(t.name));
-        final KocAracCevabi c;
-        final girdiHatasi = t.inputError ? null : _girdiHatasi(istek, t);
-        if (t.inputError) {
-          c = const KocAracCevabi('Araç girdisi bozuk JSON; tekrar dene.', hata: true);
-        } else if (girdiHatasi != null) {
-          c = KocAracCevabi('Geçersiz girdi: $girdiHatasi. Düzeltip tekrar dene.', hata: true);
-        } else if (istek.aracCalistir == null) {
-          c = const KocAracCevabi('Bu sohbette araç yok.', hata: true);
-        } else {
-          c = await istek.aracCalistir!(t.name, t.input);
-        }
+        final c = await _aracCalistir(istek, t);
         if (!c.hata && c.ozet != null) d.islemler.add(c.ozet!);
-        sonuclar.add({
+        d.aracSonuclari[t.id] = {
           'type': 'tool_result',
           'tool_use_id': t.id,
           'content': c.gorseller.isEmpty ? c.metin : gorselliIcerik(c.metin, c.gorseller),
           if (c.hata) 'is_error': true,
-        });
+        };
+        await d.kaydet?.call();
       }
-      // Asistan turu ve sonuçları BİRLİKTE eklenir: kopma bu satırdan önce olursa döngü
-      // yeniden çalışmaz (araçlar çalıştı), sonra olursa bir sonraki döngüden sürer.
+      // Asistan turu ve sonuçları BİRLİKTE eklenir: kopma bu satırdan sonra olursa bir sonraki
+      // döngüden sürer, araçlar yeniden çalışmaz.
       d.ek
-        ..add(ClaudeChatMessage('assistant', r.blocks))
-        ..add(ClaudeChatMessage('user', sonuclar));
+        ..add(ClaudeChatMessage('assistant', d.asistanBloklari!))
+        ..add(ClaudeChatMessage('user', [for (final t in d.bekleyenAraclar) d.aracSonuclari[t.id]!]));
+      d.asistanBloklari = null;
+      d.bekleyenAraclar = const [];
+      d.aracSonuclari.clear();
       d.dongu++;
+      await d.kaydet?.call();
       onAdim?.call('Düşünüyor…');
     }
     final son = reply;
@@ -168,6 +182,7 @@ class ClaudeCoachModel implements CoachModel {
       reddedildi: son?.refused ?? false,
       kesildi: son?.truncated ?? false,
       islemler: d.islemler,
+      istek: d.istek,
     );
   }
 }

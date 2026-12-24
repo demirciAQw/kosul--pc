@@ -304,7 +304,17 @@ class _KocScreenState extends ConsumerState<KocScreen> {
     final theme = Theme.of(context);
     final mesajlar = ref.watch(kocSohbetProvider).value ?? const <KocMesaj>[];
     final gizli = ref.watch(kocGizliProvider).value;
-    final durum = ref.watch(kocSohbetDenetleyiciProvider);
+    // Akan metin BURADA dinlenmez: her harfte bütün sohbet yeniden çizilirdi (_AkanYanit dinler).
+    final durum = ref.watch(kocSohbetDenetleyiciProvider.select((d) => (
+          gonderiyor: d.gonderiyor,
+          adim: d.adim,
+          akiyor: d.akan.isNotEmpty,
+          hata: d.hata,
+          yenidenDenenir: d.yenidenDenenir,
+          oneriler: d.oneriler,
+          hazirOturum: d.hazirOturum,
+          hazirKanal: d.hazirKanal,
+        )));
     final anahtar = ref.watch(claudeKeyMaskProvider);
     final bilgi = ref.watch(kocBilgiGorulduProvider).value;
     final anahtarYok = anahtar.hasValue && anahtar.value == null;
@@ -315,7 +325,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
 
     final ogeler = <Widget>[
       if (durum.gonderiyor && durum.adim != null) _AdimSatiri(key: const Key('koc-adim'), metin: durum.adim!),
-      if (durum.akan.isNotEmpty) _Balon(key: const Key('koc-akan'), metin: onerisizMetin(durum.akan), ahmet: false, akan: true),
+      if (durum.akiyor) const _AkanYanit(),
       for (final m in mesajlar.reversed)
         if (m.kaynak == kocIslemKaynagi)
           _IslemKarti(key: Key('koc-islem-${m.id}'), metin: m.metin, onGeriAl: () => _islemGeriAl(m))
@@ -604,6 +614,15 @@ class _AdimSatiri extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Koçun o an yazdığı yanıt. Yalnız bu parça her yeni metinde yeniden çizilir.
+class _AkanYanit extends ConsumerWidget {
+  const _AkanYanit();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      _Balon(key: const Key('koc-akan'), metin: onerisizMetin(ref.watch(kocSohbetDenetleyiciProvider.select((d) => d.akan))), ahmet: false, akan: true);
 }
 
 class _Balon extends StatelessWidget {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +11,7 @@ import 'app/app.dart';
 import 'core/database/app_database.dart';
 import 'core/di/core_providers.dart';
 import 'core/export/geri_yukleme.dart';
+import 'features/koc/koc_providers.dart' show kocBekleyenDosyaProvider;
 import 'features/settings/settings_providers.dart' show reminderServiceProvider;
 import 'core/media/local_media_storage.dart';
 import 'core/notifications/reminder_service.dart';
@@ -41,6 +43,7 @@ Future<void> main() async {
   final database = AppDatabase(driftDatabase(name: 'kocum'));
   final dbReady = database.customSelect('SELECT 1').get().then((_) => trace.mark('db-hazir'));
   final media = await LocalMediaStorage.open();
+  final onbellek = await getApplicationCacheDirectory();
   await dbReady;
   final chronometer = SessionChronometer();
   final reminders = ReminderService();
@@ -51,6 +54,7 @@ Future<void> main() async {
       mediaStorageProvider.overrideWithValue(media),
       sessionChronometerProvider.overrideWithValue(chronometer),
       reminderServiceProvider.overrideWithValue(reminders),
+      kocBekleyenDosyaProvider.overrideWithValue(File('${onbellek.path}/koc_bekleyen.json')),
     ],
     child: const KocumApp(),
   ));
