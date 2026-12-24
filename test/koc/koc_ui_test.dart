@@ -280,15 +280,15 @@ void main() {
     expect(await t.runAsync(() => db.select(db.kocGizli).get()), isEmpty);
   });
 
-  uiTest('Koçun bildikleri: çelişen iki değer görünür, yanlış işaretlenen listeden düşer ve geri gelir', (t) async {
+  uiTest('Koçun bildikleri: çelişen iki değer görünür, yanlış işaretlenen listeden düşer, silinmez', (t) async {
     final depo = KocBilgiDeposu(db);
     for (final deger in ['klasik', 'test']) {
-      await depo.ekle(tur: BilgiTuru.ogretmen, konu: 'Fizik öğretmeni', alan: 'sınav tipi', deger: deger, kaynak: BilgiKaynagi.ahmetDedi);
+      await t.runAsync(() => depo.ekle(tur: BilgiTuru.ogretmen, konu: 'Fizik öğretmeni', alan: 'sınav tipi', deger: deger, kaynak: BilgiKaynagi.ahmetDedi));
     }
     await t.pumpWidget(ProviderScope(overrides: overrides().cast(), child: const MaterialApp(home: BilgiDeposuScreen())));
     await settle(t);
     expect(find.textContaining('çelişiyor'), findsNWidgets(2));
-    final yanlis = (await depo.hepsi()).firstWhere((g) => g.deger == 'test');
+    final yanlis = (await t.runAsync(depo.hepsi))!.firstWhere((g) => g.deger == 'test');
     await t.tap(find.byKey(Key('bilgi-menu-${yanlis.id}')));
     await t.pumpAndSettle();
     await t.tap(find.text('Yanlış'));
@@ -297,7 +297,7 @@ void main() {
     expect(find.text('Fizik öğretmeni: test'), findsNothing);
     expect(find.textContaining('çelişiyor'), findsNothing);
     expect(find.text('Geçersiz sayılanlar (1)'), findsOneWidget);
-    expect(await depo.hepsi(), hasLength(2));
+    expect(await t.runAsync(depo.hepsi), hasLength(2));
   });
 }
 
