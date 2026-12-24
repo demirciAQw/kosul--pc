@@ -211,6 +211,24 @@ void main() {
     expect(dosya.existsSync(), isFalse);
   });
 
+  test('uygulama açıkken gizlenen kayıt ya da silinen mesaj: yarım istek yeniden GİTMEZ', () async {
+    for (final gizle in [true, false]) {
+      final t = _Transport(const []);
+      final c = await ac(t);
+      await ctl(c).gonder('Selam');
+      final m = (await c.read(kocSohbetDeposuProvider).hepsi()).last;
+      if (gizle) {
+        await c.read(kocGizliDeposuProvider).ekle('koc_sohbet', m.id);
+      } else {
+        await c.read(kocSohbetDeposuProvider).sil(m.id);
+      }
+      await ctl(c).oneGeldi();
+      expect(t.istekler, hasLength(3), reason: 'yalnız ilk gönderimin denemeleri');
+      expect(c.read(kocSohbetDenetleyiciProvider).yenidenDenenir, isFalse);
+      expect(dosya.existsSync(), isFalse);
+    }
+  });
+
   test('30 dakikadan eski: kendiliğinden gitmez, Yeniden dene ile sürer', () async {
     final c1 = await ac(_Transport(const []));
     await ctl(c1).gonder('Selam');

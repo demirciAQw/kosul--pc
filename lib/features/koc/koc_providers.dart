@@ -515,6 +515,12 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     _hazirlik = Duration.zero;
     state = state.copyWith(gonderiyor: true, akan: b.devam.yazilan, hata: () => null, yenidenDenenir: false);
     try {
+      if (!await _sohbetAyni(kanal: b.kanal, mesajId: b.mesajId, cevapId: b.cevapId, gizli: b.gizli)) {
+        _bekleyen = null;
+        await ref.read(kocBekleyenDeposuProvider)?.sil();
+        state = state.copyWith(hata: () => 'Bu arada sohbet ya da gizli kayıtlar değişti. Mesajını yeniden yaz.');
+        return;
+      }
       await _calistir();
     } catch (e) {
       state = state.copyWith(hata: () => _hataMetni(e));
@@ -557,10 +563,21 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final b = _bekleyen;
     if (b != null) {
       if (!b.yarim || b.otomatik >= _enCokOtomatik) return;
+      if (ref.read(clockProvider)().difference(b.zaman) >= _otomatikOmru) return;
       b.otomatik++;
       return yenidenDene();
     }
     await _disktenSurdur();
+  }
+
+  /// Saklanan istek yeniden gönderilebilir mi: mesaj silinmemiş, cevabı yazılmamış, ardından yeni
+  /// mesaj gelmemiş ve o günden beri HİÇBİR kayıt gizlenmemiş olmalı (istek gizleneni içerebilir).
+  Future<bool> _sohbetAyni({required String kanal, required String mesajId, required String cevapId, required Set<String> gizli}) async {
+    final simdiki = await ref.read(kocGizliDeposuProvider).hepsi();
+    if (gizli.length != simdiki.length || !gizli.containsAll(simdiki.ids)) return false;
+    final mesajlar = await ref.read(kocSohbetDeposuProvider).hepsi(kanal: kanal);
+    final yer = mesajlar.indexWhere((m) => m.id == mesajId);
+    return yer >= 0 && !mesajlar.skip(yer + 1).any((m) => m.id == cevapId || m.rol == 'ahmet');
   }
 
   /// Uygulama cevap gelmeden kapandıysa (kaydırıldı, Android öldürdü) saklanan turu sürdürür.
@@ -573,17 +590,10 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       if (k == null) return;
       final yas = ref.read(clockProvider)().difference(k.zaman);
       final ayar = await ref.read(kocAyarDeposuProvider).oku();
-      final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
-      final mesajlar = await ref.read(kocSohbetDeposuProvider).hepsi(kanal: k.kanal);
-      final yer = mesajlar.indexWhere((m) => m.id == k.mesajId);
       final gecerli = k.surum == kocumAppVersion &&
           k.model == ayar.model.anahtar &&
           yas < _saklamaOmru &&
-          k.gizli.length == gizli.length &&
-          k.gizli.containsAll(gizli.ids) &&
-          yer >= 0 &&
-          // Cevap zaten yazıldıysa ya da ardından yeni mesaj geldiyse sürdürülmez.
-          !mesajlar.skip(yer + 1).any((m) => m.id == k.cevapId || m.rol == 'ahmet');
+          await _sohbetAyni(kanal: k.kanal, mesajId: k.mesajId, cevapId: k.cevapId, gizli: k.gizli);
       if (!gecerli) {
         if (!state.gonderiyor) await depo.sil();
         return;
