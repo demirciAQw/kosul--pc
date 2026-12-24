@@ -3,12 +3,15 @@
 enum ClaudeErrorKind { invalidKey, forbidden, notFound, rateLimited, server, overloaded, network, timeout, badRequest, stream, unknown }
 
 class ClaudeApiException implements Exception {
-  const ClaudeApiException(this.kind, {this.status, this.requestId, this.retryAfter});
+  const ClaudeApiException(this.kind, {this.status, this.requestId, this.retryAfter, this.kod});
 
   final ClaudeErrorKind kind;
   final int? status;
   final String? requestId;
   final Duration? retryAfter;
+
+  /// Hatanın nerede olduğunu söyleyen SABİT kısa kod (ör. `yukleme`, `akis-koptu`); gelen metin değildir.
+  final String? kod;
 
   /// Yeniden dene düğmesi gösterilsin mi.
   bool get retryable =>
@@ -18,7 +21,7 @@ class ClaudeApiException implements Exception {
       kind == ClaudeErrorKind.timeout ||
       kind == ClaudeErrorKind.stream;
 
-  factory ClaudeApiException.fromStatus(int status, {String? requestId, String? retryAfterHeader}) {
+  factory ClaudeApiException.fromStatus(int status, {String? requestId, String? retryAfterHeader, String? kod}) {
     final secs = int.tryParse((retryAfterHeader ?? '').trim());
     final retry = secs == null || secs < 0 ? null : Duration(seconds: secs > 3600 ? 3600 : secs);
     final kind = switch (status) {
@@ -31,7 +34,7 @@ class ClaudeApiException implements Exception {
       >= 500 => ClaudeErrorKind.server,
       _ => ClaudeErrorKind.unknown,
     };
-    return ClaudeApiException(kind, status: status, requestId: requestId, retryAfter: retry);
+    return ClaudeApiException(kind, status: status, requestId: requestId, retryAfter: retry, kod: kod);
   }
 
   /// SSE `error` olayı: yalnız `error.type` okunur (ileti metni alınmaz).
@@ -60,14 +63,35 @@ class ClaudeApiException implements Exception {
       ClaudeErrorKind.overloaded => 'Claude şu an yoğun (529). Yeniden dene.',
       ClaudeErrorKind.server => 'Claude sunucusunda sorun var (${status ?? 5}xx). Yeniden dene.',
       ClaudeErrorKind.network => 'Claude\'a bağlanılamadı. İnternetini kontrol edip yeniden dene.',
-      ClaudeErrorKind.timeout => 'Zaman aşımı: Claude zamanında yanıt vermedi.',
-      ClaudeErrorKind.badRequest => 'İstek kabul edilmedi (${status ?? 400}).',
+      ClaudeErrorKind.timeout => kod == 'yukleme'
+          ? 'Mesaj yüklenemedi: internet çok yavaş ya da takıldı.'
+          : 'Zaman aşımı: Claude zamanında yanıt vermedi.',
+      ClaudeErrorKind.badRequest => switch (kod) {
+          'kredi' => 'Claude API kredin bitmiş. Claude Console\'dan kredi ekle.',
+          'gorsel' => 'Claude bu fotoğrafı kabul etmedi (${status ?? 400}). Ekran görüntüsünü alıp yeniden gönder.',
+          'boyut' => 'Gönderilen dosyalar çok büyük (${status ?? 400}).',
+          _ => 'İstek kabul edilmedi (${status ?? 400}).',
+        },
       ClaudeErrorKind.stream => 'Yanıt gelirken bağlantı koptu.',
       ClaudeErrorKind.unknown => 'Beklenmeyen yanıt${status == null ? '' : ' ($status)'}.',
     };
-    return requestId == null ? base : '$base (istek: $requestId)';
+    final ayrinti = [if (kod != null) 'kod: $kod', if (requestId != null) 'istek: $requestId'].join(', ');
+    return ayrinti.isEmpty ? base : '$base ($ayrinti)';
   }
 
   @override
-  String toString() => 'ClaudeApiException(${kind.name}${status == null ? '' : ', $status'}${requestId == null ? '' : ', $requestId'})';
+  String toString() => 'ClaudeApiException(${kind.name}${status == null ? '' : ', $status'}${kod == null ? '' : ', $kod'}${requestId == null ? '' : ', $requestId'})';
+}
+
+/// Claude'un 400/413 yanıtından SABİT neden kodu. Metnin kendisi dönmez, saklanmaz.
+String? claudeRedKodu(String govde) {
+  final t = govde.toLowerCase();
+  if (t.contains('credit balance')) return 'kredi';
+  if (t.contains('prompt is too long') || t.contains('context window')) return 'uzun';
+  if (t.contains('request_too_large') || t.contains('too large') || t.contains('exceeds')) return 'boyut';
+  if (t.contains('image')) return 'gorsel';
+  if (t.contains('document') || t.contains('pdf')) return 'belge';
+  if (t.contains('thinking') || t.contains('signature')) return 'dusunme';
+  if (t.contains('tool')) return 'arac';
+  return null;
 }

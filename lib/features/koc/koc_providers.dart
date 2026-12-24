@@ -404,9 +404,15 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       try {
         final b = await kocEkYukle(medya.resolve(e), yol: e, ad: dosyalar[e]?.ad, eksik: eksik);
         if (b != null) bloklar.add(b);
-      } catch (_) {}
+      } catch (_) {
+        eksik.add('${dosyalar[e]?.ad ?? e.split('/').last}: okunamadı');
+      }
     }
-    return [...turlar.take(turlar.length - 1), turlar.last.gorselli(bloklar)];
+    // Gitmeyen ek sessizce kaybolmaz: koç bilir ve söyler.
+    final son = eksik.isEmpty
+        ? turlar.last
+        : KocTur(turlar.last.rol, '${turlar.last.metin}\n[İçeriği gelmeyen ekler: ${eksik.join('; ')}]', ekler: turlar.last.ekler);
+    return [...turlar.take(turlar.length - 1), son.gorselli(bloklar)];
   }
 
   /// Hazırlanan oturum kartını kapatır (başlatıldı ya da vazgeçildi).
