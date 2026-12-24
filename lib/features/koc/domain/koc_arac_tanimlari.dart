@@ -6,6 +6,7 @@
 library;
 
 import '../../claude_api/domain/claude_request.dart';
+import 'koc_bilgi.dart';
 
 Map<String, Object?> _obj(Map<String, Object?> props, List<String> required) => {
       'type': 'object',
@@ -153,9 +154,11 @@ final List<ClaudeToolDef> kocAracTanimlari = [
     name: 'dosya_ac',
     description: 'Sohbetteki bir dosyayı açar (yol: mesajdaki "[Ekli dosya: …]" ya da dosya_listele yolu). '
         'Fotoğraf, PDF ve düz metin içeriğiyle döner; Word, Excel, ses, video gibi türler yalnız saklıdır, '
-        'içini okuyamazsın: bunu Ahmet\'e dürüstçe söyle, gerekirse PDF ya da fotoğraf olarak göndermesini iste.',
+        'içini okuyamazsın: bunu Ahmet\'e dürüstçe söyle, gerekirse PDF ya da fotoğraf olarak göndermesini iste. '
+        'İşlenmiş dosyada dosyanın kendisi değil bilgi deposundaki karşılığı döner.',
     inputSchema: _obj({
       'yol': _str,
+      'yeniden_oku': {'type': 'boolean', 'description': 'Yalnız depoda olmayan bir ayrıntı gerekiyorsa true.'},
     }, ['yol']),
   ),
   ClaudeToolDef(
@@ -192,6 +195,51 @@ final List<ClaudeToolDef> kocAracTanimlari = [
       'id': _str,
       'neden': _str,
     }, ['tablo', 'id', 'neden']),
+  ),
+  // --- Bilgi deposu: dosyadan ve sohbetten çıkan kalıcı bilgiler ---
+  ClaudeToolDef(
+    name: 'bilgi_yaz',
+    description: 'Bilgi deposuna kısa bilgiler yazar (tek çağrıda hepsini). Her biri konu + alan + değerdir: '
+        'konu "Fizik öğretmeni", alan "sınav tipi", değer "klasik". Depoda aynı şeyin konu ve alan adı varsa AYNI adları '
+        'kullan; bir alanın birden çok değeri varsa tek değerde yaz ("Salı ve Perşembe"). Dosyadan yazıyorsan "dosya" ve '
+        '"dosya_ozeti" ver: dosya işlenmiş sayılır ve bir daha okunmaz. Buraya YAZMA: haftalık saatler (takvim), ödev ve iş '
+        '(yapılacaklar), gün içinde ne yaptığı (çizelge), okulda işlenen konu (okulda_islenen_yaz), sağlık bilgisi, '
+        'başkalarının özel hayatı, şifre ve kimlik numarası. Dönen cevap çelişkiyi söyler.',
+    inputSchema: _obj({
+      'bilgiler': {
+        'type': 'array',
+        'maxItems': 60,
+        'items': _obj({
+          'tur': {'type': 'string', 'enum': BilgiTuru.yazilabilir},
+          'konu': _str,
+          'alan': _str,
+          'deger': {'type': 'string', 'description': 'En çok $bilgiEnUzunDeger karakter.'},
+          'kaynak': {'type': 'string', 'enum': [for (final k in BilgiKaynagi.values) k.anahtar], 'description': 'cikarim: senin tahminin.'},
+          'eskisini_gecersiz_say': {'type': 'boolean', 'description': 'Yalnız Ahmet açıkça "değişti" ya da "yanlıştı" dediyse true.'},
+          'gecerli_son': {'type': 'string', 'description': 'YYYY-AA-GG: bilgi bu günden sonra geçersizse.'},
+        }, ['tur', 'konu', 'alan', 'deger', 'kaynak']),
+      },
+      'dosya': {'type': 'string', 'description': 'Bilgilerin çıktığı dosyanın yolu, "koc/…".'},
+      'dosya_ozeti': {'type': 'string', 'description': 'Dosyada ne var, 1-2 cümle. "dosya" verilince zorunlu.'},
+    }, ['bilgiler']),
+  ),
+  ClaudeToolDef(
+    name: 'bilgi_ara',
+    description: 'Bilgi deposunda arar; özette görünmeyen bilgiler için. Sorgu boşsa hepsini getirir.',
+    inputSchema: _obj({
+      'sorgu': _str,
+      'gecmis': {'type': 'boolean', 'description': 'true: eskiyen ve yanlış işaretlenen kayıtlar da tarihiyle gelir.'},
+    }, []),
+  ),
+  ClaudeToolDef(
+    name: 'bilgi_isaretle',
+    description: 'Depodaki bir değerin durumunu değiştirir (silmez). Çelişki çözülünce geçersiz kalan değeri işaretle.',
+    inputSchema: _obj({
+      'konu': _str,
+      'alan': _str,
+      'deger': _str,
+      'durum': {'type': 'string', 'enum': [for (final d in BilgiDurumu.values) d.anahtar]},
+    }, ['konu', 'alan', 'deger', 'durum']),
   ),
   // --- Gizli çizelge, okul, takip (Ahmet bunları ekranda görmez) ---
   ClaudeToolDef(

@@ -66,6 +66,7 @@ part 'app_database.g.dart';
   OkuldaIslenen,
   KocTakipler,
   KocDosyalar,
+  KocBilgiler,
 ])
 class AppDatabase extends _$AppDatabase {
   /// Testlerde: `AppDatabase(NativeDatabase.memory())`
@@ -98,11 +99,13 @@ class AppDatabase extends _$AppDatabase {
   /// v27 (Koçum 10.0): koç kanalları (koc_sohbet.kanal, koc_kanallar), haftalık takvim,
   /// yapılacaklar, ekran süresi (yerel), koçun gizli çizelgesi ve takipleri (yerel), okulda
   /// işlenenler, sohbet ekleri (koc_sohbet.ekler).
+  /// v28: sohbet dosyalarının kaydı (koc_dosyalar, yerel).
+  /// v29: koçun bilgi deposu (koc_bilgiler, senkron).
   @override
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 28;
+  static const kSchemaVersion = 29;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -314,6 +317,8 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(kocDosyalar);
             await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_dosya_zaman ON koc_dosyalar(created_at)');
           }
+          // v29: koçun bilgi deposu. Yalnız yeni tablo eklenir; eski veriye dokunulmaz.
+          if (from < 29) await m.createTable(kocBilgiler);
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);
         },

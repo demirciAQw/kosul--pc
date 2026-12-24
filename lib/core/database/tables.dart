@@ -1297,3 +1297,28 @@ class KocDosyalar extends Table {
   @override
   Set<Column> get primaryKey => {yol};
 }
+
+/// Koçun bilgi deposu (şema 29, senkron): dosyalardan ve sohbetten çıkan kısa bilgiler.
+/// Her satır bir GÖZLEMDİR ("şu gün, şu kaynaktan, konu · alan = değer"); üzerine yazılmaz,
+/// silinmez, yalnız `durum` değişir: gecerli | eskidi | yanlis. Güven ve çelişki saklanmaz,
+/// `koc_bilgi.dart` hesaplar. `tur = dosya`: okunan dosyanın özeti ("bu dosya işlendi").
+/// `kaynak`: ahmet_dedi | dosya | uygulama | cikarim. `mesajId`: yazıldığı turdaki Ahmet mesajı;
+/// o mesaj koçtan gizlenirse bilgi de koça gitmez.
+@DataClassName('KocBilgiRow')
+class KocBilgiler extends Table {
+  TextColumn get id => text()();
+  TextColumn get tur => text()();
+  TextColumn get konu => text()();
+  TextColumn get alan => text()();
+  TextColumn get deger => text()();
+  TextColumn get kaynak => text()();
+  TextColumn get yol => text().nullable()();
+  TextColumn get mesajId => text().nullable()();
+  TextColumn get durum => text().withDefault(const Constant('gecerli'))();
+  DateTimeColumn get gecerliSon => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

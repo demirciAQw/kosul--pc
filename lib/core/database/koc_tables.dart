@@ -1,11 +1,12 @@
 /// Koç tabloları (şema 24). Saf Dart.
 ///
-/// SENKRON (deftere girer, kablosuz eşitlemede taşınır): `koc_sohbet`, `koc_hakkimda`, `koc_gizli`.
+/// SENKRON (deftere girer, kablosuz eşitlemede taşınır): `koc_sohbet`, `koc_hakkimda`, `koc_gizli`,
+/// `koc_kanallar`, `koc_bilgiler` (şema 29: bilgi deposu; koçun yazdığı geri alınabilsin diye).
 /// YEREL (deftere, eşitlemeye ve bilgisayara birleştirmeye girmez): [kocLocalTables]. Yerel
 /// tablolar yedek ZIP'e girer (tüm veritabanı); API anahtarı hiçbirinde YOKTUR.
 library;
 
-const kocSyncTables = {'koc_sohbet', 'koc_hakkimda', 'koc_gizli', 'koc_kanallar'};
+const kocSyncTables = {'koc_sohbet', 'koc_hakkimda', 'koc_gizli', 'koc_kanallar', 'koc_bilgiler'};
 
 /// `ekran_suresi` (şema 27): telefondan okunan kullanım ölçümü, cihaza özel.
 /// `koc_cizelge`, `koc_takipler` (şema 27): koçun gizli çalışma notları; Ahmet'e gösterilmez,

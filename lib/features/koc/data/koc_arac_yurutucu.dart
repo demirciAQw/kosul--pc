@@ -6,6 +6,7 @@ import 'package:drift/drift.dart' show Value, Variable;
 import '../../../core/database/app_database.dart';
 import '../../../core/ledger/ledger_service.dart';
 import '../../../core/media/media_storage.dart';
+import '../../../core/text/turkish_text.dart';
 import '../../../core/utils/id_generator.dart';
 import '../../anlik/domain/anlik.dart';
 import '../../anlik/domain/anlik_repository.dart';
@@ -23,9 +24,11 @@ import '../../yapilacaklar/domain/yapilacak.dart';
 import '../domain/koc_ara.dart';
 import '../domain/coach_model.dart';
 import '../domain/koc_arac_tanimlari.dart';
+import '../domain/koc_bilgi.dart';
 import '../domain/koc_cizelge.dart';
 import '../domain/koc_dosya.dart';
 import 'koc_araclari.dart';
+import 'koc_bilgi_deposu.dart';
 import 'koc_cizelge_deposu.dart';
 import 'koc_dosya_deposu.dart';
 import 'koc_gizli_deposu.dart';
@@ -52,6 +55,7 @@ class KocAracYurutucu {
     QuestionCardRepository? sorular,
     NoteRepository? notlar,
     KocDosyaDeposu? dosyalar,
+    KocBilgiDeposu? bilgi,
     this.medya,
     DateTime Function()? clock,
     IdGenerator ids = const UuidV7Generator(),
@@ -62,7 +66,8 @@ class KocAracYurutucu {
         cizelge = cizelge ?? KocCizelgeDeposu(db, clock: clock, ids: ids),
         sorular = sorular ?? DriftQuestionCardRepository(db),
         notlar = notlar ?? DriftNoteRepository(db),
-        dosyalar = dosyalar ?? KocDosyaDeposu(db, clock: clock);
+        dosyalar = dosyalar ?? KocDosyaDeposu(db, clock: clock),
+        bilgi = bilgi ?? KocBilgiDeposu(db, clock: clock, ids: ids);
 
   final AppDatabase _db;
   final LedgerService _ledger;
@@ -76,6 +81,7 @@ class KocAracYurutucu {
   final QuestionCardRepository sorular;
   final NoteRepository notlar;
   final KocDosyaDeposu dosyalar;
+  final KocBilgiDeposu bilgi;
 
   /// Fotoğraflar (soru fotoğrafı, sohbet ekleri). Null ise fotoğraflı araçlar hata döner.
   final MediaStorage? medya;
@@ -104,15 +110,18 @@ class KocAracYurutucu {
     'ek_soru_kaydet',
     'not_ekle',
     'not_duzenle',
+    'bilgi_yaz',
+    'bilgi_isaretle',
   };
 
   /// Claude'un görsel başına sınırı 5 MB (base64). Ham dosya bunun altında kalmalı.
   static const enBuyukGorselBayt = 3600 * 1024;
 
-  Future<KocAracCevabi> calistir(String ad, Map<String, Object?> girdi, {required String oturum}) async {
+  /// [mesajId]: bu turu başlatan Ahmet mesajı (bilgi deposu kaynağını bununla tutar).
+  Future<KocAracCevabi> calistir(String ad, Map<String, Object?> girdi, {required String oturum, String? mesajId}) async {
     try {
       if (yazanAraclar.contains(ad)) {
-        return await _ledger.withSource('claude', session: oturum, body: () => _yaz(ad, girdi, oturum));
+        return await _ledger.withSource('claude', session: oturum, body: () => _yaz(ad, girdi, oturum, mesajId));
       }
       return await _oku(ad, girdi);
     } on ArgumentError catch (e) {
@@ -229,6 +238,8 @@ class KocAracYurutucu {
         return _soruAc(g);
       case 'dosya_listele':
         return _dosyaListele(g);
+      case 'bilgi_ara':
+        return _bilgiAra(g);
       case 'dosya_ac':
         return _dosyaAc(g);
     }
@@ -457,12 +468,136 @@ class KocAracYurutucu {
     final yol = _s(g, 'yol', zorunlu: true);
     final dosya = await _ek(yol);
     final k = await dosyalar.bul(yol);
+    // İşlenmiş dosya yeniden gönderilmez: depodaki karşılığı döner (token harcanmaz).
+    if (g['yeniden_oku'] != true) {
+      final gozlemler = await bilgi.gorunur(await gizli.hepsi());
+      final ozet = islenenDosyalar(gozlemler)[yol];
+      if (ozet != null) {
+        final icinden = bilgiDerle([for (final x in gozlemler) if (x.yol == yol) x], _clock());
+        return KocAracCevabi('Bu dosya daha önce işlendi. Özet: $ozet\n'
+            '${icinden.isEmpty ? '' : 'İçinden çıkan bilgiler:\n${bilgiSatirlari(icinden, _clock())}\n'}'
+            'Haftalık saatler takvimdedir. Burada olmayan bir ayrıntı gerekiyorsa yeniden_oku: true ile aç.');
+      }
+    }
     final eksik = <String>[];
     final b = await kocEkYukle(dosya, yol: yol, ad: k?.ad, eksik: eksik);
     final ad = k?.ad ?? yol.split('/').last;
     if (b == null) return KocAracCevabi('$ad: ${eksik.join('; ')}');
     if (b.mediaType == 'text/plain') return KocAracCevabi('$ad içeriği:\n${b.metin}');
     return KocAracCevabi('$ad (${(k?.tur ?? dosyaTuru(yol)).ad})', gorseller: [b]);
+  }
+
+  // --- Bilgi deposu ---
+
+  Future<KocAracCevabi> _bilgiYaz(Map<String, Object?> g, String? mesajId) async {
+    final ham = g['bilgiler'] is List ? g['bilgiler'] as List : const [];
+    final yol = _sOrNull(g, 'dosya');
+    final dosyaOzeti = _sOrNull(g, 'dosya_ozeti');
+    if (yol != null) {
+      if (dosyaOzeti == null) throw ArgumentError('dosya verilince dosya_ozeti de gerekli.');
+      if (!(await _gorunurEkler()).containsKey(yol)) throw ArgumentError('Bu dosya sohbette yok ya da koçtan gizli: $yol');
+    } else if (ham.isEmpty) {
+      throw ArgumentError('"bilgiler" boş.');
+    }
+    final gizliKume = await gizli.hepsi();
+    var yeni = 0, vardi = 0;
+    final uyarilar = <String>[];
+    final yazilan = <String>{};
+    // Hepsi tek işlemde yazılır (withSource): biri bozuksa hiçbiri kalmaz.
+    for (var i = 0; i < ham.length; i++) {
+      final x = ham[i];
+      if (x is! Map) throw ArgumentError('${i + 1}. bilgi nesne değil.');
+      final m = x.cast<String, Object?>();
+      try {
+        final kaynak = BilgiKaynagi.coz(_s(m, 'kaynak')) ?? (throw ArgumentError('kaynak geçersiz.'));
+        if (kaynak == BilgiKaynagi.dosya && yol == null) throw ArgumentError('kaynak dosya ise "dosya" yolu gerekli.');
+        final tur = BilgiTuru.coz(_s(m, 'tur'));
+        if (tur == BilgiTuru.dosya) throw ArgumentError('tur geçersiz.');
+        final sonMetni = _sOrNull(m, 'gecerli_son');
+        final son = tarihCoz(sonMetni);
+        if (sonMetni != null && son == null) throw ArgumentError('gecerli_son YYYY-AA-GG olmalı.');
+        final konu = _s(m, 'konu', zorunlu: true), alan = _s(m, 'alan', zorunlu: true), deger = _s(m, 'deger', zorunlu: true);
+        final eskisiGecersiz = m['eskisini_gecersiz_say'] == true;
+        // Tahmin, var olan bilgiyi düşüremez.
+        if (eskisiGecersiz && kaynak == BilgiKaynagi.cikarim) throw ArgumentError('Tahmin eski bilgiyi geçersiz kılamaz; önce Ahmet\'e sor.');
+        final r = await bilgi.ekle(
+          tur: tur,
+          konu: konu,
+          alan: alan,
+          deger: deger,
+          kaynak: kaynak,
+          yol: kaynak == BilgiKaynagi.dosya ? yol : null,
+          mesajId: mesajId,
+          gecerliSon: son,
+        );
+        yazilan.add(bilgiAnahtari(konu, alan));
+        switch (r) {
+          case BilgiYazimi.yeni:
+            yeni++;
+          case BilgiYazimi.zatenVar:
+            vardi++;
+          case BilgiYazimi.yanlisIsaretli:
+            uyarilar.add('$konu · $alan = $deger: daha önce YANLIŞ işaretlendi, yazılmadı.');
+        }
+        if (eskisiGecersiz && r != BilgiYazimi.yanlisIsaretli) {
+          await bilgi.durumYaz([
+            for (final e in await bilgi.gorunur(gizliKume))
+              if (e.tur != BilgiTuru.dosya && e.durum == BilgiDurumu.gecerli && e.alanAnahtari == bilgiAnahtari(konu, alan) && e.degerAnahtari != normalizeTr(deger)) e.id,
+          ], BilgiDurumu.eskidi);
+        }
+      } on ArgumentError catch (e) {
+        throw ArgumentError('${i + 1}. bilgi: ${e.message}');
+      }
+    }
+    if (yol != null) {
+      final ad = (await dosyalar.bul(yol))?.ad ?? yol.split('/').last;
+      await bilgi.ekle(tur: BilgiTuru.dosya, konu: ad, alan: 'özet', deger: dosyaOzeti!, kaynak: BilgiKaynagi.dosya, yol: yol, mesajId: mesajId);
+    }
+    for (final a in bilgiDerle(await bilgi.gorunur(gizliKume), _clock())) {
+      if (a.celiski && yazilan.contains(bilgiAnahtari(a.konu, a.alan))) uyarilar.add('${a.konu}: ${bilgiAlanMetni(a, _clock())}');
+    }
+    return KocAracCevabi(
+      ['Yazıldı: $yeni yeni, $vardi zaten vardı.${yol == null ? '' : ' Dosya işlendi.'}', ...uyarilar].join('\n'),
+      // Sohbetten toplanan sessiz kalır; dosyanın okunduğunu Ahmet görür ve geri alabilir.
+      ozet: yol == null ? null : 'Dosyayı okuyup bilgilerini kaydettim ($yeni yeni bilgi)',
+    );
+  }
+
+  Future<KocAracCevabi> _bilgiAra(Map<String, Object?> g) async {
+    final gozlemler = await bilgi.gorunur(await gizli.hepsi());
+    final sorgu = _s(g, 'sorgu');
+    final bulunan = bilgiAra(bilgiDerle(gozlemler, _clock()), sorgu);
+    const enCok = 150;
+    final satirlar = <String>[
+      if (bulunan.isNotEmpty) bilgiSatirlari(bulunan.take(enCok).toList(), _clock()),
+      if (bulunan.length > enCok) '(${bulunan.length} alandan ilk $enCok; sorguyu daralt)',
+    ];
+    if (g['gecmis'] == true) {
+      final kelimeler = araKelimeleri(sorgu);
+      final eski = [
+        for (final x in gozlemler)
+          if (x.tur != BilgiTuru.dosya && !x.yasiyor(_clock()) && (kelimeler.isEmpty || araEslesir('${x.konu} ${x.alan} ${x.deger}', kelimeler))) x,
+      ];
+      satirlar.addAll([
+        if (eski.isNotEmpty) 'Geçersiz kayıtlar:',
+        for (final x in eski.reversed.take(50)) '- ${_tarihMetni(x.zaman)} ${x.konu} · ${x.alan} = ${x.deger} (${x.durum == BilgiDurumu.gecerli ? 'süresi doldu' : x.durum.ad}, ${x.kaynak.ad})',
+      ]);
+    }
+    await araclar.gunlugeYaz('bilgi_ara', turler: const ['bilgi'], adet: {'bilgi': bulunan.length});
+    return KocAracCevabi(satirlar.isEmpty ? 'Depoda buna uyan bilgi yok.' : satirlar.join('\n'));
+  }
+
+  Future<KocAracCevabi> _bilgiIsaretle(Map<String, Object?> g) async {
+    final durum = BilgiDurumu.coz(_s(g, 'durum')) ?? (throw ArgumentError('durum geçersiz.'));
+    final anahtar = bilgiAnahtari(_s(g, 'konu', zorunlu: true), _s(g, 'alan', zorunlu: true));
+    final deger = normalizeTr(_s(g, 'deger', zorunlu: true));
+    final idler = [
+      for (final x in await bilgi.gorunur(await gizli.hepsi()))
+        if (x.tur != BilgiTuru.dosya && x.alanAnahtari == anahtar && x.degerAnahtari == deger) x.id,
+    ];
+    if (idler.isEmpty) return const KocAracCevabi('Depoda bu konu, alan ve değerle kayıt yok; bilgi_ara ile bak.', hata: true);
+    final n = await bilgi.durumYaz(idler, durum);
+    return KocAracCevabi(n == 0 ? 'Zaten ${durum.ad}.' : 'İşaretlendi: ${durum.ad}.');
   }
 
   /// Sohbet eki: yalnız `koc_sohbet.ekler` içinde geçen, gizli olmayan bir mesajın eki kabul edilir
@@ -487,8 +622,12 @@ class KocAracYurutucu {
     return dosya;
   }
 
-  Future<KocAracCevabi> _yaz(String ad, Map<String, Object?> g, String oturum) async {
+  Future<KocAracCevabi> _yaz(String ad, Map<String, Object?> g, String oturum, String? mesajId) async {
     switch (ad) {
+      case 'bilgi_yaz':
+        return _bilgiYaz(g, mesajId);
+      case 'bilgi_isaretle':
+        return _bilgiIsaretle(g);
       case 'kitap_ekle':
         final baslik = _s(g, 'baslik', zorunlu: true);
         final sinav = _s(g, 'sinav', zorunlu: true).toUpperCase();

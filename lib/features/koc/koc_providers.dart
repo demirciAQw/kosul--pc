@@ -16,11 +16,13 @@ import '../question_bank/question_bank_providers.dart';
 import '../takvim/takvim_providers.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
 import 'data/koc_arac_yurutucu.dart';
+import 'data/koc_bilgi_deposu.dart';
 import 'data/koc_cizelge_deposu.dart';
 import 'data/koc_dosya_deposu.dart';
 import 'data/koc_kanal_deposu.dart';
 import 'data/koc_mesaj_cesitlendirici.dart';
 import 'domain/koc_arac_tanimlari.dart';
+import 'domain/koc_bilgi.dart';
 import 'domain/koc_cizelge.dart';
 import 'domain/koc_dosya.dart';
 import 'domain/koc_hedef.dart';
@@ -95,6 +97,7 @@ final kocAracYurutucuProvider = Provider<KocAracYurutucu>((ref) => KocAracYurutu
       cizelge: ref.watch(kocCizelgeDeposuProvider),
       sorular: ref.watch(questionCardRepositoryProvider),
       notlar: ref.watch(noteRepositoryProvider),
+      bilgi: ref.watch(kocBilgiDeposuProvider),
       medya: _medyaVarsa(ref),
       clock: ref.watch(clockProvider),
       ids: ref.watch(idGeneratorProvider),
@@ -112,6 +115,13 @@ final kocDosyaDeposuProvider = Provider<KocDosyaDeposu>((ref) => KocDosyaDeposu(
 
 /// Sohbet dosyalarının adları (balon ve ek çipi için).
 final kocDosyalarProvider = StreamProvider<Map<String, KocDosya>>((ref) => ref.watch(kocDosyaDeposuProvider).izle());
+
+/// Bilgi deposu: koçun dosyalardan ve sohbetten çıkardığı kalıcı bilgiler.
+final kocBilgiDeposuProvider = Provider<KocBilgiDeposu>((ref) => KocBilgiDeposu(
+      ref.watch(appDatabaseProvider),
+      clock: ref.watch(clockProvider),
+      ids: ref.watch(idGeneratorProvider),
+    ));
 
 final kocCizelgeDeposuProvider = Provider<KocCizelgeDeposu>((ref) => KocCizelgeDeposu(
       ref.watch(appDatabaseProvider),
@@ -325,17 +335,44 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     return sinirDoldu(await ref.read(kocKullanimDeposuProvider).bugun(), ayar.gunlukSinir);
   }
 
-  /// Koçum 10 bağlamı: şu an, hedef, takvim, yapılacaklar, kitaplar.
-  Future<String> _v10Baglam() async {
+  /// Bilgi deposunun bu isteğe giren kısmı. [mesaj]: Ahmet'in yazdığı; ilgili bilgiler öne geçer.
+  Future<String> _bilgiBaglami(String mesaj, GizliKume gizli, DateTime simdi, {required bool takvimBos}) async {
+    final gozlemler = await ref.read(kocBilgiDeposuProvider).gorunur(gizli);
+    final alanlar = bilgiDerle(gozlemler, simdi);
+    final islenen = islenenDosyalar(gozlemler);
+    // Son 3 günde "Dosya seç" ile gelen, koçun okuyabildiği ama henüz işlemediği dosyalar.
+    final gorunurEkler = {
+      for (final m in await ref.read(kocSohbetDeposuProvider).hepsi(kanal: null))
+        if (m.ekler.isNotEmpty && !gizli.gizliMi('koc_sohbet', m.id)) ...m.ekler,
+    };
+    final islenmemis = [
+      for (final d in (await ref.read(kocDosyaDeposuProvider).hepsi()).values)
+        if (d.tur.okunur && gorunurEkler.contains(d.yol) && !islenen.containsKey(d.yol) && simdi.difference(d.zaman).inDays < 3) d,
+    ]..sort((a, b) => b.zaman.compareTo(a.zaman));
+    if (alanlar.isNotEmpty) await ref.read(kocAraclariProvider(false)).gunlugeYaz('bilgi', turler: const ['bilgi'], adet: {'bilgi': alanlar.length});
+    return bilgiOzeti(
+      alanlar: alanlar,
+      simdi: simdi,
+      mesaj: mesaj,
+      dosyalar: islenen,
+      islenmemis: {for (final d in islenmemis.take(5)) d.yol: d.ad},
+      takvimBos: takvimBos,
+    );
+  }
+
+  /// Koçum 10 bağlamı: şu an, hedef, takvim, yapılacaklar, kitaplar, bilgi deposu.
+  Future<String> _v10Baglam(String mesaj) async {
     final kitaplar = await ref.read(libraryRepositoryProvider).watchLibrary().first;
     final simdi = ref.read(clockProvider)();
     final cizelgeDeposu = ref.read(kocCizelgeDeposuProvider);
     final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
     // Oturumlar ve ekran süresi çizelgeye kendiliğinden girer (tekrar okununca kopya olmaz).
     await cizelgeDeposu.kayitlardanDoldur(bas: simdi.subtract(const Duration(hours: 48)));
+    final takvim = await ref.read(takvimDeposuProvider).hepsi();
     return kocV10Baglami(
       simdi: simdi,
-      takvim: await ref.read(takvimDeposuProvider).hepsi(),
+      takvim: takvim,
+      bilgi: await _bilgiBaglami(mesaj, gizli, simdi, takvimBos: takvim.isEmpty),
       yapilacaklar: await ref.read(yapilacakDeposuProvider).hepsi(),
       kitaplar: [
         for (final k in kitaplar) KocKitapSatiri(id: k.id, ad: k.title, ders: '${k.examType} ${k.subject}', sayfa: k.pageCount),
@@ -385,7 +422,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     _bekleyen = null;
     state = state.copyWith(gonderiyor: true, akan: '', hata: () => null, yenidenDenenir: false, adim: () => 'Düşünüyor…');
     try {
-      await sohbet.ekle(rol: 'ahmet', metin: t, kanal: k, ekler: ekler);
+      final mesaj = await sohbet.ekle(rol: 'ahmet', metin: t, kanal: k, ekler: ekler);
       if (k != anaKanal) await ref.read(kocKanalDeposuProvider).dokun(k);
       // Koç mesajına cevap: bugünkü cevapsız bildirimler `cevaplandi` olur (yerel, istek yok).
       await kocCevapIsle(ref.read(kocBildirimDeposuProvider), ref.read(clockProvider)());
@@ -402,7 +439,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       final dosyalar = await ref.read(kocDosyaDeposuProvider).hepsi();
       final temel = kocIstekKur(
         gecmis: [for (final m in await sohbet.hepsi(kanal: k)) if (!saglikMesajlari.contains(m.id)) m],
-        ozet: '$ozet\n\n${await _v10Baglam()}',
+        ozet: '$ozet\n\n${await _v10Baglam(t)}',
         hakkimda: await ref.read(kocHakkimdaDeposuProvider).hepsi(),
         gizli: await ref.read(kocGizliDeposuProvider).hepsi(),
         ekBaglam: ekBaglam ?? await _gecSaatBaglami(),
@@ -416,7 +453,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
         degisken: temel.degisken,
         mesajlar: await _sonTuraEkleri(temel.mesajlar, dosyalar),
         araclar: kocAracTanimlari,
-        aracCalistir: (ad, girdi) => yurutucu.calistir(ad, girdi, oturum: kocIslemOturumu(islemId)),
+        aracCalistir: (ad, girdi) => yurutucu.calistir(ad, girdi, oturum: kocIslemOturumu(islemId), mesajId: mesaj.id),
       );
       _bekleyen = _BekleyenTur(istek: istek, kanal: k, islemId: islemId, yurutucu: yurutucu, araclar: araclar);
       await _calistir();
