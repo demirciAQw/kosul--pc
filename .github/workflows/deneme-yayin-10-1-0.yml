@@ -1,0 +1,62 @@
+# "Koçum (deneme)" 10.1.0 APK'sını (Actions run 51626274823) herkese açık bir ön sürüm olarak
+# Releases'e koyar. Yeniden DERLEMEZ: aynı dosyayı o çalışmadan alır. Yayından ÖNCE APK'nın içi
+# API anahtarı için taranır; bulunursa yayın yapılmaz. Yalnız bu dosya bu dalda değişince çalışır.
+name: Deneme APK yayini 10.1.0
+
+on:
+  push:
+    branches: [bilgi-deposu]
+    paths: ['.github/workflows/deneme-yayin-10-1-0.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KAYNAK_RUN: '51626274823'
+      KAYNAK_SHA: 18575727fa2bde6eaabe47e109ad286a29131042
+      ETIKET: v10.1.0-deneme-22
+      APK: kocum-deneme-10.1.0.apk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kaynak derlemeyi dogrula
+        run: |
+          SONUC="$(gh api "repos/${{ github.repository }}/actions/runs/$KAYNAK_RUN" --jq '.head_sha + " " + .conclusion')"
+          [ "$SONUC" = "$KAYNAK_SHA success" ] || { echo "::error::Kaynak derleme beklenen degil: $SONUC"; exit 1; }
+
+      - name: Deneme APK'sini indir
+        uses: actions/download-artifact@v4
+        with:
+          name: kocum-deneme-yanyana-apk
+          run-id: ${{ env.KAYNAK_RUN }}
+          github-token: ${{ github.token }}
+          path: apk
+
+      - name: Paket ve surum
+        run: |
+          mv apk/app-release.apk "$APK"
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$AAPT2" dump badging "$APK" > bilgi.txt
+          grep -E "^package:|^application-label:" bilgi.txt
+          grep -q "^package: name='com.kocum.kocum.gece' .*versionName='10.1.0'" bilgi.txt || { echo "::error::deneme paketi degil"; exit 1; }
+
+      - name: API anahtari taramasi
+        run: |
+          python3 tool/apk_anahtar_tara_test.py
+          python3 tool/apk_anahtar_tara.py "$APK"
+          sha256sum "$APK"
+
+      - name: On surumu olustur
+        run: |
+          gh release create "$ETIKET" "$APK" \
+            --repo "${{ github.repository }}" \
+            --target "$KAYNAK_SHA" \
+            --prerelease \
+            --title "Koçum (deneme) 10.1.0" \
+            --notes "Deneme sürümü: \"Koçum (deneme)\" adıyla ayrı kurulur, asıl Koçum'a ve verisine dokunmaz. Yenilikler: koçun bilgi deposu ve fotoğraf gönderme düzeltmesi. 682 test geçti, telefonda henüz denenmedi. Önceki \"Koçum (deneme)\" kuruluysa üstüne kurulmaz: önce yedek al, eskisini kaldır, sonra kur. Dosyada API anahtarı yoktur; anahtar uygulamada girilir."
