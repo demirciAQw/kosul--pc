@@ -62,7 +62,7 @@ void main() {
       expect(l, hasLength(1));
       expect(l.single.celiski, isTrue);
       expect([for (final d in l.single.degerler) (d.guven, d.adet)], [(3, 2), (1, 1)]);
-      expect(bilgiSatirlari(l, gun1.add(const Duration(days: 2))), '- FİZİK öğretmeni: sınav tipi = KLASİK (güçlü) | Test (zayıf) ÇELİŞKİ');
+      expect(bilgiSatirlari(l, gun1.add(const Duration(days: 2))), '- Fizik öğretmeni: sınav tipi = KLASİK (güçlü) | Test (zayıf) ÇELİŞKİ');
     });
 
     test('yanlış, eskiyen ve süresi dolan girmez; uzun süre doğrulanmayan işaretlenir', () {
