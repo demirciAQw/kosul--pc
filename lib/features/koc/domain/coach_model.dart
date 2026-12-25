@@ -139,7 +139,7 @@ class KocTur {
   final String metin;
   final List<KocGorsel> gorseller;
 
-  /// Bu turdaki Ahmet mesajlarının ek yolları (görsel yüklemek için; istek gövdesine girmez).
+  /// Bu turdaki öğrenci mesajlarının ek yolları (görsel yüklemek için; istek gövdesine girmez).
   final List<String> ekler;
 
   KocTur gorselli(List<KocGorsel> g) => KocTur(rol, metin, gorseller: g, ekler: ekler);

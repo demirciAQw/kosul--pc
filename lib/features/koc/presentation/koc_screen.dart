@@ -27,7 +27,7 @@ const kocIlkBilgi = 'Mesajların ve özet Anthropic\'e gider; gizli kayıtlar gi
 /// Koç sekmesi: sohbet, akan yanıt, Hakkımda önerileri, ikinci görüş.
 class KocScreen extends ConsumerStatefulWidget {
   /// [bildirimId]: koç bildirimine dokunulunca (`?bildirim=<id>`) metin sohbete koç mesajı olarak
-  /// tek kez düşer; LLM isteği gitmez (yalnız Ahmet yazınca gider).
+  /// tek kez düşer; LLM isteği gitmez (yalnız öğrenci yazınca gider).
   const KocScreen({super.key, this.bildirimId});
   final String? bildirimId;
 
@@ -337,7 +337,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
           child: _Balon(
             metin: onerisizMetin(m.metin),
             ekler: m.ekler,
-            ahmet: m.rol == 'ahmet',
+            benden: m.rol == 'ogrenci',
             ikinci: m.rol == 'ikinci_gorus',
             yerel: m.kaynak == 'yerel',
             gizli: gizli?.gizliMi('koc_sohbet', m.id) ?? false,
@@ -622,14 +622,14 @@ class _AkanYanit extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      _Balon(key: const Key('koc-akan'), metin: onerisizMetin(ref.watch(kocSohbetDenetleyiciProvider.select((d) => d.akan))), ahmet: false, akan: true);
+      _Balon(key: const Key('koc-akan'), metin: onerisizMetin(ref.watch(kocSohbetDenetleyiciProvider.select((d) => d.akan))), benden: false, akan: true);
 }
 
 class _Balon extends StatelessWidget {
-  const _Balon({super.key, required this.metin, required this.ahmet, this.ikinci = false, this.yerel = false, this.gizli = false, this.akan = false, this.kilitKey, this.ekler = const []});
+  const _Balon({super.key, required this.metin, required this.benden, this.ikinci = false, this.yerel = false, this.gizli = false, this.akan = false, this.kilitKey, this.ekler = const []});
   final List<String> ekler;
   final String metin;
-  final bool ahmet;
+  final bool benden;
   final bool ikinci;
   final bool yerel;
   final bool gizli;
@@ -639,9 +639,9 @@ class _Balon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final renk = ahmet ? cs.primaryContainer : (ikinci ? cs.tertiaryContainer : cs.surfaceContainerHighest);
+    final renk = benden ? cs.primaryContainer : (ikinci ? cs.tertiaryContainer : cs.surfaceContainerHighest);
     return Align(
-      alignment: ahmet ? Alignment.centerRight : Alignment.centerLeft,
+      alignment: benden ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
         padding: const EdgeInsets.all(10),

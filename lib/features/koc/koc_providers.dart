@@ -195,7 +195,7 @@ final kocYenidenPlanlaProvider = Provider<Future<void> Function()>((ref) => () a
       try {
         await servis.yenidenPlanla();
       } catch (_) {}
-      // Yapılacakların hatırlatmaları (koç mesaj ayarından bağımsız; Ahmet ya da koç kurdu).
+      // Yapılacakların hatırlatmaları (koç mesaj ayarından bağımsız; öğrenci ya da koç kurdu).
       try {
         await ref.read(reminderServiceProvider).yapilacaklariKur([
           for (final y in await ref.read(yapilacakDeposuProvider).hepsi())
@@ -301,7 +301,7 @@ class KocSohbetDurumu {
   final String akan;
   final String? hata;
 
-  /// Koçun önerdiği "Hakkımda" satırları: Ahmet onaylayana kadar YAZILMAZ.
+  /// Koçun önerdiği "Hakkımda" satırları: öğrenci onaylayana kadar YAZILMAZ.
   final List<HakkimdaOneri> oneriler;
 
   /// Koçun hazırladığı, BAŞLA bekleyen oturum (ve hangi kanalda hazırlandığı).
@@ -357,7 +357,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     return sinirDoldu(await ref.read(kocKullanimDeposuProvider).bugun(), ayar.gunlukSinir);
   }
 
-  /// Bilgi deposunun bu isteğe giren kısmı. [mesaj]: Ahmet'in yazdığı; ilgili bilgiler öne geçer.
+  /// Bilgi deposunun bu isteğe giren kısmı. [mesaj]: öğrencinin yazdığı; ilgili bilgiler öne geçer.
   Future<String> _bilgiBaglami(String mesaj, GizliKume gizli, DateTime simdi, {required bool takvimBos}) async {
     final gozlemler = await ref.read(kocBilgiDeposuProvider).gorunur(gizli);
     final alanlar = bilgiDerle(gozlemler, simdi);
@@ -439,7 +439,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   /// Hazırlanan oturum kartını kapatır (başlatıldı ya da vazgeçildi).
   void hazirOturumuKapat() => state = state.copyWith(hazirOturum: () => null, hazirKanal: () => null);
 
-  /// Ahmet bir mesaj yazdı. [ekBaglam] (G4: geç saat) sistemin değişen bloğuna girer.
+  /// Öğrenci bir mesaj yazdı. [ekBaglam] (G4: geç saat) sistemin değişen bloğuna girer.
   /// [kanal] verilmezse açık kanal.
   Future<void> gonder(String metin, {String? ekBaglam, String? kanal, List<String> ekler = const []}) async {
     final t = metin.trim();
@@ -456,7 +456,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     state = state.copyWith(gonderiyor: true, akan: '', hata: () => null, yenidenDenenir: false, adim: () => 'Düşünüyor…');
     try {
       await ref.read(kocBekleyenDeposuProvider)?.sil();
-      final mesaj = await sohbet.ekle(rol: 'ahmet', metin: t, kanal: k, ekler: ekler);
+      final mesaj = await sohbet.ekle(rol: 'ogrenci', metin: t, kanal: k, ekler: ekler);
       if (k != anaKanal) await ref.read(kocKanalDeposuProvider).dokun(k);
       // Koç mesajına cevap: bugünkü cevapsız bildirimler `cevaplandi` olur (yerel, istek yok).
       await kocCevapIsle(ref.read(kocBildirimDeposuProvider), ref.read(clockProvider)());
@@ -555,7 +555,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     if (state.gonderiyor) ref.read(kocArkaPlanProvider).basla();
   }
 
-  /// Uygulama açıldı ya da öne geldi: yarıda kalan cevap KENDİLİĞİNDEN sürer. Ahmet'in mesajı
+  /// Uygulama açıldı ya da öne geldi: yarıda kalan cevap KENDİLİĞİNDEN sürer. Öğrencinin mesajı
   /// yeniden yazılmaz, çalışmış araçlar yeniden çalışmaz.
   Future<void> oneGeldi() async {
     ref.read(kocArkaPlanProvider).bitir();
@@ -577,7 +577,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     if (gizli.length != simdiki.length || !gizli.containsAll(simdiki.ids)) return false;
     final mesajlar = await ref.read(kocSohbetDeposuProvider).hepsi(kanal: kanal);
     final yer = mesajlar.indexWhere((m) => m.id == mesajId);
-    return yer >= 0 && !mesajlar.skip(yer + 1).any((m) => m.id == cevapId || m.rol == 'ahmet');
+    return yer >= 0 && !mesajlar.skip(yer + 1).any((m) => m.id == cevapId || m.rol == 'ogrenci');
   }
 
   /// Uygulama cevap gelmeden kapandıysa (kaydırıldı, Android öldürdü) saklanan turu sürdürür.
@@ -721,13 +721,13 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   /// Reddet: hiçbir şey yazılmaz.
   void oneriGec(HakkimdaOneri o) => state = state.copyWith(oneriler: [for (final x in state.oneriler) if (x != o) x]);
 
-  /// "İkinci görüş iste": GEÇMİŞSİZ bağımsız istek (özet + Ahmet'in son sorusu + gizli olmayan Hakkımda).
+  /// "İkinci görüş iste": GEÇMİŞSİZ bağımsız istek (özet + öğrencinin son sorusu + gizli olmayan Hakkımda).
   /// Sonuç `rol=ikinci_gorus` olarak yazılır; ana sohbet geçmişine istek olarak girmez.
   Future<void> ikinciGorus() async {
     if (state.gonderiyor) return;
     final sohbet = ref.read(kocSohbetDeposuProvider);
     final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
-    final son = (await sohbet.hepsi()).reversed.where((m) => m.rol == 'ahmet' && !gizli.gizliMi('koc_sohbet', m.id)).firstOrNull;
+    final son = (await sohbet.hepsi()).reversed.where((m) => m.rol == 'ogrenci' && !gizli.gizliMi('koc_sohbet', m.id)).firstOrNull;
     if (son == null) {
       state = state.copyWith(hata: () => 'İkinci görüş için önce bir soru yaz.');
       return;

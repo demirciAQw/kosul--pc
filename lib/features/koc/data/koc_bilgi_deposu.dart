@@ -38,7 +38,7 @@ class KocBilgiDeposu {
   SimpleSelectStatement<$KocBilgilerTable, KocBilgiRow> _sorgu() =>
       _db.select(_db.kocBilgiler)..orderBy([(b) => OrderingTerm.asc(b.createdAt), (b) => OrderingTerm.asc(b.id)]);
 
-  /// Bütün satırlar, eskiden yeniye (gizliler dahil: Ahmet'in kendi ekranı için).
+  /// Bütün satırlar, eskiden yeniye (gizliler dahil: öğrencinin kendi ekranı için).
   Future<List<BilgiGozlemi>> hepsi() async => [for (final r in await _sorgu().get()) _gozlem(r)];
 
   Stream<List<BilgiGozlemi>> izle() => _sorgu().watch().map((l) => [for (final r in l) _gozlem(r)]);

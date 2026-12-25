@@ -61,14 +61,14 @@ void main() {
   group('özetler (saf)', () {
     test('çizelge: bloklar, çelişki ve bilinmeyen aralıklar', () {
       final k = [
-        CizelgeKaydi(id: 'u', baslangic: DateTime(2026, 12, 21, 23, 30), bitis: DateTime(2026, 12, 22, 7), tur: CizelgeTuru.uyku, kaynak: CizelgeKaynagi.ahmetDedi),
+        CizelgeKaydi(id: 'u', baslangic: DateTime(2026, 12, 21, 23, 30), bitis: DateTime(2026, 12, 22, 7), tur: CizelgeTuru.uyku, kaynak: CizelgeKaynagi.ogrenciDedi),
         CizelgeKaydi(id: 'd', baslangic: DateTime(2026, 12, 22, 8), bitis: DateTime(2026, 12, 22, 15), tur: CizelgeTuru.ders, kaynak: CizelgeKaynagi.takvim, guven: 3),
-        CizelgeKaydi(id: 'c', baslangic: DateTime(2026, 12, 22, 14), bitis: DateTime(2026, 12, 22, 16), tur: CizelgeTuru.calisma, kaynak: CizelgeKaynagi.ahmetDedi, ders: 'TYT Matematik', guven: 1),
+        CizelgeKaydi(id: 'c', baslangic: DateTime(2026, 12, 22, 14), bitis: DateTime(2026, 12, 22, 16), tur: CizelgeTuru.calisma, kaynak: CizelgeKaynagi.ogrenciDedi, ders: 'TYT Matematik', guven: 1),
         CizelgeKaydi(id: 't', baslangic: DateTime(2026, 12, 22, 14, 30), bitis: DateTime(2026, 12, 22, 15), tur: CizelgeTuru.telefon, kaynak: CizelgeKaynagi.ekran),
       ];
       final s = cizelgeOzeti(k, simdi);
       expect(s, contains('[d] 08:00–15:00 Okul dersi · takvim planı, güven güçlü · ÇELİŞKİ: c'));
-      expect(s, contains('[c] 14:00–16:00 Çalışma (TYT Matematik) · Ahmet söyledi, güven zayıf · ÇELİŞKİ: d'));
+      expect(s, contains('[c] 14:00–16:00 Çalışma (TYT Matematik) · öğrenci söyledi, güven zayıf · ÇELİŞKİ: d'));
       // Telefon başka blokla çelişki sayılmaz.
       expect(s, contains('[t] 14:30–15:00 Telefon · ekran süresi, güven orta\n'));
       expect(s, contains('Bilinmeyen aralıklar (uydurma, uygun anda sor): Pzt 21:00–Pzt 23:30, 07:00–08:00, 16:00–şimdi'));
@@ -119,8 +119,8 @@ void main() {
 
     Future<KocAracCevabi> calistir(String ad, Map<String, Object?> g) => y.calistir(ad, g, oturum: 'koc:test');
 
-    test('çizelge: yazılır, Ahmet\'e işlem satırı yok, geleceğe yazılmaz, defter dışı', () async {
-      final c = await calistir('cizelge_yaz', {'baslangic': '2026-12-21T23:40', 'bitis': '2026-12-22T07:00', 'tur': 'uyku', 'kaynak': 'ahmet_dedi', 'guven': 2});
+    test('çizelge: yazılır, öğrenciye işlem satırı yok, geleceğe yazılmaz, defter dışı', () async {
+      final c = await calistir('cizelge_yaz', {'baslangic': '2026-12-21T23:40', 'bitis': '2026-12-22T07:00', 'tur': 'uyku', 'kaynak': 'ogrenci_dedi', 'guven': 2});
       expect(c.hata, isFalse);
       expect(c.ozet, isNull);
       final gelecek = await calistir('cizelge_yaz', {'baslangic': '2026-12-23T08:00', 'tur': 'ders', 'kaynak': 'takvim', 'guven': 3});
@@ -210,7 +210,7 @@ void main() {
       expect((await calistir('ek_soru_kaydet', {'ek': ek, 'ders': 'TYT Matematik', 'durum': 'yanlis'})).hata, isTrue);
       expect((await calistir('ek_soru_kaydet', {'ek': '../kocum.sqlite', 'ders': 'TYT Matematik', 'durum': 'yanlis'})).hata, isTrue);
 
-      final m = await sohbet.ekle(rol: 'ahmet', metin: 'şu soruyu yapamadım', ekler: [ek]);
+      final m = await sohbet.ekle(rol: 'ogrenci', metin: 'şu soruyu yapamadım', ekler: [ek]);
       expect((await sohbet.hepsi()).single.ekler, [ek]);
       final c = await calistir('ek_soru_kaydet', {'ek': ek, 'ders': 'TYT Matematik', 'durum': 'yanlis', 'neden': 'wrongMethod', 'ne_ters_gitti': 'Türev yerine limit'});
       expect(c.hata, isFalse, reason: c.metin);
@@ -261,7 +261,7 @@ void main() {
     test('ders notu: ekli fotoğrafla kaydedilir ve okul kaydına bağlanır', () async {
       final kaynak = File('${kok.path}/defter.jpg')..writeAsBytesSync(pngBayt);
       final ek = await medya.importFile(kaynak.path, bucket: 'koc');
-      await KocSohbetDeposu(d, clock: () => simdi).ekle(rol: 'ahmet', metin: '', ekler: [ek]);
+      await KocSohbetDeposu(d, clock: () => simdi).ekle(rol: 'ogrenci', metin: '', ekler: [ek]);
       final okulId = await y.cizelge.okulEkle(tarih: simdi, ders: 'TYT Matematik', konu: 'Türev');
       final c = await calistir('not_ekle', {'defter': 'ders_notu', 'ders': 'TYT Matematik', 'baslik': 'Türev', 'ekler': [ek], 'okul_kaydi_id': okulId});
       expect(c.hata, isFalse, reason: c.metin);
@@ -277,9 +277,9 @@ void main() {
   test('istek: ek yolu metne yazılır, yalnız son kullanıcı turu eki taşır', () {
     final istek = kocIstekKur(
       gecmis: [
-        KocMesaj(id: '1', rol: 'ahmet', metin: 'eski soru', zaman: DateTime(2026, 12, 22, 10), ekler: const ['koc/a.jpg']),
+        KocMesaj(id: '1', rol: 'ogrenci', metin: 'eski soru', zaman: DateTime(2026, 12, 22, 10), ekler: const ['koc/a.jpg']),
         KocMesaj(id: '2', rol: 'koc', metin: 'tamam', zaman: DateTime(2026, 12, 22, 10, 1)),
-        KocMesaj(id: '3', rol: 'ahmet', metin: '', zaman: DateTime(2026, 12, 22, 11), ekler: const ['koc/b.jpg']),
+        KocMesaj(id: '3', rol: 'ogrenci', metin: '', zaman: DateTime(2026, 12, 22, 11), ekler: const ['koc/b.jpg']),
       ],
       ozet: 'Ö',
     );

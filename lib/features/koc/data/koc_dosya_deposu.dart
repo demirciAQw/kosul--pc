@@ -42,7 +42,7 @@ class KocDosyaDeposu {
   Stream<Map<String, KocDosya>> izle() => _db.select(_db.kocDosyalar).watch().map((l) => {for (final r in l) r.yol: _dosya(r)});
 
   /// Yedeğe girecek bütün sohbet ekleri: kayıtlı dosyalar ve mesajlardaki ek yolları (eski
-  /// sürümlerin fotoğrafları kayıtsızdır). Gizli mesajların ekleri de dahil: yedek Ahmet'indir.
+  /// sürümlerin fotoğrafları kayıtsızdır). Gizli mesajların ekleri de dahil: yedek öğrencinindir.
   Future<Set<String>> tumEkYollari() async {
     final yollar = <String>{for (final r in await _db.select(_db.kocDosyalar).get()) r.yol};
     for (final r in await _db.customSelect("SELECT ekler FROM koc_sohbet WHERE ekler != '[]'").get()) {

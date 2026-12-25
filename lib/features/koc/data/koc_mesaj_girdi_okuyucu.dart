@@ -27,9 +27,9 @@ class KocMesajGirdiOkuyucu {
       "SELECT MAX(a.created_at) AS t FROM anlik_notes a WHERE a.kind = 'anlik' "
       "AND NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'anlik_notes:' || a.id)",
     );
-    // Son temas: günlük notu ya da Ahmet'in koça mesajı (gizli olanlar sayılmaz).
+    // Son temas: günlük notu ya da öğrencinin koça mesajı (gizli olanlar sayılmaz).
     final sohbet = await _q(
-      "SELECT MAX(s.created_at) AS t FROM koc_sohbet s WHERE s.rol = 'ahmet' "
+      "SELECT MAX(s.created_at) AS t FROM koc_sohbet s WHERE s.rol = 'ogrenci' "
       "AND NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'koc_sohbet:' || s.id)",
     );
     final temaslar = [anlik.first.data['t'], sohbet.first.data['t']].whereType<num>().map((v) => v.toInt()).toList();

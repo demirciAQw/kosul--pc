@@ -220,7 +220,7 @@ void main() {
       return c;
     }
 
-    test('Ahmet yazınca bugünkü cevapsız koç mesajları cevaplandı olur', () async {
+    test('Öğrenci yazınca bugünkü cevapsız koç mesajları cevaplandı olur', () async {
       final c = kap([]);
       await c.read(kocMesajAyarlariProvider.future);
       final b = c.read(kocBildirimDeposuProvider);
@@ -241,7 +241,7 @@ void main() {
       simdi = DateTime(2026, 11, 30, 23, 40);
       await c.read(kocSohbetDenetleyiciProvider.notifier).gonder('Bir şey soracağım');
       String degisken(Map<String, dynamic> j) => [for (final b in j['system'] as List) b['text']].join('\n');
-      expect(degisken(tr.istekler.last), contains('Saat 23:40; Ahmet\'in yatma saati (23:00) geçti. Yanıtını bir iki cümleyle kısa kes ve yatmasını söyle.'));
+      expect(degisken(tr.istekler.last), contains('Saat 23:40; öğrencinin yatma saati (23:00) geçti. Yanıtını bir iki cümleyle kısa kes ve yatmasını söyle.'));
       simdi = DateTime(2026, 11, 30, 15);
       await c.read(kocSohbetDenetleyiciProvider.notifier).gonder('Bir daha');
       expect(degisken(tr.istekler.last), isNot(contains('yatma saati')));
@@ -257,8 +257,8 @@ void main() {
       c.listen(kocSohbetProvider, (_, __) {});
       c.listen(kocMesajAyarlariProvider, (_, __) {});
       await c.read(kocMesajAyarlariProvider.future);
-      // İstek "ilk mesaj user" ister: koç bildirimi bir Ahmet mesajından SONRA gelsin.
-      await c.read(kocSohbetDeposuProvider).ekle(rol: 'ahmet', metin: 'Günaydın', zaman: DateTime(2026, 11, 30, 6));
+      // İstek "ilk mesaj user" ister: koç bildirimi bir öğrenci mesajından SONRA gelsin.
+      await c.read(kocSohbetDeposuProvider).ekle(rol: 'ogrenci', metin: 'Günaydın', zaman: DateTime(2026, 11, 30, 6));
       // Eski sürümden kalmış, sayı içeren metinle satır.
       await db.customInsert(
           "INSERT INTO koc_bildirimler (id, bildirim_no, sablon, metin, zaman, durum) VALUES ('u1', 5200, 'uyku_kisa', 'Dün gece 4 sa 45 dk uyumuşsun, bugün nasılsın?', ${DateTime(2026, 11, 30, 7).millisecondsSinceEpoch ~/ 1000}, 'gonderildi')");
@@ -274,7 +274,7 @@ void main() {
       expect(RegExp(r'\d').hasMatch(m.metin), isFalse);
     });
 
-    test('ayar kapalıyken Ahmet yazınca isteğe uyku türevi metin GİTMEZ', () async {
+    test('ayar kapalıyken öğrenci yazınca isteğe uyku türevi metin GİTMEZ', () async {
       final (c, _) = await kur(izin: false);
       await c.read(kocSohbetDenetleyiciProvider.notifier).gonder('Merhaba');
       final govde = jsonEncode(tr.istekler.single).toLowerCase();

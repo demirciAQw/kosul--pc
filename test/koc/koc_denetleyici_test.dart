@@ -54,7 +54,7 @@ void main() {
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     await db.customSelect('SELECT 1').get();
-    tr = _Transport('Merhaba Ahmet.');
+    tr = _Transport('Merhaba öğrenci.');
     simdi = DateTime(2026, 11, 29, 14);
     c = ProviderContainer(overrides: [
       appDatabaseProvider.overrideWithValue(db),
@@ -78,9 +78,9 @@ void main() {
   KocSohbetDenetleyici ctl() => c.read(kocSohbetDenetleyiciProvider.notifier);
   Future<List<(String, String, String)>> mesajlar() async => [for (final m in await c.read(kocSohbetDeposuProvider).hepsi()) (m.rol, m.kaynak, m.metin)];
 
-  test('normal gönderim: Ahmet + koç mesajı, kullanım toplanır, okuma günlüğü sohbet', () async {
+  test('normal gönderim: öğrenci + koç mesajı, kullanım toplanır, okuma günlüğü sohbet', () async {
     await ctl().gonder('Selam koç');
-    expect(await mesajlar(), [('ahmet', 'ben', 'Selam koç'), ('koc', 'claude', 'Merhaba Ahmet.')]);
+    expect(await mesajlar(), [('ogrenci', 'ben', 'Selam koç'), ('koc', 'claude', 'Merhaba öğrenci.')]);
     final k = await c.read(kocKullanimDeposuProvider).bugun();
     expect((k.istek, k.input, k.output, k.cacheCreation, k.cacheRead), (1, 100, 20, 10, 5));
     await ctl().gonder('Bir daha');
@@ -101,7 +101,7 @@ void main() {
     await c.read(kocKullanimDeposuProvider).ekle(const KocToken(input: 100));
     await ctl().gonder('Devam edelim');
     expect(tr.istekler, isEmpty);
-    expect(await mesajlar(), [('ahmet', 'ben', 'Devam edelim'), ('koc', 'yerel', bugunlukYeterMetni)]);
+    expect(await mesajlar(), [('ogrenci', 'ben', 'Devam edelim'), ('koc', 'yerel', bugunlukYeterMetni)]);
     await ctl().ikinciGorus();
     expect(tr.istekler, isEmpty);
     expect((await mesajlar()).last, ('ikinci_gorus', 'yerel', bugunlukYeterMetni));
@@ -124,9 +124,9 @@ void main() {
 
   test('bilgi deposu isteğe girer; gizlenen mesajdan çıkan bilgi girmez', () async {
     final depo = c.read(kocBilgiDeposuProvider);
-    final m = await c.read(kocSohbetDeposuProvider).ekle(rol: 'ahmet', metin: 'eski');
-    await depo.ekle(tur: BilgiTuru.ogretmen, konu: 'Fizik öğretmeni', alan: 'sınav tipi', deger: 'klasik', kaynak: BilgiKaynagi.ahmetDedi);
-    await depo.ekle(tur: BilgiTuru.okul, konu: 'Okul', alan: 'etüt', deger: 'SAKLI-DEGER', kaynak: BilgiKaynagi.ahmetDedi, mesajId: m.id);
+    final m = await c.read(kocSohbetDeposuProvider).ekle(rol: 'ogrenci', metin: 'eski');
+    await depo.ekle(tur: BilgiTuru.ogretmen, konu: 'Fizik öğretmeni', alan: 'sınav tipi', deger: 'klasik', kaynak: BilgiKaynagi.ogrenciDedi);
+    await depo.ekle(tur: BilgiTuru.okul, konu: 'Okul', alan: 'etüt', deger: 'SAKLI-DEGER', kaynak: BilgiKaynagi.ogrenciDedi, mesajId: m.id);
     await c.read(kocGizliDeposuProvider).ekle('koc_sohbet', m.id);
     await ctl().gonder('Selam');
     final sistem = jsonEncode(tr.istekler.last['system']);
@@ -137,7 +137,7 @@ void main() {
 
   test('gizli mesaj ve gizli Hakkımda isteğe girmez', () async {
     final sohbet = c.read(kocSohbetDeposuProvider);
-    final eski = await sohbet.ekle(rol: 'ahmet', metin: 'ÇOK-GIZLI-MESAJ');
+    final eski = await sohbet.ekle(rol: 'ogrenci', metin: 'ÇOK-GIZLI-MESAJ');
     await c.read(kocGizliDeposuProvider).ekle('koc_sohbet', eski.id);
     final h = await c.read(kocHakkimdaDeposuProvider).ekle('GIZLI-HAKKIMDA');
     await c.read(kocGizliDeposuProvider).ekle('koc_hakkimda', h);
@@ -175,7 +175,7 @@ void main() {
     expect(c.read(kocSohbetDenetleyiciProvider).hata, contains('önce bir soru'));
   });
 
-  test('API hatası: mesaj yazılmaz, hata gösterilir, Ahmet mesajı kalır', () async {
+  test('API hatası: mesaj yazılmaz, hata gösterilir, öğrenci mesajı kalır', () async {
     c.dispose();
     c = ProviderContainer(overrides: [
       appDatabaseProvider.overrideWithValue(db),
@@ -186,7 +186,7 @@ void main() {
     await ctl().gonder('Selam');
     expect(tr.istekler, isEmpty);
     expect(c.read(kocSohbetDenetleyiciProvider).hata, contains('API anahtarı'));
-    expect(await mesajlar(), [('ahmet', 'ben', 'Selam')]);
+    expect(await mesajlar(), [('ogrenci', 'ben', 'Selam')]);
   });
 
   test('ekBaglam değişken bloğa girer, sabit bloğa girmez', () async {
@@ -195,12 +195,12 @@ void main() {
     expect((tr.istekler.last['system'] as List)[0]['text'], isNot(contains('01:00')));
   });
 
-  test('çift gönderim: iki hızlı çağrı tek istek, tek Ahmet mesajı', () async {
+  test('çift gönderim: iki hızlı çağrı tek istek, tek öğrenci mesajı', () async {
     final f1 = ctl().gonder('birinci');
     final f2 = ctl().gonder('ikinci');
     await Future.wait([f1, f2]);
     expect(tr.istekler, hasLength(1));
-    expect([for (final m in await mesajlar()) m.$1], ['ahmet', 'koc']);
+    expect([for (final m in await mesajlar()) m.$1], ['ogrenci', 'koc']);
   });
 
   test('akış koparsa: hata ve Yeniden dene; yeniden dene YENİ mesaj yazmadan sürer', () async {
@@ -210,11 +210,11 @@ void main() {
     expect(d.yenidenDenenir, isTrue);
     expect(d.hata, contains('koptu'));
     expect(d.hata, isNot(contains('internet')));
-    expect(await mesajlar(), [('ahmet', 'ben', 'Selam koç')]);
+    expect(await mesajlar(), [('ogrenci', 'ben', 'Selam koç')]);
     expect(tr.istekler, hasLength(3));
 
     await ctl().yenidenDene();
-    expect(await mesajlar(), [('ahmet', 'ben', 'Selam koç'), ('koc', 'claude', 'Merhaba Ahmet.')]);
+    expect(await mesajlar(), [('ogrenci', 'ben', 'Selam koç'), ('koc', 'claude', 'Merhaba öğrenci.')]);
     expect(tr.istekler, hasLength(4));
     expect((tr.istekler.last['messages'] as List).last['content'], 'Selam koç');
     final son = c.read(kocSohbetDenetleyiciProvider);

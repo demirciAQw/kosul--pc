@@ -120,8 +120,8 @@ void main() {
       final docx = await dosyaKoy('ödev.docx', [1, 2, 3]);
       final txt = await dosyaKoy('plan.txt', utf8.encode('Pazartesi: tekrar'));
       final gizliDosya = await dosyaKoy('gizli.pdf', utf8.encode('%PDF gizli'));
-      await sohbet.ekle(rol: 'ahmet', metin: 'dosyalar', ekler: [pdf, docx, txt]);
-      final g = await sohbet.ekle(rol: 'ahmet', metin: 'bunu görme', ekler: [gizliDosya]);
+      await sohbet.ekle(rol: 'ogrenci', metin: 'dosyalar', ekler: [pdf, docx, txt]);
+      final g = await sohbet.ekle(rol: 'ogrenci', metin: 'bunu görme', ekler: [gizliDosya]);
       await KocGizliDeposu(d, clock: () => simdi).ekle('koc_sohbet', g.id);
 
       final c = await calistir('dosya_listele', {});
@@ -139,7 +139,7 @@ void main() {
       final docx = await dosyaKoy('ödev.docx', [1, 2, 3]);
       final txt = await dosyaKoy('plan.txt', utf8.encode('Pazartesi: tekrar'));
       final sohbetteYok = await dosyaKoy('baska.pdf', utf8.encode('%PDF'));
-      await sohbet.ekle(rol: 'ahmet', metin: '', ekler: [pdf, docx, txt]);
+      await sohbet.ekle(rol: 'ogrenci', metin: '', ekler: [pdf, docx, txt]);
 
       final p = await calistir('dosya_ac', {'yol': pdf});
       expect(p.hata, isFalse);
@@ -165,7 +165,7 @@ void main() {
       final eskiFoto = 'koc/2026/12/eski.jpg';
       await medya.resolve(eskiFoto).create(recursive: true);
       await medya.resolve(eskiFoto).writeAsBytes([1, 2]);
-      await sohbet.ekle(rol: 'ahmet', metin: 'foto', ekler: [eskiFoto]);
+      await sohbet.ekle(rol: 'ogrenci', metin: 'foto', ekler: [eskiFoto]);
       final yollar = await depo.tumEkYollari();
       expect(yollar, {docx, eskiFoto});
 

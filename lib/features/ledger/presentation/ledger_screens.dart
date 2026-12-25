@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'ledger_views.dart';
 
-/// Koçun değişiklikleri ve geri almada atlananlar (Ahmet'in sonradan değiştirdiği satırlar).
+/// Koçun değişiklikleri ve geri almada atlananlar (öğrencinin sonradan değiştirdiği satırlar).
 class ClaudeChangesScreen extends StatelessWidget {
   const ClaudeChangesScreen({super.key});
 

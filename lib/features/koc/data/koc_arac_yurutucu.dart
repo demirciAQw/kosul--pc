@@ -33,7 +33,7 @@ import 'koc_cizelge_deposu.dart';
 import 'koc_dosya_deposu.dart';
 import 'koc_gizli_deposu.dart';
 
-/// Koçun hazırladığı oturum: Ahmet BAŞLA'ya basınca başlar.
+/// Koçun hazırladığı oturum: öğrenci BAŞLA'ya basınca başlar.
 class HazirOturum {
   const HazirOturum(this.bolumler);
   final List<SessionItemDraft> bolumler;
@@ -117,7 +117,7 @@ class KocAracYurutucu {
   /// Claude'un görsel başına sınırı 5 MB (base64). Ham dosya bunun altında kalmalı.
   static const enBuyukGorselBayt = 3600 * 1024;
 
-  /// [mesajId]: bu turu başlatan Ahmet mesajı (bilgi deposu kaynağını bununla tutar).
+  /// [mesajId]: bu turu başlatan öğrenci mesajı (bilgi deposu kaynağını bununla tutar).
   Future<KocAracCevabi> calistir(String ad, Map<String, Object?> girdi, {required String oturum, String? mesajId}) async {
     try {
       if (yazanAraclar.contains(ad)) {
@@ -225,7 +225,7 @@ class KocAracYurutucu {
         }
         if (bolumler.isEmpty) return const KocAracCevabi('En az bir bölüm gerekli.', hata: true);
         hazirOturum = HazirOturum(bolumler);
-        return KocAracCevabi('Oturum hazır (${bolumler.length} bölüm). Ahmet ekranda BAŞLA\'ya basınca başlar; '
+        return KocAracCevabi('Oturum hazır (${bolumler.length} bölüm). Öğrenci ekranda BAŞLA\'ya basınca başlar; '
             'sen başlatma ve başladı deme.');
       case 'cizelge_oku':
         final gun = tarihCoz(_s(g, 'gun', zorunlu: true));
@@ -520,7 +520,7 @@ class KocAracYurutucu {
         final konu = _s(m, 'konu', zorunlu: true), alan = _s(m, 'alan', zorunlu: true), deger = _s(m, 'deger', zorunlu: true);
         final eskisiGecersiz = m['eskisini_gecersiz_say'] == true;
         // Tahmin, var olan bilgiyi düşüremez.
-        if (eskisiGecersiz && kaynak == BilgiKaynagi.cikarim) throw ArgumentError('Tahmin eski bilgiyi geçersiz kılamaz; önce Ahmet\'e sor.');
+        if (eskisiGecersiz && kaynak == BilgiKaynagi.cikarim) throw ArgumentError('Tahmin eski bilgiyi geçersiz kılamaz; önce öğrenciye sor.');
         final r = await bilgi.ekle(
           tur: tur,
           konu: konu,
@@ -559,7 +559,7 @@ class KocAracYurutucu {
     }
     return KocAracCevabi(
       ['Yazıldı: $yeni yeni, $vardi zaten vardı.${yol == null ? '' : ' Dosya işlendi.'}', ...uyarilar].join('\n'),
-      // Sohbetten toplanan sessiz kalır; dosyanın okunduğunu Ahmet görür ve geri alabilir.
+      // Sohbetten toplanan sessiz kalır; dosyanın okunduğunu öğrenci görür ve geri alabilir.
       ozet: yol == null ? null : 'Dosyayı okuyup bilgilerini kaydettim ($yeni yeni bilgi)',
     );
   }
@@ -654,7 +654,7 @@ class KocAracYurutucu {
           bagliId: id,
         );
         return KocAracCevabi('Kitap eklendi (kimlik $id), bilgisi eksik. Doldurma görevi: $yid. '
-            'Boş saatinde ya da yurtta Ahmet\'e hatırlat.', ozet: 'Kitap ekledim: $baslik (bilgisi eksik)');
+            'Boş saatinde ya da yurtta öğrenciye hatırlat.', ozet: 'Kitap ekledim: $baslik (bilgisi eksik)');
       case 'yapilacak_ekle':
         final baslik = _s(g, 'baslik', zorunlu: true);
         final son = _sOrNull(g, 'son_tarih');
@@ -789,7 +789,7 @@ class KocAracYurutucu {
               oturumId: Value(oturum),
               createdAt: _clock(),
             ));
-        return const KocAracCevabi('Silme önerisi Ahmet\'in onayına sunuldu; silinmedi.', ozet: 'Silmeyi önerdim (onayını bekliyor)');
+        return const KocAracCevabi('Silme önerisi öğrencinin onayına sunuldu; silinmedi.', ozet: 'Silmeyi önerdim (onayını bekliyor)');
       case 'cizelge_yaz':
         final bas = zamanCoz(_s(g, 'baslangic', zorunlu: true));
         if (bas == null) throw ArgumentError('baslangic YYYY-AA-GGTSS:DD olmalı.');
@@ -807,7 +807,7 @@ class KocAracYurutucu {
           kaynak: CizelgeKaynagi.coz(_s(g, 'kaynak')),
           guven: guvenHam is num ? guvenHam.toInt() : 2,
         );
-        // Gizli çizelge: Ahmet'e işlem satırı gösterilmez (ozet yok).
+        // Gizli çizelge: öğrenciye işlem satırı gösterilmez (ozet yok).
         return KocAracCevabi('Çizelgeye yazıldı: $id');
       case 'cizelge_duzelt':
         final id = _s(g, 'id', zorunlu: true);

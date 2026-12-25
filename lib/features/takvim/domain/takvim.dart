@@ -150,10 +150,10 @@ List<(int, int)> bosAraliklar(Iterable<TakvimKalemi> kalemler, DateTime gun, {in
   return out;
 }
 
-/// Koç bağlamı için kısa haftalık özet (yalnız Ahmet'in girdiği kalemler).
+/// Koç bağlamı için kısa haftalık özet (yalnız öğrencinin girdiği kalemler).
 String takvimOzeti(Iterable<TakvimKalemi> kalemler) {
   final l = kalemler.toList()..sort((a, b) => a.baslangicDk.compareTo(b.baslangicDk));
-  if (l.isEmpty) return 'Takvim boş (saatleri Ahmet henüz girmedi; uydurma).';
+  if (l.isEmpty) return 'Takvim boş (saatleri öğrenci henüz girmedi; uydurma).';
   return [
     for (final k in l)
       '- ${k.tur.ad}: ${k.baslik}, ${gunlerMetni(k.gunler)} ${k.saatAraligi}${k.yer == null ? '' : ', ${k.yer}'} [${k.id}]',

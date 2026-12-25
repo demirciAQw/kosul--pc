@@ -37,7 +37,7 @@ class NotebookScreen extends ConsumerStatefulWidget {
 }
 
 class _NotebookScreenState extends ConsumerState<NotebookScreen> with TickerProviderStateMixin {
-  /// Menüler: Yanlış sorular, Ders notları, Günlük ve Ahmet'in eklediği etiket menüleri.
+  /// Menüler: Yanlış sorular, Ders notları, Günlük ve öğrencinin eklediği etiket menüleri.
   /// Düğme ve araçlar seçili menüye göre değişir. Menü sayısı değişince denetleyici yenilenir.
   late TabController _tabs = TabController(length: 3, vsync: this)..addListener(_onTab);
   List<String> _menuler = const [];

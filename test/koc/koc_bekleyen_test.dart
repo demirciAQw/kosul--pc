@@ -120,7 +120,7 @@ void main() {
     expect(c.read(kocSohbetDenetleyiciProvider).yenidenDenenir, isTrue);
     expect(dosya.existsSync(), isTrue);
     await ctl(c).oneGeldi();
-    expect(await mesajlar(c), [('ahmet', 'Selam'), ('koc', 'Buradayım.')]);
+    expect(await mesajlar(c), [('ogrenci', 'Selam'), ('koc', 'Buradayım.')]);
     final d = c.read(kocSohbetDenetleyiciProvider);
     expect((d.hata, d.yenidenDenenir, d.gonderiyor), (null, false, false));
     expect(d.sure!.istek, 4);
@@ -154,7 +154,7 @@ void main() {
     expect(t2.istekler.single['messages'], t1.istekler.last['messages']);
     expect(t2.istekler.single['system'], t1.istekler.last['system']);
     expect(await c2.read(yapilacakDeposuProvider).hepsi(), hasLength(2));
-    expect(await mesajlar(c2), [('ahmet', 'Kimya ve fizik ödevim var'), ('koc', 'İkisini de listene ekledim.')]);
+    expect(await mesajlar(c2), [('ogrenci', 'Kimya ve fizik ödevim var'), ('koc', 'İkisini de listene ekledim.')]);
     expect(dosya.existsSync(), isFalse);
   });
 

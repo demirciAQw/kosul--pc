@@ -21,7 +21,7 @@ abstract interface class EkranSuresiKaynagi {
   bool get destekleniyor;
   Future<bool> izinVarMi();
 
-  /// Kullanım erişimi ayarını açar (Ahmet izni orada verir).
+  /// Kullanım erişimi ayarını açar (öğrenci izni orada verir).
   Future<bool> izinAc();
 
   /// Koçum'un "Uygulama bilgisi" sayfasını açar (Android 13+ kısıtlı ayarlar buradan açılır).

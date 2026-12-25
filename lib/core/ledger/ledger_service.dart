@@ -760,7 +760,7 @@ class LedgerService {
   }
 
   /// Claude'un [seq] (dahil) ve sonrasındaki TÜM değişikliklerini sondan başa geri alır:
-  /// "bu andan sonrasını geri al". Ahmet'in sonradan değiştirdiği satırların üstüne
+  /// "bu andan sonrasını geri al". Öğrencinin sonradan değiştirdiği satırların üstüne
   /// yazılmaz; çakışma olarak işaretlenir (`UndoResult.conflict`).
   Future<Map<UndoResult, int>> undoClaudeSince(int seq) async {
     final undone = await undoneIds();

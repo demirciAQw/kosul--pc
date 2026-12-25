@@ -211,6 +211,12 @@ Plan ve kararlar `docs/PLAN_G3_G4.md`. `features/koc/domain` saf Dart, `data` ya
   dolunca istek GİTMEZ ("bugünlük yeter"). Hakkımda önerileri Ahmet onaylamadan yazılmaz. İkinci görüş geçmişsiz ve ana
   geçmişe girmez. Denetleyici: `koc_providers.dart` `KocSohbetDenetleyici`.
 
+## Kişi adı koda yazılmaz (şema 30)
+
+APK herkese açık yayınlanabilir: `lib/` içindeki hiçbir metne, yönergeye, araç tanımına ya da kayıt etiketine
+kullanıcının adını yazma. Sohbet rolü `ogrenci`, kaynak `ogrenci_dedi`; koç metinlerinde kişi "öğrenci"dir ve koç adı
+yalnız "Hakkımda"dan bilir. v30 göçü eski etiketleri çevirir. Yayından önce `tool/apk_bilgi_tara.py` ile APK taranır.
+
 ## Bilgi deposu (v10.1, şema 29)
 
 `koc_bilgiler` (senkron, defterde): dosyadan ve sohbetten çıkan "konu · alan = değer" GÖZLEMLERİ. Satır silinmez, değeri değişmez; yalnız `durum`.

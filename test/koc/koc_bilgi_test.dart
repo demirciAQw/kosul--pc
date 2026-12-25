@@ -43,21 +43,21 @@ class _Medya implements MediaStorage {
 void main() {
   group('kurallar (saf)', () {
     test('güven: tek söz zayıf, dosya orta, iki tür kaynak ya da üç gün güçlü; tahmin saymaz', () {
-      expect(bilgiGuveni([g('a', 'x', BilgiKaynagi.ahmetDedi)]), 1);
-      expect(bilgiGuveni([g('a', 'x', BilgiKaynagi.ahmetDedi), g('b', 'x', BilgiKaynagi.ahmetDedi)]), 1); // aynı gün
-      expect(bilgiGuveni([g('a', 'x', BilgiKaynagi.ahmetDedi), g('b', 'x', BilgiKaynagi.ahmetDedi, gun: 2)]), 2);
-      expect(bilgiGuveni([for (var i = 0; i < 3; i++) g('$i', 'x', BilgiKaynagi.ahmetDedi, gun: i)]), 3);
+      expect(bilgiGuveni([g('a', 'x', BilgiKaynagi.ogrenciDedi)]), 1);
+      expect(bilgiGuveni([g('a', 'x', BilgiKaynagi.ogrenciDedi), g('b', 'x', BilgiKaynagi.ogrenciDedi)]), 1); // aynı gün
+      expect(bilgiGuveni([g('a', 'x', BilgiKaynagi.ogrenciDedi), g('b', 'x', BilgiKaynagi.ogrenciDedi, gun: 2)]), 2);
+      expect(bilgiGuveni([for (var i = 0; i < 3; i++) g('$i', 'x', BilgiKaynagi.ogrenciDedi, gun: i)]), 3);
       expect(bilgiGuveni([g('a', 'x', BilgiKaynagi.dosya)]), 2);
-      expect(bilgiGuveni([g('a', 'x', BilgiKaynagi.dosya), g('b', 'x', BilgiKaynagi.ahmetDedi)]), 3);
+      expect(bilgiGuveni([g('a', 'x', BilgiKaynagi.dosya), g('b', 'x', BilgiKaynagi.ogrenciDedi)]), 3);
       expect(bilgiGuveni([for (var i = 0; i < 5; i++) g('$i', 'x', BilgiKaynagi.cikarim, gun: i)]), 1);
-      expect(bilgiGuveni([g('a', 'x', BilgiKaynagi.ahmetDedi), g('b', 'x', BilgiKaynagi.cikarim, gun: 1)]), 1);
+      expect(bilgiGuveni([g('a', 'x', BilgiKaynagi.ogrenciDedi), g('b', 'x', BilgiKaynagi.cikarim, gun: 1)]), 1);
     });
 
     test('aynı değer birleşir, farklı değer ÇELİŞKİ olur ve güvenilir olan önde durur', () {
       final l = bilgiDerle([
-        g('a', 'Test', BilgiKaynagi.ahmetDedi, gun: 1),
+        g('a', 'Test', BilgiKaynagi.ogrenciDedi, gun: 1),
         g('b', 'klasik', BilgiKaynagi.dosya),
-        g('c', 'KLASİK', BilgiKaynagi.ahmetDedi, konu: 'FİZİK öğretmeni'),
+        g('c', 'KLASİK', BilgiKaynagi.ogrenciDedi, konu: 'FİZİK öğretmeni'),
       ], gun1.add(const Duration(days: 2)));
       expect(l, hasLength(1));
       expect(l.single.celiski, isTrue);
@@ -148,7 +148,7 @@ void main() {
     });
 
     Future<KocAracCevabi> calistir(String ad, Map<String, Object?> girdi, {String? mesaj}) => y.calistir(ad, girdi, oturum: 'koc:t1', mesajId: mesaj);
-    Map<String, Object?> b(String deger, {String kaynak = 'ahmet_dedi', bool eskiGecersiz = false}) => {
+    Map<String, Object?> b(String deger, {String kaynak = 'ogrenci_dedi', bool eskiGecersiz = false}) => {
           'tur': 'ogretmen',
           'konu': 'Fizik öğretmeni',
           'alan': 'sınav tipi',
@@ -159,7 +159,7 @@ void main() {
     Future<List<BilgiAlani>> derli() async => bilgiDerle(await depo.hepsi(), simdi);
 
     test('dosya bir kez okunur: işlenince dosya_ac içeriği değil depodakini döner', () async {
-      final m = await sohbet.ekle(rol: 'ahmet', metin: 'programım', ekler: [program]);
+      final m = await sohbet.ekle(rol: 'ogrenci', metin: 'programım', ekler: [program]);
       expect((await calistir('dosya_ac', {'yol': program})).metin, contains('HAM DOSYA'));
 
       final c = await calistir('bilgi_yaz', {
@@ -201,8 +201,8 @@ void main() {
       await calistir('bilgi_yaz', {'bilgiler': [b('karışık', eskiGecersiz: true)]}, mesaj: 'm3');
       expect((await derli()).single.degerler.single.deger, 'karışık');
       final gecmis = await calistir('bilgi_ara', {'sorgu': 'fizik', 'gecmis': true});
-      expect(gecmis.metin, contains('klasik (yanlış, Ahmet söyledi)'));
-      expect(gecmis.metin, contains('test (eskidi, Ahmet söyledi)'));
+      expect(gecmis.metin, contains('klasik (yanlış, öğrenci söyledi)'));
+      expect(gecmis.metin, contains('test (eskidi, öğrenci söyledi)'));
     });
 
     test('tahmin: var olanı düşüremez, yanlış işaretlenen değer tahminle geri gelemez', () async {
@@ -229,7 +229,7 @@ void main() {
     });
 
     test('koçtan gizle: gizlenen mesajdan ve dosyasından çıkan bilgi koça hiç dönmez', () async {
-      final m = await sohbet.ekle(rol: 'ahmet', metin: 'programım', ekler: [program]);
+      final m = await sohbet.ekle(rol: 'ogrenci', metin: 'programım', ekler: [program]);
       await calistir('bilgi_yaz', {'bilgiler': [b('klasik', kaynak: 'dosya')], 'dosya': program, 'dosya_ozeti': 'özet'}, mesaj: 'baska-tur');
       await calistir('bilgi_yaz', {'bilgiler': [b('sözlü')]}, mesaj: m.id);
       await gizli.ekle('koc_sohbet', m.id);
@@ -237,11 +237,11 @@ void main() {
       expect(await depo.gorunur(await gizli.hepsi()), isEmpty);
       final c = await calistir('bilgi_yaz', {'bilgiler': [b('test')]}, mesaj: 'm2');
       expect(c.metin, isNot(contains('klasik')));
-      expect(await depo.hepsi(), hasLength(4)); // Ahmet'in verisi duruyor
+      expect(await depo.hepsi(), hasLength(4)); // öğrencinin verisi duruyor
     });
 
     test('geri al: turun yazdığı bilgiler ve "işlendi" işareti birlikte kalkar', () async {
-      final m = await sohbet.ekle(rol: 'ahmet', metin: 'programım', ekler: [program]);
+      final m = await sohbet.ekle(rol: 'ogrenci', metin: 'programım', ekler: [program]);
       await calistir('bilgi_yaz', {'bilgiler': [b('klasik', kaynak: 'dosya')], 'dosya': program, 'dosya_ozeti': 'özet'}, mesaj: m.id);
       await LedgerService(d).undoSession('koc:t1');
       expect(await depo.hepsi(), isEmpty);

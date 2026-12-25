@@ -27,7 +27,7 @@ class KocSohbetDeposu {
   final DateTime Function() _clock;
   final IdGenerator _ids;
 
-  static const roller = {'ahmet', 'koc', 'ikinci_gorus'};
+  static const roller = {'ogrenci', 'koc', 'ikinci_gorus'};
 
   Future<KocMesaj> ekle({required String rol, required String metin, String kaynak = 'ben', String? model, String? bildirimId, DateTime? zaman, String? id, bool yoksaEkle = false, String kanal = anaKanal, List<String> ekler = const []}) async {
     if (!roller.contains(rol)) throw ArgumentError.value(rol, 'rol');

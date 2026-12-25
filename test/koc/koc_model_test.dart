@@ -30,7 +30,7 @@ ClaudeHttpResponse ok(String body) => ClaudeHttpResponse(status: 200, headers: c
 final akis = sse([
   ('message_start', {'type': 'message_start', 'message': {'model': 'claude-sonnet-5-5', 'usage': {'input_tokens': 120, 'output_tokens': 1, 'cache_creation_input_tokens': 700, 'cache_read_input_tokens': 33}}}),
   ('content_block_delta', {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': 'Selam '}}),
-  ('content_block_delta', {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': 'Ahmet'}}),
+  ('content_block_delta', {'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': 'dostum'}}),
   ('message_delta', {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {'output_tokens': 42}}),
   ('message_stop', {'type': 'message_stop'}),
 ]);
@@ -97,7 +97,7 @@ void main() {
       final u = red.result.usage!;
       expect((u.inputTokens, u.outputTokens, u.cacheCreationInputTokens, u.cacheReadInputTokens), (120, 42, 700, 33));
       expect(red.result.model, 'claude-sonnet-5-5');
-      expect(red.result.text, 'Selam Ahmet');
+      expect(red.result.text, 'Selam dostum');
     });
 
     test('usage olmayan akışta null; yalnız delta usage varsa output', () {
@@ -114,7 +114,7 @@ void main() {
       final t = FakeTransport((_) => ok(akis));
       final c = ClaudeClient(transport: t);
       final r = await c.ask(key, 'x');
-      expect(r.text, 'Selam Ahmet');
+      expect(r.text, 'Selam dostum');
       expect(r.usage!.cacheCreationInputTokens, 700);
       expect(r.model, 'claude-sonnet-5-5');
     });
@@ -134,7 +134,7 @@ void main() {
       expect((j['messages'] as List).map((e) => e['content']), ['merhaba', 'selam', 'soru']);
       expect(j.containsKey('thinking'), isFalse);
       expect(j.containsKey('temperature'), isFalse);
-      expect(y.metin, 'Selam Ahmet');
+      expect(y.metin, 'Selam dostum');
       expect((y.token.input, y.token.output, y.token.cacheCreation, y.token.cacheRead), (120, 42, 700, 33));
       expect(y.kaynak, 'claude');
       expect(y.reddedildi, isFalse);

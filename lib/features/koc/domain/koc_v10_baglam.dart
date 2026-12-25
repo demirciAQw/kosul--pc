@@ -69,7 +69,7 @@ String kocV10Baglami({
   if (cizelge != null && cizelge.isNotEmpty) {
     buf
       ..writeln()
-      ..writeln('## Gizli çizelge (son 24 saat; Ahmet görmez, sen doldurursun)')
+      ..writeln('## Gizli çizelge (son 24 saat; öğrenci görmez, sen doldurursun)')
       ..writeln(cizelge);
   }
   if (okul != null && okul.isNotEmpty) {

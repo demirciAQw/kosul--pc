@@ -12,7 +12,7 @@ class KocMesaj {
   const KocMesaj({required this.id, required this.rol, required this.metin, required this.zaman, this.kaynak = 'ben', this.model, this.kanal = anaKanal, this.ekler = const []});
   final String id;
 
-  /// `ahmet` | `koc` | `ikinci_gorus`.
+  /// `ogrenci` | `koc` | `ikinci_gorus`.
   final String rol;
   final String metin;
   final DateTime zaman;
@@ -51,7 +51,7 @@ String _hakkimdaBlogu(List<HakkimdaSatiri> h) {
 
 /// Ana sohbet isteği. Gizli satırlar ve `ikinci_gorus` mesajları atılır; son [sonN] mesaj
 /// alınır; ardışık aynı roller birleşir; ilk tur `user`, son tur `user` olur (sondaki Koç
-/// mesajları, ilk Ahmet mesajından öncekiler atılır).
+/// mesajları, ilk öğrenci mesajından öncekiler atılır).
 KocIstek kocIstekKur({
   required List<KocMesaj> gecmis,
   required String ozet,
@@ -63,14 +63,14 @@ KocIstek kocIstekKur({
 }) {
   final sirali = [
     for (final m in gecmis)
-      if (m.rol != 'ikinci_gorus' && (m.rol == 'ahmet' || m.rol == 'koc')) m,
+      if (m.rol != 'ikinci_gorus' && (m.rol == 'ogrenci' || m.rol == 'koc')) m,
   ]..sort((a, b) => a.zaman.compareTo(b.zaman));
-  // Gizlenen Ahmet mesajının hemen ardından gelen Koç yanıtları da atılır (soruyu ele verir).
+  // Gizlenen öğrenci mesajının hemen ardından gelen Koç yanıtları da atılır (soruyu ele verir).
   final uygun = <KocMesaj>[];
   var gizliSoruSonrasi = false;
   for (final m in sirali) {
     final gizli1 = gizli.gizliMi('koc_sohbet', m.id);
-    if (m.rol == 'ahmet') {
+    if (m.rol == 'ogrenci') {
       gizliSoruSonrasi = gizli1;
       if (!gizli1) uygun.add(m);
     } else if (!gizli1 && !gizliSoruSonrasi) {
@@ -80,7 +80,7 @@ KocIstek kocIstekKur({
   final son = uygun.length > sonN ? uygun.sublist(uygun.length - sonN) : uygun;
   final turlar = <KocTur>[];
   for (final m in son) {
-    final rol = m.rol == 'ahmet' ? 'user' : 'assistant';
+    final rol = m.rol == 'ogrenci' ? 'user' : 'assistant';
     // Ekler metinde yol olarak yazar; görselleri yalnız son kullanıcı turunda gider (çağıran yükler).
     final metin = m.ekler.isEmpty ? m.metin : [if (m.metin.isNotEmpty) m.metin, eklerMetni(m.ekler, dosyalar)].join('\n');
     final ekler = rol == 'user' ? m.ekler : const <String>[];
@@ -106,7 +106,7 @@ KocIstek kocIstekKur({
   );
 }
 
-/// İkinci görüş: GEÇMİŞSİZ bağımsız istek (özet + Ahmet'in son sorusu). Gizli olmayan olgular gider.
+/// İkinci görüş: GEÇMİŞSİZ bağımsız istek (özet + öğrencinin son sorusu). Gizli olmayan olgular gider.
 KocIstek kocIkinciGorusIstekKur({
   required String soru,
   required String ozet,

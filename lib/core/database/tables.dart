@@ -1010,7 +1010,7 @@ class SaglikUykuOturum extends Table {
 // `koc_okuma_gunlugu` ve `koc_kullanim` YEREL: deftere/eşitlemeye/birleştirmeye girmez
 // (bkz. koc_tables.dart). Yabancı anahtar yok: sıra bozuk eşitlenirse satır takılmasın.
 
-/// Koç sohbeti. `rol`: ahmet | koc | ikinci_gorus. `kaynak`: claude | ollama | yerel | bildirim | ben.
+/// Koç sohbeti. `rol`: ogrenci | koc | ikinci_gorus. `kaynak`: claude | ollama | yerel | bildirim | ben.
 @DataClassName('KocSohbetRow')
 @TableIndex(name: 'ix_koc_sohbet_zaman', columns: {#createdAt})
 class KocSohbet extends Table {
@@ -1032,7 +1032,7 @@ class KocSohbet extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// "Hakkımda" satırı. `tur`: olgu | oruntu. `kaynak`: ben | koc (Ahmet onayıyla eklenir).
+/// "Hakkımda" satırı. `tur`: olgu | oruntu. `kaynak`: ben | koc (öğrenci onayıyla eklenir).
 @DataClassName('KocHakkimdaRow')
 class KocHakkimda extends Table {
   TextColumn get id => text()();
@@ -1163,7 +1163,7 @@ class KocKanallar extends Table {
 /// Haftalık takvim kalemi (şema 27): ders, uyku, etüt, yemek, yurt, çarşı izni, yer.
 /// `gunler`: bit maskesi (Pazartesi = 1, Salı = 2, … Pazar = 64). Saatler gün başından
 /// dakika; `bitisDk < baslangicDk` gece yarısını geçer (uyku). `kaynak`: ben | koc | foto.
-/// Saat UYDURULMAZ: koç yalnız Ahmet'in söylediğini ya da fotoğraftan okunanı yazar.
+/// Saat UYDURULMAZ: koç yalnız öğrencinin söylediğini ya da fotoğraftan okunanı yazar.
 @DataClassName('TakvimKalemiRow')
 class TakvimKalemleri extends Table {
   TextColumn get id => text()();
@@ -1221,11 +1221,11 @@ class EkranSuresi extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// Koçun GİZLİ 24 saat çizelgesi (YEREL, şema 27; deftere ve eşitlemeye girmez, Ahmet'e
+/// Koçun GİZLİ 24 saat çizelgesi (YEREL, şema 27; deftere ve eşitlemeye girmez, öğrenciye
 /// ekran olarak gösterilmez). Koç konuşmalardan, oturumlardan, takvimden ve ekran süresinden
-/// "Ahmet ne zaman ne yaptı" bloklarını doldurur. `baslangic`/`bitis`: epoch sn (`bitis` null =
+/// "Öğrenci ne zaman ne yaptı" bloklarını doldurur. `baslangic`/`bitis`: epoch sn (`bitis` null =
 /// süren ya da bilinmeyen bitiş). `tur`: uyku | ders | etut | calisma | serbest | yemek | yol |
-/// telefon | diger. `kaynak`: ahmet_dedi | oturum | takvim | ekran | cikarim. `guven`: 1 (zayıf)
+/// telefon | diger. `kaynak`: ogrenci_dedi | oturum | takvim | ekran | cikarim. `guven`: 1 (zayıf)
 /// – 3 (güçlü). Tek kaynağa güvenilmez: çelişen kayıt silinmez, ikisi de kalır.
 @DataClassName('KocCizelgeRow')
 class KocCizelge extends Table {
@@ -1235,7 +1235,7 @@ class KocCizelge extends Table {
   TextColumn get tur => text()();
   TextColumn get aciklama => text().withDefault(const Constant(''))();
   TextColumn get ders => text().nullable()();
-  TextColumn get kaynak => text().withDefault(const Constant('ahmet_dedi'))();
+  TextColumn get kaynak => text().withDefault(const Constant('ogrenci_dedi'))();
   IntColumn get guven => integer().withDefault(const Constant(2))();
   IntColumn get createdAt => integer()(); // epoch sn
 
@@ -1244,7 +1244,7 @@ class KocCizelge extends Table {
 }
 
 /// Okulda işlenen konu (şema 27, senkron): "bugün matematikte türev işlendi". Koç sorar ve
-/// yazar; Ahmet'in bitirmesi gereken konular buradan çıkarılır. `notAldi`: null = bilinmiyor.
+/// yazar; öğrencinin bitirmesi gereken konular buradan çıkarılır. `notAldi`: null = bilinmiyor.
 /// `notId`: ders notu fotoğrafı kaydedildiyse `study_notes.id`.
 @DataClassName('OkuldaIslenenRow')
 class OkuldaIslenen extends Table {
@@ -1302,7 +1302,7 @@ class KocDosyalar extends Table {
 /// Her satır bir GÖZLEMDİR ("şu gün, şu kaynaktan, konu · alan = değer"); üzerine yazılmaz,
 /// silinmez, yalnız `durum` değişir: gecerli | eskidi | yanlis. Güven ve çelişki saklanmaz,
 /// `koc_bilgi.dart` hesaplar. `tur = dosya`: okunan dosyanın özeti ("bu dosya işlendi").
-/// `kaynak`: ahmet_dedi | dosya | uygulama | cikarim. `mesajId`: yazıldığı turdaki Ahmet mesajı;
+/// `kaynak`: ogrenci_dedi | dosya | uygulama | cikarim. `mesajId`: yazıldığı turdaki öğrenci mesajı;
 /// o mesaj koçtan gizlenirse bilgi de koça gitmez.
 @DataClassName('KocBilgiRow')
 class KocBilgiler extends Table {

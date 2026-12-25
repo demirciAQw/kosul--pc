@@ -106,7 +106,7 @@ class KocBildirimDeposu {
   Future<void> acildiYaz(String id, DateTime t) =>
       (_db.update(_db.kocBildirimler)..where((b) => b.id.equals(id) & b.acildi.isNull())).write(KocBildirimlerCompanion(acildi: Value(_sn(t))));
 
-  /// Ahmet sohbete yazdı: bugün gelmiş ([simdi]'den önceki) ve henüz cevaplanmamış koç mesajları
+  /// Öğrenci sohbete yazdı: bugün gelmiş ([simdi]'den önceki) ve henüz cevaplanmamış koç mesajları
   /// `cevaplandi` olur. Dönen: işaretlenen sayısı.
   Future<int> cevapla(DateTime simdi) async {
     final gun = DateTime(simdi.year, simdi.month, simdi.day);
@@ -120,7 +120,7 @@ class KocBildirimDeposu {
   }
 }
 
-/// Ahmet sohbete yazdı: önce zamanı geçmiş "planli" satırlar gönderilmiş sayılır, sonra bugünkü
+/// Öğrenci sohbete yazdı: önce zamanı geçmiş "planli" satırlar gönderilmiş sayılır, sonra bugünkü
 /// cevapsızlar `cevaplandi` olur.
 Future<void> kocCevapIsle(KocBildirimDeposu d, DateTime simdi) async {
   await d.planlilariGecmisiGonderildi(simdi);

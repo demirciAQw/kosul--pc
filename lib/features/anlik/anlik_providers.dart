@@ -15,7 +15,7 @@ final saveAnlikProvider = Provider((ref) => SaveAnlik(
       ref.watch(anlikRepositoryProvider),
       ref.watch(idGeneratorProvider),
       ref.watch(clockProvider),
-      // 10.0: otomatik konu tahmini kapalı; etiketi Ahmet ya da koç verir. Eski
+      // 10.0: otomatik konu tahmini kapalı; etiketi öğrenci ya da koç verir. Eski
       // otomatik etiketler yerinde kalır.
     ));
 

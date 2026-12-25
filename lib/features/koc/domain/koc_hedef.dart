@@ -1,4 +1,4 @@
-/// Hedef ve hedef netler (Ahmet girer; koç yalnız okur ve önerir). Saf Dart.
+/// Hedef ve hedef netler (öğrenci girer; koç yalnız okur ve önerir). Saf Dart.
 /// `app_meta` `koc.hedef` anahtarında JSON olarak saklanır.
 library;
 

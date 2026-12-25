@@ -82,7 +82,7 @@ class KocCizelgeDeposu {
   /// (`oturum`, güçlü) ve ölçülen ekran süresi (`ekran`, güçlü; 5 dakikadan az olan yazılmaz).
   /// Kimlik kaynaktan türer (`oturum:<id>`, `ekran:<id>`): tekrar okununca kopya olmaz, kaynak
   /// değiştiyse (ör. ölçüm yenilendi) satır güncellenir. Koçun kendi yazdıkları bunlara dokunmaz;
-  /// böylece Ahmet'in sözüyle kaydedilen arasındaki çelişki özette görünür. [bas]'tan sonra biteni okur.
+  /// böylece öğrencinin sözüyle kaydedilen arasındaki çelişki özette görünür. [bas]'tan sonra biteni okur.
   Future<int> kayitlardanDoldur({required DateTime bas}) async {
     final basSn = _sn(bas);
     final simdiSn = _sn(_clock());

@@ -1,5 +1,5 @@
 /// Koçun yanıtındaki "Hakkımda" önerilerini ayıklar (saf Dart). Öneri yalnız ÖNERİDİR:
-/// Ahmet onaylamadan hiçbir şey kaydedilmez.
+/// Öğrenci onaylamadan hiçbir şey kaydedilmez.
 library;
 
 const hakkimdaTurleri = {'olgu', 'oruntu'};

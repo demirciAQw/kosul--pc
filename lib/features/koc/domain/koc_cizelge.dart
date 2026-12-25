@@ -1,5 +1,5 @@
 /// Koçun gizli çalışma notları (saf Dart): 24 saat çizelgesi, okulda işlenen konular ve takip
-/// soruları. Ahmet bunları ekranda görmez; koç konuşmalardan doldurur ve her istekte özetini okur.
+/// soruları. Öğrenci bunları ekranda görmez; koç konuşmalardan doldurur ve her istekte özetini okur.
 ///
 /// İlke: TEK KAYNAĞA GÜVENİLMEZ. Her blok kaynağını ve güvenini taşır; çelişen iki blok
 /// silinmez, özet ikisini de gösterir ve "çelişki" diye işaretler. Boşluklar "bilinmiyor"
@@ -31,9 +31,9 @@ enum CizelgeTuru {
   }
 }
 
-/// Bloğun nereden geldiği. Ahmet'in sözü tek başına "kesin" değildir.
+/// Bloğun nereden geldiği. Öğrencinin sözü tek başına "kesin" değildir.
 enum CizelgeKaynagi {
-  ahmetDedi('ahmet_dedi', 'Ahmet söyledi'),
+  ogrenciDedi('ogrenci_dedi', 'Öğrenci söyledi'),
   oturum('oturum', 'uygulamadaki oturum'),
   takvim('takvim', 'takvim planı'),
   ekran('ekran', 'ekran süresi'),
@@ -100,7 +100,7 @@ String cizelgeOzeti(List<CizelgeKaydi> kayitlar, DateTime simdi) {
       if (k.sonu.isAfter(bas) && !k.baslangic.isAfter(simdi)) k,
   ]..sort((a, b) => a.baslangic.compareTo(b.baslangic));
   if (son.isEmpty) {
-    return 'Son 24 saat için hiç kayıt yok. Ahmet\'e uyku, okul ve etütü sorarak doldur.';
+    return 'Son 24 saat için hiç kayıt yok. Öğrenciye uyku, okul ve etütü sorarak doldur.';
   }
   final satirlar = <String>[];
   for (final k in son) {
@@ -138,7 +138,7 @@ class OkulKaydi {
   final String? notId;
 }
 
-/// Son 21 günde okulda işlenenler, derse göre. Ahmet'in bitirmesi gereken konular buradan
+/// Son 21 günde okulda işlenenler, derse göre. Öğrencinin bitirmesi gereken konular buradan
 /// çıkar: işlenen ama ilgili çalışma (oturum, soru) görünmeyen konu.
 String okulOzeti(List<OkulKaydi> kayitlar, DateTime simdi) {
   final sinir = DateTime(simdi.year, simdi.month, simdi.day).subtract(const Duration(days: 21));

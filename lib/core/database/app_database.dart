@@ -101,11 +101,12 @@ class AppDatabase extends _$AppDatabase {
   /// işlenenler, sohbet ekleri (koc_sohbet.ekler).
   /// v28: sohbet dosyalarının kaydı (koc_dosyalar, yerel).
   /// v29: koçun bilgi deposu (koc_bilgiler, senkron).
+  /// v30: kayıt etiketlerinde kişi adı kalmaz (`ogrenci`, `ogrenci_dedi`); veri aynı kalır.
   @override
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 29;
+  static const kSchemaVersion = 30;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -319,6 +320,7 @@ class AppDatabase extends _$AppDatabase {
           }
           // v29: koçun bilgi deposu. Yalnız yeni tablo eklenir; eski veriye dokunulmaz.
           if (from < 29) await m.createTable(kocBilgiler);
+          if (from < 30) await _etiketleriAdsizYap();
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);
         },
@@ -327,6 +329,26 @@ class AppDatabase extends _$AppDatabase {
           await LedgerService(this).ensureReady(defaultSource: ledgerSource);
         },
       );
+
+  /// Eski sürüm sohbet rolünü ve "kim söyledi" kaynağını kişinin adıyla yazıyordu. Bilinen öteki
+  /// değerler dışındaki her şey o eski etikettir; ad koda yazılmadan yenisiyle değiştirilir.
+  /// Defterdeki eski/yeni satırlar da değişir ki koçun eski değişiklikleri geri alınabilsin.
+  /// Bu bir düzenleme değil: tetikleyiciler susturulur, deftere kayıt düşmez.
+  Future<void> _etiketleriAdsizYap() async {
+    await customStatement('UPDATE _baglam SET bastir = 1 WHERE id = 1');
+    for (final (tablo, sutun, yeni, bilinen) in const [
+      ('koc_sohbet', 'rol', 'ogrenci', "'koc', 'ikinci_gorus'"),
+      ('koc_bilgiler', 'kaynak', 'ogrenci_dedi', "'dosya', 'uygulama', 'cikarim'"),
+      ('koc_cizelge', 'kaynak', 'ogrenci_dedi', "'oturum', 'takvim', 'ekran', 'cikarim'"),
+    ]) {
+      await customStatement("UPDATE $tablo SET $sutun = '$yeni' WHERE $sutun NOT IN ($bilinen)");
+      for (final s in const ['eski', 'yeni']) {
+        await customStatement("UPDATE degisiklikler SET $s = json_set($s, '\$.$sutun', '$yeni') "
+            "WHERE tablo = '$tablo' AND $s IS NOT NULL AND json_extract($s, '\$.$sutun') NOT IN ($bilinen)");
+      }
+    }
+    await customStatement('UPDATE _baglam SET bastir = 0 WHERE id = 1');
+  }
 
   Future<void> _createLedgerTables(Migrator m) async {
     await m.createTable(degisiklikler);

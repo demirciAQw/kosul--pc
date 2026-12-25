@@ -93,7 +93,7 @@ class KocMesajGirdisi {
   final KocMesajAyarlari ayar;
   final List<KocBildirimKaydi> gecmis;
 
-  /// Son temas: son (uyku dışı) günlük notu ya da Ahmet'in koça son mesajı, hangisi yeniyse; hiç
+  /// Son temas: son (uyku dışı) günlük notu ya da öğrencinin koça son mesajı, hangisi yeniyse; hiç
   /// yoksa null (yeni kullanıcıya "konuşmadık" denmez).
   final DateTime? sonAnlik;
   final int bugunCalismaDk;
@@ -335,5 +335,5 @@ String? gecSaatBaglami(DateTime simdi, int? yatmaDk, int sessizBitDk) {
   final dk = _dk(simdi);
   final gecti = yatmaDk <= sessizBitDk ? (dk >= yatmaDk && dk < sessizBitDk) : (dk >= yatmaDk || dk < sessizBitDk);
   if (!gecti) return null;
-  return 'Saat ${dkMetni(dk)}; Ahmet\'in yatma saati (${dkMetni(yatmaDk)}) geçti. Yanıtını bir iki cümleyle kısa kes ve yatmasını söyle.';
+  return 'Saat ${dkMetni(dk)}; öğrencinin yatma saati (${dkMetni(yatmaDk)}) geçti. Yanıtını bir iki cümleyle kısa kes ve yatmasını söyle.';
 }

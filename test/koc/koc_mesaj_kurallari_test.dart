@@ -383,8 +383,8 @@ void main() {
   group('gecSaatBaglami', () {
     test('yatma saati geçmişse tam metin', () {
       expect(gecSaatBaglami(g(23, 40), 23 * 60, 7 * 60),
-          'Saat 23:40; Ahmet\'in yatma saati (23:00) geçti. Yanıtını bir iki cümleyle kısa kes ve yatmasını söyle.');
-      expect(gecSaatBaglami(g(1, 15, 1, 12), 23 * 60, 7 * 60), startsWith('Saat 01:15; Ahmet\'in yatma saati (23:00) geçti.'));
+          'Saat 23:40; öğrencinin yatma saati (23:00) geçti. Yanıtını bir iki cümleyle kısa kes ve yatmasını söyle.');
+      expect(gecSaatBaglami(g(1, 15, 1, 12), 23 * 60, 7 * 60), startsWith('Saat 01:15; öğrencinin yatma saati (23:00) geçti.'));
     });
 
     test('yatma öncesi, sabah ve yatma yoksa null', () {

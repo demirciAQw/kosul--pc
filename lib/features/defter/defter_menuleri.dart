@@ -6,7 +6,7 @@ import '../../core/database/app_database.dart';
 import '../../core/di/core_providers.dart';
 
 /// Defter menüleri: her menü bir etikettir. Varsayılan üçü (Yanlış sorular, Ders notları,
-/// Günlük) sabittir; Ahmet'in eklediği menüler etiket kimlikleri olarak `app_meta`
+/// Günlük) sabittir; öğrencinin eklediği menüler etiket kimlikleri olarak `app_meta`
 /// `defter.menuler` anahtarında sıralı tutulur. Menüyü kaldırmak etiketi ya da kayıtları silmez.
 const defterMenuAnahtari = 'defter.menuler';
 

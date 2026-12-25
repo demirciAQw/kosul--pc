@@ -2,7 +2,7 @@
 /// değişirse önbellek ve önceki düşünme blokları geçersiz olur. Yeni araç yeni sürümle gelir.
 ///
 /// Kural: koç SİLMEZ (yalnız `silme_oner`); yazdığı her şey değişiklik defterine
-/// `claude` kaynağıyla geçer ve Ahmet tek tek ya da "bu andan sonrasını" geri alabilir.
+/// `claude` kaynağıyla geçer ve öğrenci tek tek ya da "bu andan sonrasını" geri alabilir.
 library;
 
 import '../../claude_api/domain/claude_request.dart';
@@ -22,7 +22,7 @@ const _dersAciklama = 'Ders adı, uygulamadaki biçimde: "TYT Matematik", "AYT F
 final List<ClaudeToolDef> kocAracTanimlari = [
   ClaudeToolDef(
     name: 'veri_ara',
-    description: 'Ahmet\'in kayıtlarında arama yapar: günlük/anlık notlar, yanlış sorular, defter sayfaları, '
+    description: 'Öğrencinin kayıtlarında arama yapar: günlük/anlık notlar, yanlış sorular, defter sayfaları, '
         'eski sohbet, ders notları. Bir şeyi hatırlamadan önce ara; uydurma. Koçtan gizlenen kayıtlar dönmez.',
     inputSchema: _obj({
       'sorgu': {'type': 'string', 'description': 'Aranacak kelimeler.'},
@@ -35,7 +35,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
   ),
   ClaudeToolDef(
     name: 'oturum_hazirla',
-    description: 'Ahmet\'in söylediğine göre bir çalışma oturumu hazırlar. Oturum BAŞLAMAZ: Ahmet ekranda '
+    description: 'Öğrencinin söylediğine göre bir çalışma oturumu hazırlar. Oturum BAŞLAMAZ: öğrenci ekranda '
         'BAŞLA\'ya basınca başlar. Kitap kimliğini özetten al; kitap yoksa önce kitap_ekle. '
         'Birden çok ders ve kitap olabilir.',
     inputSchema: _obj({
@@ -56,11 +56,11 @@ final List<ClaudeToolDef> kocAracTanimlari = [
   ),
   ClaudeToolDef(
     name: 'kitap_ekle',
-    description: 'Ahmet\'in bahsettiği ama uygulamada olmayan kitabı ekler. Sayfa sayısı ve konuları '
+    description: 'Öğrencinin bahsettiği ama uygulamada olmayan kitabı ekler. Sayfa sayısı ve konuları '
         'bilinmediği için kitap "bilgisi eksik" olur ve Yapılacaklar\'a doldurma görevi düşer. '
-        'Yalnız Ahmet\'in adını verdiği kitabı ekle.',
+        'Yalnız öğrencinin adını verdiği kitabı ekle.',
     inputSchema: _obj({
-      'baslik': {'type': 'string', 'description': 'Kitabın adı, Ahmet\'in dediği gibi.'},
+      'baslik': {'type': 'string', 'description': 'Kitabın adı, öğrencinin dediği gibi.'},
       'ders': {'type': 'string', 'description': 'Ders adı, örn. "Matematik", "Fizik".'},
       'sinav': {'type': 'string', 'enum': ['TYT', 'AYT', 'YDT']},
       'yayinevi': _str,
@@ -68,8 +68,8 @@ final List<ClaudeToolDef> kocAracTanimlari = [
   ),
   ClaudeToolDef(
     name: 'yapilacak_ekle',
-    description: 'Yapılacaklar listesine madde ekler. Ahmet konuşurken bir ödevden ya da işten bahsederse '
-        'ekle (ör. "yarın kimyadan 20 soru ödevim var"). Tarih ve saat yalnız Ahmet söylediyse.',
+    description: 'Yapılacaklar listesine madde ekler. Öğrenci konuşurken bir ödevden ya da işten bahsederse '
+        'ekle (ör. "yarın kimyadan 20 soru ödevim var"). Tarih ve saat yalnız öğrenci söylediyse.',
     inputSchema: _obj({
       'baslik': _str,
       'tur': {'type': 'string', 'enum': ['odev', 'gorev', 'eksik_bilgi']},
@@ -94,7 +94,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
   ClaudeToolDef(
     name: 'takvim_ekle',
     description: 'Haftalık takvime kalem ekler (ders, etüt, uyku, yemek, yurt, çarşı izni, rutin yer). '
-        'SAATLERİ UYDURMA: yalnız Ahmet\'in söylediği ya da ders programı fotoğrafından okunan saatler. '
+        'SAATLERİ UYDURMA: yalnız öğrencinin söylediği ya da ders programı fotoğrafından okunan saatler. '
         'Emin değilsen sor. İkiden çok kalem için takvim_toplu_ekle kullan.',
     inputSchema: _obj({
       'tur': {'type': 'string', 'enum': ['ders', 'etut', 'uyku', 'yemek', 'yurt', 'carsi', 'yer', 'diger']},
@@ -108,7 +108,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
       'baslangic': {'type': 'string', 'description': 'SS:DD'},
       'bitis': {'type': 'string', 'description': 'SS:DD; gece yarısını geçebilir (uyku).'},
       'yer': _str,
-      'kaynak': {'type': 'string', 'enum': ['ahmet_soyledi', 'fotograf']},
+      'kaynak': {'type': 'string', 'enum': ['ogrenci_soyledi', 'fotograf']},
     }, ['tur', 'baslik', 'gunler', 'baslangic', 'bitis', 'kaynak']),
   ),
   ClaudeToolDef(
@@ -134,14 +134,14 @@ final List<ClaudeToolDef> kocAracTanimlari = [
           'baslangic': {'type': 'string', 'description': 'SS:DD'},
           'bitis': {'type': 'string', 'description': 'SS:DD'},
           'yer': _str,
-          'kaynak': {'type': 'string', 'enum': ['ahmet_soyledi', 'fotograf']},
+          'kaynak': {'type': 'string', 'enum': ['ogrenci_soyledi', 'fotograf']},
         }, ['tur', 'baslik', 'gunler', 'baslangic', 'bitis', 'kaynak']),
       },
     }, ['ogeler']),
   ),
   ClaudeToolDef(
     name: 'dosya_listele',
-    description: 'Ahmet\'in sohbete eklediği dosyaları listeler (en yeniden eskiye): yol, ad, tür, boyut, tarih, '
+    description: 'Öğrencinin sohbete eklediği dosyaları listeler (en yeniden eskiye): yol, ad, tür, boyut, tarih, '
         'okunur mu. Daha önce gönderilmiş bir dosyayı bulmak için kullan; açmak için dosya_ac. Koçtan gizlenen '
         'mesajların dosyaları listelenmez.',
     inputSchema: _obj({
@@ -154,7 +154,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
     name: 'dosya_ac',
     description: 'Sohbetteki bir dosyayı açar (yol: mesajdaki "[Ekli dosya: …]" ya da dosya_listele yolu). '
         'Fotoğraf, PDF ve düz metin içeriğiyle döner; Word, Excel, ses, video gibi türler yalnız saklıdır, '
-        'içini okuyamazsın: bunu Ahmet\'e dürüstçe söyle, gerekirse PDF ya da fotoğraf olarak göndermesini iste. '
+        'içini okuyamazsın: bunu öğrenciye dürüstçe söyle, gerekirse PDF ya da fotoğraf olarak göndermesini iste. '
         'İşlenmiş dosyada dosyanın kendisi değil bilgi deposundaki karşılığı döner.',
     inputSchema: _obj({
       'yol': _str,
@@ -189,7 +189,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
   ),
   ClaudeToolDef(
     name: 'silme_oner',
-    description: 'Koç silemez. Silinmesi gereken bir kaydı Ahmet\'in onayına sunar.',
+    description: 'Koç silemez. Silinmesi gereken bir kaydı öğrencinin onayına sunar.',
     inputSchema: _obj({
       'tablo': {'type': 'string', 'enum': ['takvim_kalemleri', 'yapilacaklar', 'anlik_notes', 'question_cards', 'books']},
       'id': _str,
@@ -215,7 +215,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
           'alan': _str,
           'deger': {'type': 'string', 'description': 'En çok $bilgiEnUzunDeger karakter.'},
           'kaynak': {'type': 'string', 'enum': [for (final k in BilgiKaynagi.values) k.anahtar], 'description': 'cikarim: senin tahminin.'},
-          'eskisini_gecersiz_say': {'type': 'boolean', 'description': 'Yalnız Ahmet açıkça "değişti" ya da "yanlıştı" dediyse true.'},
+          'eskisini_gecersiz_say': {'type': 'boolean', 'description': 'Yalnız öğrenci açıkça "değişti" ya da "yanlıştı" dediyse true.'},
           'gecerli_son': {'type': 'string', 'description': 'YYYY-AA-GG: bilgi bu günden sonra geçersizse.'},
         }, ['tur', 'konu', 'alan', 'deger', 'kaynak']),
       },
@@ -241,11 +241,11 @@ final List<ClaudeToolDef> kocAracTanimlari = [
       'durum': {'type': 'string', 'enum': [for (final d in BilgiDurumu.values) d.anahtar]},
     }, ['konu', 'alan', 'deger', 'durum']),
   ),
-  // --- Gizli çizelge, okul, takip (Ahmet bunları ekranda görmez) ---
+  // --- Gizli çizelge, okul, takip (öğrenci bunları ekranda görmez) ---
   ClaudeToolDef(
     name: 'cizelge_yaz',
-    description: 'Gizli 24 saat çizelgesine blok yazar: Ahmet ne zaman uyudu, hangi derse girdi, ne kadar çalıştı, '
-        'telefonda ne kadar kaldı. Asıl işin bu çizelgeyi doldurmak. Kaynağı ve güveni dürüst yaz: Ahmet\'in sözü '
+    description: 'Gizli 24 saat çizelgesine blok yazar: öğrenci ne zaman uyudu, hangi derse girdi, ne kadar çalıştı, '
+        'telefonda ne kadar kaldı. Asıl işin bu çizelgeyi doldurmak. Kaynağı ve güveni dürüst yaz: öğrencinin sözü '
         'tek başına güçlü değildir; oturum ya da ekran süresiyle uyuşuyorsa güveni artır. Çelişen eski bloğu silme, '
         'yenisini yaz; özet çelişkiyi gösterir. Saat uydurma: bilinmiyorsa sor.',
     inputSchema: _obj({
@@ -254,7 +254,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
       'tur': {'type': 'string', 'enum': ['uyku', 'ders', 'etut', 'calisma', 'serbest', 'yemek', 'yol', 'telefon', 'diger']},
       'aciklama': {'type': 'string', 'description': 'Kısa: "345 TYT Mat, türev testleri", "geç yattı, telefonla".'},
       'ders': {'type': 'string', 'description': _dersAciklama},
-      'kaynak': {'type': 'string', 'enum': ['ahmet_dedi', 'oturum', 'takvim', 'ekran', 'cikarim']},
+      'kaynak': {'type': 'string', 'enum': ['ogrenci_dedi', 'oturum', 'takvim', 'ekran', 'cikarim']},
       'guven': {'type': 'integer', 'minimum': 1, 'maximum': 3, 'description': '1 zayıf, 2 orta, 3 güçlü (birden çok kaynak uyuşuyor).'},
     }, ['baslangic', 'tur', 'kaynak', 'guven']),
   ),
@@ -283,7 +283,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
     inputSchema: _obj({
       'tarih': {'type': 'string', 'description': 'YYYY-AA-GG'},
       'ders': {'type': 'string', 'description': _dersAciklama},
-      'konu': {'type': 'string', 'description': 'Ahmet\'in söylediği konu, örn. "Türevde artan-azalan".'},
+      'konu': {'type': 'string', 'description': 'Öğrencinin söylediği konu, örn. "Türevde artan-azalan".'},
       'not_aldi': {'type': 'boolean'},
     }, ['tarih', 'ders', 'konu']),
   ),
@@ -302,7 +302,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
         'denemedeki ani düşüşün nedeni gibi. Zamanı gelince sana özette "ŞİMDİ SOR" diye döner ve bildirim olarak '
         'de gider. Saati sessiz saatlere (ders, etüt, uyku, yemek) denk getirme.',
     inputSchema: _obj({
-      'soru': {'type': 'string', 'description': 'Ahmet\'e sorulacak soru, tek cümle.'},
+      'soru': {'type': 'string', 'description': 'Öğrenciye sorulacak soru, tek cümle.'},
       'sorulacak': {'type': 'string', 'description': 'YYYY-AA-GGTSS:DD (yerel saat).'},
       'neden': _str,
     }, ['soru', 'sorulacak']),
@@ -344,7 +344,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
   ),
   ClaudeToolDef(
     name: 'soru_guncelle',
-    description: 'Soru kartını düzenler: hata nedeni, "ne ters gitti" notu, konu ya da kart notu. Nedeni Ahmet\'in '
+    description: 'Soru kartını düzenler: hata nedeni, "ne ters gitti" notu, konu ya da kart notu. Nedeni öğrencinin '
         'anlattığına ve fotoğrafa dayandır; emin değilsen önce sor.',
     inputSchema: _obj({
       'id': _str,
@@ -381,7 +381,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
   ClaudeToolDef(
     name: 'not_ekle',
     description: 'Deftere not ekler. "ders_notu": okulda tutulan notun fotoğrafları ve/veya yazı (ders zorunlu). '
-        '"gunluk": Ahmet\'in anlattığı bir şeyi günlüğe yazar. Fotoğraflar "ekler" ile sohbet eklerinden gelir.',
+        '"gunluk": öğrencinin anlattığı bir şeyi günlüğe yazar. Fotoğraflar "ekler" ile sohbet eklerinden gelir.',
     inputSchema: _obj({
       'defter': {'type': 'string', 'enum': ['ders_notu', 'gunluk']},
       'ders': {'type': 'string', 'description': _dersAciklama},
@@ -393,7 +393,7 @@ final List<ClaudeToolDef> kocAracTanimlari = [
   ),
   ClaudeToolDef(
     name: 'not_duzenle',
-    description: 'Bir ders notunun ya da günlük notunun yazısını değiştirir. Ahmet\'in yazdığını silme: ya istediği '
+    description: 'Bir ders notunun ya da günlük notunun yazısını değiştirir. Öğrencinin yazdığını silme: ya istediği '
         'düzeltmeyi yap ya da sona ekle.',
     inputSchema: _obj({
       'tablo': {'type': 'string', 'enum': ['study_notes', 'anlik_notes']},

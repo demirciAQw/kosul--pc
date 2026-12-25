@@ -12,7 +12,7 @@ import '../domain/koc_bilgi_aktar.dart';
 import '../domain/koc_cizelge.dart';
 import '../koc_providers.dart';
 
-/// "Koçun bildikleri": bilgi deposunun Ahmet'e görünen yüzü. Yanlış ya da eski değeri işaretler
+/// "Koçun bildikleri": bilgi deposunun öğrenciye görünen yüzü. Yanlış ya da eski değeri işaretler
 /// (satır silinmez, geri alınır) ve depoyu düz dosya (JSONL) olarak dışa aktarır.
 class BilgiDeposuScreen extends ConsumerWidget {
   const BilgiDeposuScreen({super.key});

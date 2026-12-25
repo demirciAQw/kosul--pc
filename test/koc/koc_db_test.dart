@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/core/database/koc_tables.dart';
+import 'package:kocum/core/ledger/ledger_service.dart';
 import 'package:kocum/core/ledger/ledger_triggers.dart';
 import 'package:kocum/features/question_bank/data/question_card_repository_impl.dart';
 import 'package:kocum/features/question_bank/domain/question_card.dart';
@@ -22,8 +23,8 @@ Future<Set<String>> _names(AppDatabase d, String type) async =>
     {for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = '$type'").get()) r.read<String>('name')};
 
 void main() {
-  test('şema sürümü 29 ve tek sabit', () async {
-    expect(AppDatabase.kSchemaVersion, 29);
+  test('şema sürümü 30 ve tek sabit', () async {
+    expect(AppDatabase.kSchemaVersion, 30);
     final d = await _open();
     expect(d.schemaVersion, AppDatabase.kSchemaVersion);
     expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
@@ -41,6 +42,45 @@ void main() {
       final pk = [for (final r in await d.customSelect('PRAGMA table_info($t)').get()) if (r.read<int>('pk') > 0) r.read<String>('name')];
       expect(pk, ['id'], reason: t);
     }
+  });
+
+  test('v29 -> v30: kişi adıyla yazılmış etiketler adsız olur; veri, defter ve geri alma bozulmaz', () async {
+    final dir = await Directory.systemTemp.createTemp('koc_goc30');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/k.sqlite');
+    var d = AppDatabase(NativeDatabase(file));
+    await d.customSelect('SELECT 1').get();
+    for (final (id, rol) in [('s1', 'veli'), ('s2', 'koc'), ('s3', 'ikinci_gorus')]) {
+      await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: id, rol: rol, metin: 'veli dedi ki $id', createdAt: _t));
+    }
+    for (final (id, kaynak) in [('b1', 'veli_dedi'), ('b2', 'dosya'), ('b3', 'cikarim')]) {
+      await d.into(d.kocBilgiler).insert(
+          KocBilgilerCompanion.insert(id: id, tur: 'okul', konu: 'Okul', alan: id, deger: 'var', kaynak: kaynak, createdAt: _t, updatedAt: _t));
+    }
+    for (final (id, kaynak) in [('c1', 'veli_dedi'), ('c2', 'oturum')]) {
+      await d.into(d.kocCizelge).insert(KocCizelgeCompanion.insert(id: id, baslangic: 1, tur: 'uyku', kaynak: Value(kaynak), createdAt: 1));
+    }
+    final defterOnce = (await d.select(d.degisiklikler).get()).length;
+    await d.customStatement('PRAGMA user_version = 29');
+    await d.close();
+
+    d = AppDatabase(NativeDatabase(file));
+    addTearDown(d.close);
+    expect({for (final r in await d.select(d.kocSohbet).get()) r.id: (r.rol, r.metin)},
+        {'s1': ('ogrenci', 'veli dedi ki s1'), 's2': ('koc', 'veli dedi ki s2'), 's3': ('ikinci_gorus', 'veli dedi ki s3')});
+    expect({for (final r in await d.select(d.kocBilgiler).get()) r.id: r.kaynak}, {'b1': 'ogrenci_dedi', 'b2': 'dosya', 'b3': 'cikarim'});
+    expect({for (final r in await d.select(d.kocCizelge).get()) r.id: r.kaynak}, {'c1': 'ogrenci_dedi', 'c2': 'oturum'});
+    final defter = await d.select(d.degisiklikler).get();
+    expect(defter, hasLength(defterOnce)); // göç bir düzenleme sayılmaz
+    expect([for (final x in defter) x.yeni ?? ''].join(), allOf(isNot(contains('veli_dedi')), isNot(contains('"rol":"veli"')), contains('veli dedi ki s1')));
+
+    // Defterdeki satır yeni etiketle aynı: eski değişiklik çakışma saymadan geri alınır.
+    final defterServisi = LedgerService(d);
+    final b1 = defter.firstWhere((x) => x.satirId == 'b1');
+    expect(await defterServisi.undoChange(b1.id), UndoResult.done);
+    // Tetikleyiciler yeniden açık.
+    await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: 's4', rol: 'ogrenci', metin: 'yeni', createdAt: _t));
+    expect((await d.select(d.degisiklikler).get()).where((x) => x.satirId == 's4'), hasLength(1));
   });
 
   group('göç', () {
@@ -83,7 +123,7 @@ void main() {
       expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
       expect(await _names(d, 'index'), containsAll(['ix_koc_sohbet_zaman', 'ix_koc_gizli_tablo', 'ix_koc_okuma_zaman', 'ix_koc_bildirim_zaman']));
       // Tetikleyiciler baştan kurulmuş: yeni senkron tabloya yazı deftere düşer.
-      await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ahmet', metin: 'selam', createdAt: _t));
+      await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ogrenci', metin: 'selam', createdAt: _t));
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'koc_sohbet'").get(), hasLength(1));
       final satir = await d.select(d.kocSohbet).getSingle();
       expect(satir.kanal, 'ana');
@@ -93,7 +133,7 @@ void main() {
     }
 
     // v8.5–8.x yedeği (şema 11): yalnız o günün tabloları vardı; soru kartında PDF sütunları yoktu.
-    test('v11 -> v29 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
+    test('v11 -> v30 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
       final dir = await Directory.systemTemp.createTemp('koc_goc11');
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/k.sqlite');
@@ -143,13 +183,13 @@ void main() {
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'study_notes'").get(), isNotEmpty);
     });
 
-    test('v14 -> v29', () => migrate(14));
-    test('v22 -> v29', () => migrate(22));
-    test('v23 -> v29', () => migrate(23));
-    test('v24 -> v29', () => migrate(24));
-    test('v26 -> v29', () => migrate(26));
-    test('v27 -> v29', () => migrate(27));
-    test('v28 -> v29', () => migrate(28));
+    test('v14 -> v30', () => migrate(14));
+    test('v22 -> v30', () => migrate(22));
+    test('v23 -> v30', () => migrate(23));
+    test('v24 -> v30', () => migrate(24));
+    test('v26 -> v30', () => migrate(26));
+    test('v27 -> v30', () => migrate(27));
+    test('v28 -> v30', () => migrate(28));
   });
 
   test('tetikleyici: senkron koç tablolarında var, yerel tablolarda yok', () async {
@@ -164,11 +204,11 @@ void main() {
     expect(ledgerExcludedTables, containsAll(kocLocalTables));
     expect(ledgerExcludedTables.intersection(kocSyncTables), isEmpty);
 
-    await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ahmet', metin: 'a', createdAt: _t));
+    await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ogrenci', metin: 'a', createdAt: _t));
     await d.into(d.kocHakkimda).insert(KocHakkimdaCompanion.insert(id: 'h1', metin: 'b', createdAt: _t, updatedAt: _t));
     await d.into(d.kocKanallar).insert(KocKanallarCompanion.insert(id: 'k1', baslik: 'Matematik', createdAt: _t, updatedAt: _t));
     await d.into(d.kocGizli).insert(KocGizliCompanion.insert(id: 'anlik_notes:x', tablo: 'anlik_notes', satirId: 'x', createdAt: _t));
-    await d.into(d.kocBilgiler).insert(KocBilgilerCompanion.insert(id: 'bg1', tur: 'okul', konu: 'Okul', alan: 'etüt', deger: 'var', kaynak: 'ahmet_dedi', createdAt: _t, updatedAt: _t));
+    await d.into(d.kocBilgiler).insert(KocBilgilerCompanion.insert(id: 'bg1', tur: 'okul', konu: 'Okul', alan: 'etüt', deger: 'var', kaynak: 'ogrenci_dedi', createdAt: _t, updatedAt: _t));
     await d.into(d.kocKullanim).insert(KocKullanimCompanion.insert(id: '2026-11-29'));
     await d.into(d.kocOkumaGunlugu).insert(KocOkumaGunluguCompanion.insert(id: 'o1', zaman: 1, kanal: 'cli', komut: 'ozet'));
     await d.into(d.kocBildirimler).insert(KocBildirimlerCompanion.insert(id: 'b1', bildirimNo: 5200, sablon: 'x', metin: 'y', zaman: 1));

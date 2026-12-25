@@ -215,7 +215,7 @@ class KocBildirimServisi {
     await _sohbet.ekle(rol: 'koc', metin: sabitSablonMetni(b.sablon) ?? b.metin, kaynak: 'bildirim', bildirimId: id, zaman: b.zaman, id: 'b-$id', yoksaEkle: true);
   }
 
-  /// Ahmet sohbete yazdı: bugünkü cevapsız koç mesajları `cevaplandi` olur (önce zamanı geçen
+  /// Öğrenci sohbete yazdı: bugünkü cevapsız koç mesajları `cevaplandi` olur (önce zamanı geçen
   /// "planli" satırlar gönderilmiş sayılır).
   Future<void> cevapIsle(DateTime simdi) async {
     await kocCevapIsle(_bildirimler, simdi);

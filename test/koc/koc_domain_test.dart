@@ -180,13 +180,13 @@ void main() {
   });
 
   group('sistem istemi', () {
-    test('iki paragraf, gizli çizelge amacı, Ahmet, ≥600 token, tarih/değişken yok', () {
+    test('iki paragraf, gizli çizelge amacı, öğrenci, ≥600 token, tarih/değişken yok', () {
       const genel = '**Konu dışı sorular.** YKS dışında bir şey sorarsa kısa ve doğru cevap ver, sonra şu an buna gerçekten ihtiyacı olup olmadığını tek cümleyle söyle '
           've çalışmaya ya da eksik kalan bilgiye dön. Sohbeti uzatmak senin işin değil. Gerçek arkadaşlarının yerini tutmazsın.';
-      const hakkimda = '**Hakkımda.** "Hakkımda" ekranı Ahmet\'in gördüğü ve onayladığı kalıcı olgular içindir';
+      const hakkimda = '**Hakkımda.** "Hakkımda" ekranı öğrencinin gördüğü ve onayladığı kalıcı olgular içindir';
       expect(kocSistemIstemi, contains(genel));
       expect(kocSistemIstemi, contains(hakkimda));
-      expect(kocSistemIstemi, contains('Ahmet'));
+      expect(kocSistemIstemi, isNot(matches(RegExp('Sen [A-ZÇĞİÖŞÜ][a-zçğıöşü]+\''))));
       expect(kocSistemIstemi, contains('## Asıl işin: gizli çizelge'));
       expect(kocSistemIstemi, isNot(contains('Sana yalnız Özet')));
       expect(tahminiToken(kocSistemIstemi), greaterThanOrEqualTo(sistemIstemiEnAzToken));
@@ -206,9 +206,9 @@ void main() {
 
     test('son 8 mesaj, gizli ve ikinci_gorus atılır, roller user/assistant', () {
       final gecmis = [
-        for (var i = 0; i < 12; i++) m('m$i', i.isEven ? 'ahmet' : 'koc', i),
+        for (var i = 0; i < 12; i++) m('m$i', i.isEven ? 'ogrenci' : 'koc', i),
         m('ikinci', 'ikinci_gorus', 20),
-        m('gizli', 'ahmet', 21),
+        m('gizli', 'ogrenci', 21),
       ];
       final r = kocIstekKur(gecmis: gecmis, ozet: 'ÖZET', gizli: const GizliKume({'koc_sohbet:gizli', 'koc_sohbet:m10'}));
       // m10 gizli: son 8 = m3..m11 arası uygun olanlar -> m4..m11 (m10 yok) + yeniden birleşme.
@@ -228,26 +228,26 @@ void main() {
     test('ardışık aynı roller birleşir; baştaki koç ve sondaki koç mesajı atılır', () {
       final r = kocIstekKur(gecmis: [
         m('a', 'koc', 0),
-        m('b', 'ahmet', 1),
-        m('c', 'ahmet', 2),
+        m('b', 'ogrenci', 1),
+        m('c', 'ogrenci', 2),
         m('d', 'koc', 3),
-        m('e', 'ahmet', 4),
+        m('e', 'ogrenci', 4),
         m('f', 'koc', 5),
       ], ozet: 'o');
       expect([for (final t in r.mesajlar) t.rol], ['user', 'assistant', 'user']);
       expect(r.mesajlar.first.metin, 'b metni\n\nc metni');
     });
 
-    test('gizli Ahmet mesajının ardından gelen koç yanıtı(ları) da istekten atılır', () {
+    test('gizli öğrenci mesajının ardından gelen koç yanıtı(ları) da istekten atılır', () {
       final r = kocIstekKur(gecmis: [
-        m('a', 'ahmet', 0),
+        m('a', 'ogrenci', 0),
         m('b', 'koc', 1),
-        m('g', 'ahmet', 2), // gizli
+        m('g', 'ogrenci', 2), // gizli
         m('gy1', 'koc', 3),
         m('gy2', 'koc', 4),
-        m('d', 'ahmet', 5),
+        m('d', 'ogrenci', 5),
         m('e', 'koc', 6),
-        m('f', 'ahmet', 7),
+        m('f', 'ogrenci', 7),
       ], ozet: 'o', gizli: const GizliKume({'koc_sohbet:g'}));
       final metin = r.mesajlar.map((t) => t.metin).join('|');
       expect(metin, isNot(contains('g metni')));
@@ -257,7 +257,7 @@ void main() {
       expect(metin, contains('e metni'));
     });
 
-    test('hiç Ahmet mesajı yoksa mesaj listesi boş; gizli Hakkımda ve ek bağlam', () {
+    test('hiç öğrenci mesajı yoksa mesaj listesi boş; gizli Hakkımda ve ek bağlam', () {
       final r = kocIstekKur(
         gecmis: [m('a', 'koc', 0)],
         ozet: 'o',

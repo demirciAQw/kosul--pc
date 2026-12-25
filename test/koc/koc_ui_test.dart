@@ -303,7 +303,7 @@ void main() {
   uiTest('Koçun bildikleri: çelişen iki değer görünür, yanlış işaretlenen listeden düşer, silinmez', (t) async {
     final depo = KocBilgiDeposu(db);
     for (final deger in ['klasik', 'test']) {
-      await t.runAsync(() => depo.ekle(tur: BilgiTuru.ogretmen, konu: 'Fizik öğretmeni', alan: 'sınav tipi', deger: deger, kaynak: BilgiKaynagi.ahmetDedi));
+      await t.runAsync(() => depo.ekle(tur: BilgiTuru.ogretmen, konu: 'Fizik öğretmeni', alan: 'sınav tipi', deger: deger, kaynak: BilgiKaynagi.ogrenciDedi));
     }
     await t.pumpWidget(ProviderScope(overrides: overrides().cast(), child: const MaterialApp(home: BilgiDeposuScreen())));
     await settle(t);
@@ -327,7 +327,7 @@ class KocSohbetDeposuHelper {
   final AppDatabase db;
   Future<String> ekle({DateTime? zaman}) async {
     final id = 'm${DateTime.now().microsecondsSinceEpoch}${zaman?.microsecond ?? 0}';
-    await db.into(db.kocSohbet).insert(KocSohbetCompanion.insert(id: id, rol: 'ahmet', metin: 'eski mesaj', createdAt: zaman ?? DateTime.now()));
+    await db.into(db.kocSohbet).insert(KocSohbetCompanion.insert(id: id, rol: 'ogrenci', metin: 'eski mesaj', createdAt: zaman ?? DateTime.now()));
     return id;
   }
 }

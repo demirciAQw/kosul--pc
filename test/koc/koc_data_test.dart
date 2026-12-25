@@ -116,7 +116,7 @@ void main() {
       await d.into(d.inkPageText).insert(InkPageTextCompanion.insert(id: 'p1', pageId: 'sayfa1', body: const Value('Isı ve sıcaklık notları'), recognizedAt: simdi, createdAt: simdi, updatedAt: simdi));
       await d.into(d.inkPageText).insert(InkPageTextCompanion.insert(id: 'p2', pageId: 'sayfa2', body: const Value('ısı gizli sayfa'), recognizedAt: simdi, createdAt: simdi, updatedAt: simdi));
       final sohbet = KocSohbetDeposu(d, clock: () => simdi);
-      await sohbet.ekle(rol: 'ahmet', metin: 'Isı konusunu sordum');
+      await sohbet.ekle(rol: 'ogrenci', metin: 'Isı konusunu sordum');
       final gizliSohbet = await sohbet.ekle(rol: 'koc', metin: 'ısı gizli cevap');
       final g = KocGizliDeposu(d);
       await g.ekle('anlik_notes', 'a2');
@@ -200,9 +200,9 @@ void main() {
       final d = await _open();
       var t = DateTime(2026, 11, 29, 9);
       final s = KocSohbetDeposu(d, clock: () => t = t.add(const Duration(minutes: 1)));
-      await s.ekle(rol: 'ahmet', metin: 'bir');
+      await s.ekle(rol: 'ogrenci', metin: 'bir');
       await s.ekle(rol: 'koc', metin: 'iki', kaynak: 'claude', model: 'claude-sonnet-5-5');
-      final son = await s.ekle(rol: 'ahmet', metin: 'üç');
+      final son = await s.ekle(rol: 'ogrenci', metin: 'üç');
       expect((await s.hepsi()).map((m) => m.metin), ['bir', 'iki', 'üç']);
       expect((await s.hepsi(son: 2)).map((m) => m.metin), ['iki', 'üç']);
       expect((await s.hepsi())[1].model, 'claude-sonnet-5-5');

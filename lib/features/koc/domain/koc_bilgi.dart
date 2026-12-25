@@ -43,7 +43,7 @@ enum BilgiTuru {
 
 /// Bilginin nereden geldiği.
 enum BilgiKaynagi {
-  ahmetDedi('ahmet_dedi', 'Ahmet söyledi'),
+  ogrenciDedi('ogrenci_dedi', 'Öğrenci söyledi'),
   dosya('dosya', 'dosyadan'),
   uygulama('uygulama', 'uygulama kaydı'),
   cikarim('cikarim', 'koçun tahmini');
@@ -120,7 +120,7 @@ class BilgiGozlemi {
   /// Dosyadan geldiyse dosyanın yolu (`koc/…`).
   final String? yol;
 
-  /// Hangi Ahmet mesajının turunda yazıldı. O mesaj koçtan gizlenirse bilgi de gizlenir.
+  /// Hangi öğrenci mesajının turunda yazıldı. O mesaj koçtan gizlenirse bilgi de gizlenir.
   final String? mesajId;
   final BilgiDurumu durum;
 
@@ -169,7 +169,7 @@ class BilgiAlani {
   String get aramaMetni => normalizeTr('${tur.ad} $konu $alan ${degerler.map((d) => d.deger).join(' ')}');
 }
 
-/// Güven kuralı. Ahmet'in tek sözü de tek başına güçlü değildir:
+/// Güven kuralı. Öğrencinin tek sözü de tek başına güçlü değildir:
 /// - 3 güçlü: iki ayrı TÜR kaynak aynı şeyi söylüyor ya da bilgi en az 3 ayrı günde geldi.
 /// - 2 orta: dosyada ya da uygulama kaydında var ya da 2 ayrı günde geldi.
 /// - 1 zayıf: tek söz ya da yalnız koçun tahmini. Tahmin kanıt sayılmaz, güveni artırmaz.
