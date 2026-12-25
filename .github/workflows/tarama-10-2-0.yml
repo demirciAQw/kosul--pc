@@ -1,0 +1,50 @@
+# "Koçum (deneme)" 10.2.0 APK'sının (Actions run 51650180187) içinde sıkıntılı bilgi arar.
+# HİÇBİR ŞEY YAYINLAMAZ (yalnız okuma izni). Günlüğe gizli değer yazılmaz, yalnız tür ve yer.
+name: Deneme APK taramasi 10.2.0
+
+on:
+  push:
+    branches: [koc-hizli]
+    paths: ['.github/workflows/tarama-10-2-0.yml', 'tool/apk_bilgi_tara.py']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  tara:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KAYNAK_RUN: '51650180187'
+      KAYNAK_SHA: 6754323981e342c697202edce658d80542de2475
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kaynak derlemeyi dogrula
+        run: |
+          SONUC="$(gh api "repos/${{ github.repository }}/actions/runs/$KAYNAK_RUN" --jq '.head_sha + " " + .conclusion')"
+          [ "$SONUC" = "$KAYNAK_SHA success" ] || { echo "::error::Kaynak derleme beklenen degil: $SONUC"; exit 1; }
+
+      - name: Deneme APK'sini indir
+        uses: actions/download-artifact@v4
+        with:
+          name: kocum-deneme-yanyana-apk
+          run-id: ${{ env.KAYNAK_RUN }}
+          github-token: ${{ github.token }}
+          path: apk
+
+      - name: Paket, surum ve imza
+        run: |
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          "${BT}aapt2" dump badging apk/app-release.apk | grep -E "^package:|^application-label:|^application-debuggable"
+          "${BT}apksigner" verify --print-certs apk/app-release.apk | grep -i "certificate DN"
+
+      - name: API anahtari taramasi
+        run: |
+          python3 tool/apk_anahtar_tara_test.py
+          python3 tool/apk_anahtar_tara.py apk/app-release.apk
+
+      - name: Sikintili bilgi taramasi
+        run: python3 tool/apk_bilgi_tara.py apk/app-release.apk .
