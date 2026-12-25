@@ -1,0 +1,68 @@
+# "Koçum (deneme)" 10.2.0 APK'sını (Actions run 51731713297) herkese açık bir ön sürüm olarak
+# Releases'e koyar. Yeniden DERLEMEZ: taranan dosyanın aynısını (sha256) o çalışmadan alır.
+# Yalnız bu dosya bu dalda değişince çalışır.
+name: Deneme APK yayini 10.2.0
+
+on:
+  push:
+    branches: [koc-hizli]
+    paths: ['.github/workflows/deneme-yayin-10-2-0.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KAYNAK_RUN: '51731713297'
+      KAYNAK_SHA: 012c61f83cecee5a5c40ec61ea84a3a53025891b
+      # Tarama calismasinda (51732867491) temiz cikan dosya
+      TARANAN_SHA256: b09983ae9c5814e9b89f6df791e11f81b2ece26ef18df56c1c7e1952e83f0549
+      ETIKET: v10.2.0-deneme-26
+      APK: kocum-deneme-10.2.0.apk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kaynak derlemeyi dogrula
+        run: |
+          SONUC="$(gh api "repos/${{ github.repository }}/actions/runs/$KAYNAK_RUN" --jq '.head_sha + " " + .conclusion')"
+          [ "$SONUC" = "$KAYNAK_SHA success" ] || { echo "::error::Kaynak derleme beklenen degil: $SONUC"; exit 1; }
+
+      - name: Deneme APK'sini indir
+        uses: actions/download-artifact@v4
+        with:
+          name: kocum-deneme-yanyana-apk
+          run-id: ${{ env.KAYNAK_RUN }}
+          github-token: ${{ github.token }}
+          path: apk
+
+      - name: Taranan dosyanin aynisi mi
+        run: |
+          mv apk/app-release.apk "$APK"
+          echo "$TARANAN_SHA256  $APK" | sha256sum -c -
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$AAPT2" dump badging "$APK" > bilgi.txt
+          grep -E "^package:|^application-label:" bilgi.txt
+          grep -q "^package: name='com.kocum.kocum.gece' .*versionName='10.2.0'" bilgi.txt || { echo "::error::deneme paketi degil"; exit 1; }
+          python3 tool/apk_anahtar_tara.py "$APK"
+
+      - name: On surumu olustur
+        run: |
+          gh release create "$ETIKET" "$APK" \
+            --repo "${{ github.repository }}" \
+            --target "$KAYNAK_SHA" \
+            --prerelease \
+            --title "Koçum (deneme) 10.2.0" \
+            --notes "Deneme sürümü: \"Koçum (deneme)\" adıyla ayrı kurulur, asıl Koçum'a ve verisine dokunmaz. Yenilikler: koç cevap yazarken uygulamadan çıkılınca cevap yarıda kalmaz, koç daha az bekletir. 700 test geçti, telefonda henüz denenmedi. Önceki \"Koçum (deneme)\" kuruluysa üstüne kurulmaz: önce yedek al, eskisini kaldır, sonra kur. Dosyada API anahtarı yoktur; anahtar uygulamada girilir."
+
+      - name: Baglanti girissiz aciliyor mu
+        env:
+          GH_TOKEN: ''
+        run: |
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o inen.apk "https://github.com/${{ github.repository }}/releases/download/$ETIKET/$APK"
+          echo "$TARANAN_SHA256  inen.apk" | sha256sum -c -
+          stat -c '%s bayt' inen.apk
