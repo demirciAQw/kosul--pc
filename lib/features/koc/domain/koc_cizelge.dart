@@ -33,7 +33,7 @@ enum CizelgeTuru {
 
 /// Bloğun nereden geldiği. Öğrencinin sözü tek başına "kesin" değildir.
 enum CizelgeKaynagi {
-  ogrenciDedi('ogrenci_dedi', 'Öğrenci söyledi'),
+  ogrenciDedi('ogrenci_dedi', 'öğrenci söyledi'),
   oturum('oturum', 'uygulamadaki oturum'),
   takvim('takvim', 'takvim planı'),
   ekran('ekran', 'ekran süresi'),

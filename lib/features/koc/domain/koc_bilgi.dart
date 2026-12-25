@@ -43,7 +43,7 @@ enum BilgiTuru {
 
 /// Bilginin nereden geldiği.
 enum BilgiKaynagi {
-  ogrenciDedi('ogrenci_dedi', 'Öğrenci söyledi'),
+  ogrenciDedi('ogrenci_dedi', 'öğrenci söyledi'),
   dosya('dosya', 'dosyadan'),
   uygulama('uygulama', 'uygulama kaydı'),
   cikarim('cikarim', 'koçun tahmini');
