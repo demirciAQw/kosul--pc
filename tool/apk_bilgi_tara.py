@@ -108,10 +108,15 @@ def main(yol, depo):
     print(f"Taranan: {say['dosya']} dosya, {say['bayt']} bayt (açılmış).")
     for bolum, c in ayrinti.items():
         print(f'== {bolum} ({len(c)})')
-        for k, n in sorted(c.items())[:150]:
+        for k, n in sorted(c.items())[:400]:
             print(f'   {k} x{n}')
     if not ayrinti['BULGU']:
         print('Gizli anahtar, şifre, telefon ya da IBAN biçiminde bir şey bulunmadı.')
+    print(f'== UZUN DİZGİ BİÇİMLERİ ({len(uzunlar)}) harf a, rakam 9; değer yazılmaz')
+    for m in sorted(uzunlar):
+        t = m.decode()
+        tur = 'onaltılık' if re.fullmatch(r'[0-9a-fA-F]+', t) else 'karışık'
+        print(f"   {ozet(m)[:10]} {len(t)} {tur} {re.sub('[0-9]', '9', re.sub('[A-Za-z]', 'a', t))[:90]}")
     for etiket, kume in (('UZUN', uzunlar), ('KELIME', kelimeler)):
         o = sorted(ozet(k)[:10] for k in kume)
         print(f'== {etiket} OZETLERI {len(o)}')
