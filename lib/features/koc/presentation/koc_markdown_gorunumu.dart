@@ -53,6 +53,12 @@ class _KocMarkdownState extends State<KocMarkdown> {
         ),
       );
 
+  /// Yazılmakta olan metnin ucu. Yazı değil şekildir: her telefonun yazı tipinde bulunmayabilir.
+  static WidgetSpan _imlec(ColorScheme cs) => WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: Container(margin: const EdgeInsets.only(left: 4), width: 10, height: 10, decoration: BoxDecoration(color: cs.primary, shape: BoxShape.circle)),
+      );
+
   TextSpan _span(List<MdParca> l, TextStyle stil, {bool imlec = false}) {
     final cs = Theme.of(context).colorScheme;
     return TextSpan(style: stil, children: [
@@ -69,7 +75,7 @@ class _KocMarkdownState extends State<KocMarkdown> {
             decoration: p.cizili ? TextDecoration.lineThrough : (p.baglanti == null ? null : TextDecoration.underline),
           ),
         ),
-      if (imlec) TextSpan(text: ' ▍', style: TextStyle(color: cs.primary)),
+      if (imlec) _imlec(cs),
     ]);
   }
 
@@ -121,7 +127,7 @@ class _KocMarkdownState extends State<KocMarkdown> {
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              child: Text(metin + (imlec ? ' ▍' : ''), style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace', height: 1.4)),
+              child: Text.rich(TextSpan(text: metin, children: [if (imlec) _imlec(cs)]), style: theme.textTheme.bodyMedium?.copyWith(fontFamily: 'monospace', height: 1.4)),
             ),
           ]),
         );
@@ -148,7 +154,7 @@ class _KocMarkdownState extends State<KocMarkdown> {
 
   @override
   Widget build(BuildContext context) {
-    if (_bloklar.isEmpty) return Text(widget.akan ? '▍' : '', style: TextStyle(color: Theme.of(context).colorScheme.primary));
+    if (_bloklar.isEmpty) return Text.rich(TextSpan(children: [if (widget.akan) _imlec(Theme.of(context).colorScheme)]));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       for (final (i, b) in _bloklar.indexed) ...[
         if (i > 0) SizedBox(height: b is MdMadde && _bloklar[i - 1] is MdMadde ? 4 : (b is MdBaslik ? 14 : 10)),

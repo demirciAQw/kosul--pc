@@ -93,7 +93,7 @@ void main() {
       await sahne(t, kap, tr);
       await settle();
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('cikti/$ad.png'));
-      unawaited(tr.akis.close()); // dinlenmeyen akış kapanışını bitirmez: beklenmez
+      kap.read(kocSohbetDenetleyiciProvider.notifier).durdur();
       await settle();
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(seconds: 3));
