@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show File;
 import 'dart:ui' show PlatformDispatcher;
 
@@ -24,11 +25,17 @@ import 'data/koc_cizelge_deposu.dart';
 import 'data/koc_dosya_deposu.dart';
 import 'data/koc_kanal_deposu.dart';
 import 'data/koc_mesaj_cesitlendirici.dart';
+import 'data/koc_proje_deposu.dart';
+import 'data/koc_sohbet_bakimi.dart';
 import 'domain/koc_arac_tanimlari.dart';
 import 'domain/koc_bilgi.dart';
 import 'domain/koc_cizelge.dart';
 import 'domain/koc_dosya.dart';
 import 'domain/koc_hedef.dart';
+import 'domain/koc_proje.dart';
+import 'domain/koc_sohbet_baglami.dart';
+import 'domain/koc_sohbet_ozeti.dart';
+import 'domain/koc_zaman.dart';
 import 'domain/koc_v10_baglam.dart';
 import 'data/claude_coach_model.dart';
 import 'data/koc_araclari.dart';
@@ -49,6 +56,8 @@ import 'domain/koc_istek.dart';
 import 'domain/koc_kullanim.dart';
 import 'domain/koc_mesaj_ayarlari.dart';
 import 'domain/koc_mesaj_kurallari.dart';
+
+export 'domain/koc_istek.dart' show kocIslemKaynagi;
 
 /// Gizli kayıtlardan soru kartı kimlikleri (rapora girmesin).
 Set<String> kocGizliSoruKimlikleri(GizliKume? k) => {
@@ -71,6 +80,16 @@ final kocAraclariProvider = Provider.family<KocAraclari, bool>(
 
 final kocKanalDeposuProvider = Provider((ref) => KocKanalDeposu(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider)));
 final kocKanallarProvider = StreamProvider<List<KocKanal>>((ref) => ref.watch(kocKanalDeposuProvider).izle());
+final kocArsivKanallarProvider = StreamProvider.autoDispose<List<KocKanal>>((ref) => ref.watch(kocKanalDeposuProvider).izle(arsivli: true));
+
+/// Her sohbetin son mesajı (liste için; ana kanal dahil).
+final kocSohbetSonlariProvider = StreamProvider.autoDispose<Map<String, KocSohbetSonu>>((ref) => ref.watch(kocSohbetDeposuProvider).sonlariIzle());
+
+final kocProjeDeposuProvider = Provider((ref) => KocProjeDeposu(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider)));
+
+/// Arşivlenenler dahil bütün projeler.
+final kocProjelerProvider = StreamProvider<List<KocProje>>((ref) => ref.watch(kocProjeDeposuProvider).izle());
+
 final kocHedefDeposuProvider = Provider((ref) => KocHedefDeposu(ref.watch(appDatabaseProvider)));
 final kocHedefProvider = StreamProvider<KocHedef>((ref) => ref.watch(kocHedefDeposuProvider).izle());
 
@@ -84,10 +103,66 @@ class KocAktifKanal extends Notifier<String> {
 
 final kocAktifKanalProvider = NotifierProvider<KocAktifKanal, String>(KocAktifKanal.new);
 
-/// Açık kanalın mesajları.
-final kocSohbetProvider = StreamProvider<List<KocMesaj>>(
-  (ref) => ref.watch(kocSohbetDeposuProvider).izle(kanal: ref.watch(kocAktifKanalProvider)),
-);
+/// Ekranda bir kerede yüklenen mesaj sayısı; yukarı kaydırdıkça bu kadar daha gelir.
+const kocSayfaBoyu = 60;
+
+/// Açık kanalda yüklenen en yeni mesaj sayısı. Kanal değişince başa döner.
+class KocYuklenen extends Notifier<int> {
+  @override
+  int build() {
+    ref.watch(kocAktifKanalProvider);
+    return kocSayfaBoyu;
+  }
+
+  void dahaFazla() => state += kocSayfaBoyu;
+
+  /// Aranan mesaj görünsün diye en az [n] mesaj yüklenir.
+  void enAz(int n) => state = n > state ? n : state;
+}
+
+final kocYuklenenProvider = NotifierProvider<KocYuklenen, int>(KocYuklenen.new);
+
+/// Açık kanalın yüklenmiş mesajları.
+final kocSohbetProvider = StreamProvider<List<KocMesaj>>((ref) {
+  final kanal = ref.watch(kocAktifKanalProvider);
+  if (yeniKanalMi(kanal)) return Stream.value(const []);
+  return ref.watch(kocSohbetDeposuProvider).izle(kanal: kanal, son: ref.watch(kocYuklenenProvider));
+});
+
+/// Bütün sohbetlerin son mesajları (Ayarlar: bugünkü sohbet süresi).
+final kocSonMesajlarProvider = StreamProvider.autoDispose<List<KocMesaj>>((ref) => ref.watch(kocSohbetDeposuProvider).izle(kanal: null, son: 300));
+
+/// Yazma alanının sohbet başına taslağı (uygulama açık kaldıkça durur).
+class KocTaslak {
+  const KocTaslak({this.metin = '', this.ekler = const []});
+  final String metin;
+  final List<String> ekler;
+  bool get bos => metin.trim().isEmpty && ekler.isEmpty;
+}
+
+final kocTaslaklarProvider = Provider<Map<String, KocTaslak>>((ref) => {});
+
+/// Düzenlenen mesaj (yazma alanı onun metnini gösterir).
+class KocDuzenlenen extends Notifier<KocMesaj?> {
+  @override
+  KocMesaj? build() {
+    ref.watch(kocAktifKanalProvider);
+    return null;
+  }
+
+  void sec(KocMesaj? m) => state = m;
+}
+
+final kocDuzenlenenProvider = NotifierProvider<KocDuzenlenen, KocMesaj?>(KocDuzenlenen.new);
+
+/// Aramadan seçilen mesaj: sohbet ekranı oraya gider ve seçimi boşaltır.
+class KocHedefMesaj extends Notifier<KocMesaj?> {
+  @override
+  KocMesaj? build() => null;
+  void sec(KocMesaj? m) => state = m;
+}
+
+final kocHedefMesajProvider = NotifierProvider<KocHedefMesaj, KocMesaj?>(KocHedefMesaj.new);
 
 /// Koçun araçlarını çalıştıran nesne (koç yazdıklarını `claude` kaynağıyla deftere geçirir).
 final kocAracYurutucuProvider = Provider<KocAracYurutucu>((ref) => KocAracYurutucu(
@@ -102,10 +177,12 @@ final kocAracYurutucuProvider = Provider<KocAracYurutucu>((ref) => KocAracYurutu
       sorular: ref.watch(questionCardRepositoryProvider),
       notlar: ref.watch(noteRepositoryProvider),
       bilgi: ref.watch(kocBilgiDeposuProvider),
+      projeler: ref.watch(kocProjeDeposuProvider),
       medya: _medyaVarsa(ref),
       clock: ref.watch(clockProvider),
       ids: ref.watch(idGeneratorProvider),
     ));
+
 /// Fotoğraf deposu `main()` içinde verilir; verilmemişse (testler) fotoğraflı araçlar hata döner.
 MediaStorage? _medyaVarsa(Ref ref) {
   try {
@@ -186,6 +263,15 @@ final kocMesajCesitlendiriciProvider = Provider((ref) => KocMesajCesitlendirici(
       db: ref.watch(appDatabaseProvider),
       haiku: ClaudeHaikuIstemcisi(client: ref.watch(claudeClientProvider), anahtar: ref.watch(claudeAnahtarOkuyucuProvider)),
       clock: ref.watch(clockProvider),
+    ));
+
+final kocOzetDeposuProvider = Provider((ref) => KocOzetDeposu(ref.watch(appDatabaseProvider)));
+
+/// Tur bittikten sonra çalışan özet ve ad bakımı (null: çalışmaz).
+final kocSohbetBakimiProvider = Provider<KocSohbetBakimi?>((ref) => KocSohbetBakimi(
+      ozetler: ref.watch(kocOzetDeposuProvider),
+      kanallar: ref.watch(kocKanalDeposuProvider),
+      haiku: ClaudeHaikuIstemcisi(client: ref.watch(claudeClientProvider), anahtar: ref.watch(claudeAnahtarOkuyucuProvider)),
     ));
 
 /// Koç mesajlarını yeniden planlar (Android + hata yutulur: planlama uygulamayı bozmaz).
@@ -285,8 +371,15 @@ final ikinciGorusModelProvider = Provider<CoachModel>((ref) {
 typedef KocSure = ({Duration hazirlik, Duration? ilkYazi, Duration toplam, int istek});
 
 class KocSohbetDurumu {
-  const KocSohbetDurumu({this.gonderiyor = false, this.akan = '', this.hata, this.oneriler = const [], this.hazirOturum, this.hazirKanal, this.adim, this.yenidenDenenir = false, this.sure});
+  const KocSohbetDurumu({this.gonderiyor = false, this.akan = '', this.hata, this.oneriler = const [], this.hazirOturum, this.hazirKanal, this.adim, this.yenidenDenenir = false, this.sure, this.kanal, this.gizlenen = const {}, this.durduruluyor = false});
   final bool gonderiyor;
+
+  /// Süren (ya da hata veren) turun sohbeti: akan yazı ve hata yalnız orada görünür.
+  final String? kanal;
+
+  /// Cevap yeniden yazılırken ekranda gösterilmeyen eski mesajlar (yenisi gelince silinir).
+  final Set<String> gizlenen;
+  final bool durduruluyor;
 
   /// Son cevabın ölçülen süreleri (Ayarlar > Koç gösterir).
   final KocSure? sure;
@@ -318,10 +411,16 @@ class KocSohbetDurumu {
     String? Function()? adim,
     bool? yenidenDenenir,
     KocSure? sure,
+    String? kanal,
+    Set<String>? gizlenen,
+    bool? durduruluyor,
   }) =>
       KocSohbetDurumu(
         adim: adim != null ? adim() : this.adim,
         sure: sure ?? this.sure,
+        kanal: kanal ?? this.kanal,
+        gizlenen: gizlenen ?? this.gizlenen,
+        durduruluyor: durduruluyor ?? this.durduruluyor,
         yenidenDenenir: yenidenDenenir ?? this.yenidenDenenir,
         gonderiyor: gonderiyor ?? this.gonderiyor,
         akan: akan ?? this.akan,
@@ -366,6 +465,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final gorunurEkler = {
       for (final m in await ref.read(kocSohbetDeposuProvider).hepsi(kanal: null))
         if (m.ekler.isNotEmpty && !gizli.gizliMi('koc_sohbet', m.id)) ...m.ekler,
+      for (final p in await ref.read(kocProjeDeposuProvider).hepsi())
+        if (!p.arsiv) ...p.dosyalar,
     };
     final islenmemis = [
       for (final d in (await ref.read(kocDosyaDeposuProvider).hepsi()).values)
@@ -383,7 +484,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   }
 
   /// Koçum 10 bağlamı: şu an, hedef, takvim, yapılacaklar, kitaplar, bilgi deposu.
-  Future<String> _v10Baglam(String mesaj) async {
+  Future<String> _v10Baglam(String mesaj, {required String sohbetZamani, required String kanal}) async {
     final kitaplar = await ref.read(libraryRepositoryProvider).watchLibrary().first;
     final simdi = ref.read(clockProvider)();
     final cizelgeDeposu = ref.read(kocCizelgeDeposuProvider);
@@ -391,7 +492,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     // Oturumlar ve ekran süresi çizelgeye kendiliğinden girer (tekrar okununca kopya olmaz).
     await cizelgeDeposu.kayitlardanDoldur(bas: simdi.subtract(const Duration(hours: 48)));
     final takvim = await ref.read(takvimDeposuProvider).hepsi();
-    return kocV10Baglami(
+    final v10 = kocV10Baglami(
+      sohbetZamani: sohbetZamani,
       simdi: simdi,
       takvim: takvim,
       bilgi: await _bilgiBaglami(mesaj, gizli, simdi, takvimBos: takvim.isEmpty),
@@ -409,10 +511,44 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       ], simdi),
       takipler: takipOzeti(await cizelgeDeposu.acikTakipler(), simdi),
     );
+    return [v10, await _sohbetBaglami(kanal, simdi, gizli)].where((s) => s.isNotEmpty).join('\n\n');
   }
 
-  /// Son kullanıcı turunun eklerini bloğa çevirir: fotoğraf, PDF ve düz metin içeriğiyle gider;
-  /// öbür türler yalnız saklıdır (koç adını ve türünü metinde görür). Yalnız bu tur: eskiler
+  /// Öbür sohbetlerin listesi ve son bir günün bildirimleri.
+  Future<String> _sohbetBaglami(String kanal, DateTime simdi, GizliKume gizli) async {
+    final sohbet = ref.read(kocSohbetDeposuProvider);
+    final sonlar = await sohbet.sonlar();
+    final projeler = {for (final p in await ref.read(kocProjeDeposuProvider).hepsi()) p.id: p.ad};
+    // Adı mesajdan türeyen bir sohbette gizli mesaj varsa adı da koça söylenmez.
+    final gizliKanallar = {
+      for (final m in await sohbet.hepsi(kanal: null))
+        if (gizli.gizliMi('koc_sohbet', m.id)) m.kanal,
+    };
+    final obur = <OburSohbet>[
+      if (kanal != anaKanal && sonlar[anaKanal] != null)
+        OburSohbet(kanal: anaKanal, ad: 'Ana kanal', zaman: sonlar[anaKanal]!.zaman, adet: sonlar[anaKanal]!.adet),
+      for (final k in await ref.read(kocKanalDeposuProvider).hepsi())
+        if (k.id != kanal && sonlar[k.id] != null)
+          OburSohbet(
+            kanal: k.id,
+            ad: gizliKanallar.contains(k.id) ? '(adı gizli)' : k.baslik,
+            zaman: sonlar[k.id]!.zaman,
+            adet: sonlar[k.id]!.adet,
+            proje: projeler[k.projeId],
+          ),
+    ];
+    final bildirimler = [
+      for (final b in await ref.read(kocBildirimDeposuProvider).sonGunler(gun: 1))
+        if (b.durum == 'gonderildi' && !saglikTurevSablonlari.contains(b.sablon) && !b.zaman.isAfter(simdi) && !gizli.gizliMi('koc_sohbet', 'b-${b.id}'))
+          SonBildirim(zaman: b.zaman, metin: sabitSablonMetni(b.sablon) ?? b.metin, cevaplandi: b.cevaplandi != null),
+    ];
+    return [oburSohbetMetni(obur, simdi), sonBildirimMetni(bildirimler.length > 3 ? bildirimler.sublist(bildirimler.length - 3) : bildirimler)]
+        .where((s) => s.isNotEmpty)
+        .join('\n\n');
+  }
+
+  /// Son kullanıcı turunun eklerini bloğa çevirir: fotoğraf, PDF, metin ve belgeler
+  /// içeriğiyle gider; öbür türler yalnız saklıdır (koç adını ve türünü metinde görür). Yalnız bu tur: eskiler
   /// metinde yol olarak kalır, koç gerekirse `dosya_ac` ile açar.
   /// [eksikYaz] false: eksik notu metinde zaten vardır (saklanan tur sürdürülürken).
   Future<List<KocTur>> _sonTuraEkleri(List<KocTur> turlar, Map<String, KocDosya> dosyalar, {bool eksikYaz = true}) async {
@@ -423,7 +559,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final eksik = <String>[];
     for (final e in turlar.last.ekler) {
       try {
-        final b = await kocEkYukle(medya.resolve(e), yol: e, ad: dosyalar[e]?.ad, eksik: eksik);
+        final b = await kocEkYukle(medya.resolve(e), yol: e, ad: dosyalar[e]?.ad, tur: dosyalar[e]?.tur, eksik: eksik);
         if (b != null) bloklar.add(b);
       } catch (_) {
         eksik.add('${dosyalar[e]?.ad ?? e.split('/').last}: okunamadı');
@@ -440,67 +576,169 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   void hazirOturumuKapat() => state = state.copyWith(hazirOturum: () => null, hazirKanal: () => null);
 
   /// Öğrenci bir mesaj yazdı. [ekBaglam] (G4: geç saat) sistemin değişen bloğuna girer.
-  /// [kanal] verilmezse açık kanal.
-  Future<void> gonder(String metin, {String? ekBaglam, String? kanal, List<String> ekler = const []}) async {
+  /// [kanal] verilmezse açık kanal; [yeniKanal] ise sohbet bu mesajla açılır.
+  /// [duzenlenen]: bu mesaj onun yerine geçer (eski mesaj ve ardındaki cevap silinir).
+  Future<void> gonder(String metin, {String? ekBaglam, String? kanal, List<String> ekler = const [], String? duzenlenen}) async {
     final t = metin.trim();
     if ((t.isEmpty && ekler.isEmpty) || state.gonderiyor) return;
     final String? aktif = ref.read(kocAktifKanalProvider);
-    final String k = kanal ?? aktif ?? anaKanal;
+    var k = kanal ?? aktif ?? anaKanal;
     final sohbet = ref.read(kocSohbetDeposuProvider);
     // Çift gönderim: bayrak İLK await'ten önce kurulur. Yeni mesaj, yarıda kalan turu bırakır.
-    _bekleyen = null;
-    _diskeBakildi = true;
-    _saat
-      ..reset()
-      ..start();
-    state = state.copyWith(gonderiyor: true, akan: '', hata: () => null, yenidenDenenir: false, adim: () => 'Düşünüyor…');
+    _turaBasla(k);
     try {
       await ref.read(kocBekleyenDeposuProvider)?.sil();
+      ({String kanal, String gecici})? adlanacak;
+      if (yeniKanalMi(k)) {
+        final gecici = sohbetBasligi(t, ekVar: ekler.isNotEmpty);
+        final id = await ref.read(kocKanalDeposuProvider).ekle(gecici, projeId: yeniKanalProjesi(k));
+        adlanacak = (kanal: id, gecici: gecici);
+        // Öğrenci bu arada başka sohbete geçtiyse oradan alınmaz.
+        final geciliyor = ref.read(kocAktifKanalProvider) == k;
+        k = id;
+        state = state.copyWith(kanal: id);
+        if (geciliyor) ref.read(kocAktifKanalProvider.notifier).sec(id);
+      }
+      if (duzenlenen != null) await _turuSil(k, duzenlenen);
       final mesaj = await sohbet.ekle(rol: 'ogrenci', metin: t, kanal: k, ekler: ekler);
       if (k != anaKanal) await ref.read(kocKanalDeposuProvider).dokun(k);
       // Koç mesajına cevap: bugünkü cevapsız bildirimler `cevaplandi` olur (yerel, istek yok).
       await kocCevapIsle(ref.read(kocBildirimDeposuProvider), ref.read(clockProvider)());
-      // Sınır dolduysa istek HİÇ gitmez: yerel mesaj.
-      if (await _sinirDolu()) {
-        await sohbet.ekle(rol: 'koc', metin: bugunlukYeterMetni, kaynak: 'yerel', kanal: k);
-        return;
-      }
-      final uykuIzni = await _uykuIzni();
-      final araclar = ref.read(kocAraclariProvider(uykuIzni));
-      final ozet = await araclar.ozet();
-      // Sağlıktan türeyen koç bildirimleri (uyku_kisa) ayar kapalıyken Claude'a GİTMEZ.
-      final saglikMesajlari = uykuIzni ? const <String>{} : await ref.read(kocBildirimDeposuProvider).saglikTurevliSohbetKimlikleri(saglikTurevSablonlari);
-      final dosyalar = await ref.read(kocDosyaDeposuProvider).hepsi();
-      final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
-      final temel = kocIstekKur(
-        gecmis: [for (final m in await sohbet.hepsi(kanal: k)) if (!saglikMesajlari.contains(m.id)) m],
-        ozet: '$ozet\n\n${await _v10Baglam(t)}',
-        hakkimda: await ref.read(kocHakkimdaDeposuProvider).hepsi(),
-        gizli: gizli,
-        ekBaglam: ekBaglam ?? await _gecSaatBaglami(),
-        dosyalar: dosyalar,
-      );
-      // Bu turun yaptıkları tek bir defter oturumunda toplanır: "geri al" hepsini birden alır.
-      final islemId = ref.read(idGeneratorProvider).next();
-      final yurutucu = ref.read(kocAracYurutucuProvider)..hazirOturum = null;
-      _bekleyen = _BekleyenTur(
-        istek: _istek(temel.kurallar, temel.degisken, await _sonTuraEkleri(temel.mesajlar, dosyalar), yurutucu, islemId, mesaj.id),
-        kanal: k,
-        islemId: islemId,
-        mesajId: mesaj.id,
-        cevapId: ref.read(idGeneratorProvider).next(),
-        zaman: ref.read(clockProvider)(),
-        gizli: gizli.ids,
-        yurutucu: yurutucu,
-        araclar: araclar,
-      );
-      _hazirlik = _saat.elapsed;
-      await _calistir();
+      await _cevapla(k, mesaj, ekBaglam: ekBaglam, adlanacak: adlanacak);
     } catch (e) {
       state = state.copyWith(hata: () => _hataMetni(e));
     } finally {
-      state = state.copyWith(gonderiyor: false, akan: '', adim: () => null);
-      ref.read(kocArkaPlanProvider).bitir();
+      _turuBitir();
+    }
+  }
+
+  void _turaBasla(String kanal) {
+    _bekleyen = null;
+    _iptal = KocIptal();
+    _diskeBakildi = true;
+    _saat
+      ..reset()
+      ..start();
+    state = state.copyWith(gonderiyor: true, kanal: kanal, akan: '', hata: () => null, yenidenDenenir: false, durduruluyor: false, adim: () => 'Düşünüyor…');
+  }
+
+  void _turuBitir() {
+    state = state.copyWith(gonderiyor: false, akan: '', adim: () => null, gizlenen: const {}, durduruluyor: false);
+    ref.read(kocArkaPlanProvider).bitir();
+  }
+
+  /// [mesaj] için isteği kurar ve cevabı alır. [silinecek]: yeni cevap gelince silinen eski cevap.
+  Future<void> _cevapla(String k, KocMesaj mesaj, {String? ekBaglam, ({String kanal, String gecici})? adlanacak, Set<String> silinecek = const {}}) async {
+    final sohbet = ref.read(kocSohbetDeposuProvider);
+    // Sınır dolduysa istek HİÇ gitmez: yerel mesaj.
+    if (await _sinirDolu()) {
+      await sohbet.ekle(rol: 'koc', metin: bugunlukYeterMetni, kaynak: 'yerel', kanal: k);
+      return;
+    }
+    final uykuIzni = await _uykuIzni();
+    final araclar = ref.read(kocAraclariProvider(uykuIzni));
+    final ozet = await araclar.ozet();
+    final dosyalar = await ref.read(kocDosyaDeposuProvider).hepsi();
+    final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
+    final gecmis = [for (final m in await _gorunurGecmis(k, uykuIzni: uykuIzni)) if (!silinecek.contains(m.id)) m];
+    final projeId = k == anaKanal ? null : (await ref.read(kocKanalDeposuProvider).bul(k))?.projeId;
+    final proje = projeId == null ? null : await ref.read(kocProjeDeposuProvider).bul(projeId);
+    final temel = kocIstekKur(
+      gecmis: gecmis,
+      ozet: '$ozet\n\n${await _v10Baglam(mesaj.metin, kanal: k, sohbetZamani: _zamanBaglami(gecmis, gizli, mesaj))}',
+      hakkimda: await ref.read(kocHakkimdaDeposuProvider).hepsi(),
+      gizli: gizli,
+      ekBaglam: ekBaglam ?? await _gecSaatBaglami(),
+      dosyalar: dosyalar,
+      ozetler: await ref.read(kocOzetDeposuProvider).oku(k),
+      proje: proje == null || proje.arsiv ? null : projeMetni(proje, dosyalar),
+    );
+    // Bu turun yaptıkları tek bir defter oturumunda toplanır: "geri al" hepsini birden alır.
+    final islemId = ref.read(idGeneratorProvider).next();
+    final yurutucu = ref.read(kocAracYurutucuProvider)..hazirOturum = null;
+    _bekleyen = _BekleyenTur(
+      istek: _istek(temel.kurallar, temel.degisken, await _sonTuraEkleri(temel.mesajlar, dosyalar), yurutucu, islemId, mesaj.id, k, temel.proje),
+      kanal: k,
+      islemId: islemId,
+      mesajId: mesaj.id,
+      cevapId: ref.read(idGeneratorProvider).next(),
+      zaman: ref.read(clockProvider)(),
+      gizli: gizli.ids,
+      yurutucu: yurutucu,
+      araclar: araclar,
+      silinecek: silinecek,
+      adlanacak: adlanacak,
+    );
+    _hazirlik = _saat.elapsed;
+    if (_iptal.istendi) {
+      _bekleyen = null;
+      return;
+    }
+    await _calistir();
+  }
+
+  /// Koça gidebilecek geçmiş: sağlıktan türeyen koç bildirimleri (uyku_kisa) ayar kapalıyken
+  /// Claude'a GİTMEZ.
+  Future<List<KocMesaj>> _gorunurGecmis(String kanal, {bool uykuIzni = false}) async {
+    final saglik = uykuIzni ? const <String>{} : await ref.read(kocBildirimDeposuProvider).saglikTurevliSohbetKimlikleri(saglikTurevSablonlari);
+    return [for (final m in await ref.read(kocSohbetDeposuProvider).hepsi(kanal: kanal)) if (!saglik.contains(m.id)) m];
+  }
+
+  /// "Şu an" bölümünün sohbet satırları: önceki mesaj ne zamandı, bugün kaç mesaj yazıldı.
+  String _zamanBaglami(List<KocMesaj> gecmis, GizliKume gizli, KocMesaj mesaj) {
+    final simdi = ref.read(clockProvider)();
+    final benden = [for (final m in uygunMesajlar(gecmis, gizli)) if (m.rol == 'ogrenci') m];
+    final yer = benden.indexWhere((m) => m.id == mesaj.id);
+    return sohbetZamani(
+      simdi: simdi,
+      oncekiMesaj: yer > 0 ? benden[yer - 1].zaman : null,
+      ilkMesaj: benden.firstOrNull?.zaman,
+      bugunkuMesaj: benden.where((m) => gunFarki(cihazSaati(m.zaman), cihazSaati(simdi)) == 0).length,
+    );
+  }
+
+  /// Öğrenci cevabı durdurdu: o ana kadar yazılan kalır, sonrası gelmez.
+  void durdur() {
+    if (!state.gonderiyor || _iptal.istendi) return;
+    state = state.copyWith(durduruluyor: true);
+    _iptal.iste();
+  }
+
+  /// [mesajId] öğrenci mesajı ve ardındaki cevap (yeniden yazma ve düzenleme için). Bu turda koç
+  /// uygulamada bir şey değiştirdiyse ya da mesaj son mesaj değilse null: tur yeniden oynatılamaz.
+  static ({KocMesaj mesaj, Set<String> cevaplar, Set<String> ardi})? _sonTur(List<KocMesaj> hepsi, [String? mesajId]) {
+    final yer = hepsi.lastIndexWhere((m) => m.rol == 'ogrenci');
+    if (yer < 0 || (mesajId != null && hepsi[yer].id != mesajId)) return null;
+    final sonra = hepsi.sublist(yer + 1);
+    if (sonra.any((m) => m.kaynak == kocIslemKaynagi || m.kaynak == 'bildirim')) return null;
+    return (mesaj: hepsi[yer], cevaplar: {for (final m in sonra) if (m.rol == 'koc') m.id}, ardi: {for (final m in sonra) m.id});
+  }
+
+  /// Ekran için: son mesaj düzenlenebilir ve son cevap yeniden yazılabilir mi.
+  static bool sonTurYenidenOlur(List<KocMesaj> mesajlar) => _sonTur(mesajlar) != null;
+
+  Future<void> _turuSil(String kanal, String mesajId) async {
+    final sohbet = ref.read(kocSohbetDeposuProvider);
+    final t = _sonTur(await sohbet.hepsi(kanal: kanal), mesajId);
+    if (t != null) await sohbet.hepsiniSil({mesajId, ...t.ardi});
+  }
+
+  /// Son cevabı yeniden yazdırır. Eski cevap yenisi gelene kadar silinmez.
+  Future<void> yenidenYaz() async {
+    if (state.gonderiyor) return;
+    final k = ref.read(kocAktifKanalProvider);
+    _turaBasla(k);
+    try {
+      final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
+      final t = _sonTur(await ref.read(kocSohbetDeposuProvider).hepsi(kanal: k));
+      if (t == null || gizli.gizliMi('koc_sohbet', t.mesaj.id)) return;
+      state = state.copyWith(gizlenen: t.cevaplar);
+      await ref.read(kocBekleyenDeposuProvider)?.sil();
+      await _cevapla(k, t.mesaj, silinecek: t.cevaplar);
+    } catch (e) {
+      state = state.copyWith(hata: () => _hataMetni(e));
+    } finally {
+      _turuBitir();
     }
   }
 
@@ -513,7 +751,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       ..reset()
       ..start();
     _hazirlik = Duration.zero;
-    state = state.copyWith(gonderiyor: true, akan: b.devam.yazilan, hata: () => null, yenidenDenenir: false);
+    _iptal = KocIptal();
+    state = state.copyWith(gonderiyor: true, kanal: b.kanal, akan: b.devam.yazilan, hata: () => null, yenidenDenenir: false, durduruluyor: false, gizlenen: b.silinecek);
     try {
       if (!await _sohbetAyni(kanal: b.kanal, mesajId: b.mesajId, cevapId: b.cevapId, gizli: b.gizli)) {
         _bekleyen = null;
@@ -525,12 +764,12 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     } catch (e) {
       state = state.copyWith(hata: () => _hataMetni(e));
     } finally {
-      state = state.copyWith(gonderiyor: false, akan: '', adim: () => null);
-      ref.read(kocArkaPlanProvider).bitir();
+      _turuBitir();
     }
   }
 
   _BekleyenTur? _bekleyen;
+  KocIptal _iptal = KocIptal();
   bool _diskeBakildi = false;
   final _saat = Stopwatch();
   Duration _hazirlik = Duration.zero;
@@ -542,12 +781,13 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   static const _otomatikOmru = Duration(minutes: 30);
   static const _saklamaOmru = Duration(hours: 24);
 
-  KocIstek _istek(String kurallar, String degisken, List<KocTur> mesajlar, KocAracYurutucu yurutucu, String islemId, String mesajId) => KocIstek(
+  KocIstek _istek(String kurallar, String degisken, List<KocTur> mesajlar, KocAracYurutucu yurutucu, String islemId, String mesajId, String kanal, String? proje) => KocIstek(
         kurallar: kurallar,
         degisken: degisken,
         mesajlar: mesajlar,
+        proje: proje,
         araclar: kocAracTanimlari,
-        aracCalistir: (ad, girdi) => yurutucu.calistir(ad, girdi, oturum: kocIslemOturumu(islemId), mesajId: mesajId),
+        aracCalistir: (ad, girdi) => yurutucu.calistir(ad, girdi, oturum: kocIslemOturumu(islemId), mesajId: mesajId, kanal: kanal),
       );
 
   /// Uygulama arkaya gidiyor: cevap bekleniyorsa süreç kısa süre ayakta tutulur.
@@ -604,7 +844,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       if (state.gonderiyor || _bekleyen != null) return; // bu arada yeni mesaj yazıldı
       final yurutucu = ref.read(kocAracYurutucuProvider)..hazirOturum = null;
       _bekleyen = _BekleyenTur(
-        istek: _istek(k.kurallar, k.degisken, turlar, yurutucu, k.islemId, k.mesajId),
+        istek: _istek(k.kurallar, k.degisken, turlar, yurutucu, k.islemId, k.mesajId, k.kanal, k.proje),
         kanal: k.kanal,
         islemId: k.islemId,
         mesajId: k.mesajId,
@@ -614,12 +854,13 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
         yurutucu: yurutucu,
         araclar: ref.read(kocAraclariProvider(false)),
         devam: k.devam,
+        silinecek: k.silinecek,
       )..yarim = true;
       if (yas < _otomatikOmru && !sinirDolu) {
         await _hazirOturumuYenile(k.devam, yurutucu);
         return await yenidenDene();
       }
-      state = state.copyWith(hata: () => 'Son mesajının cevabı yarım kalmış.', yenidenDenenir: true);
+      state = state.copyWith(kanal: k.kanal, hata: () => 'Son mesajının cevabı yarım kalmış.', yenidenDenenir: true);
     } catch (_) {
       // Saklanan tur sürdürülemedi: sohbet olduğu gibi kalır.
     }
@@ -655,6 +896,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       turlar: b.istek.mesajlar,
       gizli: b.gizli,
       devam: b.devam,
+      proje: b.istek.proje,
+      silinecek: b.silinecek,
     ));
   }
 
@@ -670,6 +913,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       yanit = await ref.read(coachModelProvider).yanitla(
             b.istek,
             devam: b.devam,
+            iptal: _iptal,
             onText: (p) {
               ilkYazi ??= _saat.elapsed;
               state = state.copyWith(akan: state.akan + p);
@@ -686,6 +930,9 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       }
       state = state.copyWith(yenidenDenenir: true);
       rethrow;
+    } on KocDurduruldu catch (e) {
+      await _durduruldu(b, e.devam);
+      return;
     } catch (_) {
       await ref.read(kocBekleyenDeposuProvider)?.sil();
       rethrow;
@@ -698,6 +945,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     if (yanit.reddedildi && govde.isEmpty) govde = 'Claude bu isteği yanıtlamadı.';
     if (yanit.kesildi) govde = '$govde\n(yanıt uzunluk sınırında kesildi)';
     if (govde.isNotEmpty) {
+      // Yeniden yazma: eski cevap ancak yenisi elde olunca silinir.
+      if (b.silinecek.isNotEmpty) await sohbet.hepsiniSil(b.silinecek);
       await sohbet.ekle(rol: 'koc', metin: govde, kaynak: yanit.kaynak, model: yanit.model, kanal: b.kanal, id: b.cevapId, yoksaEkle: true);
     }
     if (yanit.islemler.isNotEmpty) {
@@ -710,6 +959,45 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     if (hazir != null) state = state.copyWith(hazirOturum: () => hazir, hazirKanal: () => b.kanal);
     // Öneri yalnız listede bekler; depoya yazmak için oneriKabul gerekir.
     state = state.copyWith(oneriler: [...state.oneriler, ...ayiklanan.oneriler]);
+    unawaited(_bakim(b, govde));
+  }
+
+  /// Durdurulan turun yazılanı ve yaptıkları kalır; yarıda kalan tur SÜRDÜRÜLMEZ.
+  Future<void> _durduruldu(_BekleyenTur b, KocDevam d) async {
+    final sohbet = ref.read(kocSohbetDeposuProvider);
+    _bekleyen = null;
+    final govde = onerisizMetin(state.akan).trim();
+    if (govde.isNotEmpty) {
+      if (b.silinecek.isNotEmpty) await sohbet.hepsiniSil(b.silinecek);
+      await sohbet.ekle(rol: 'koc', metin: '$govde\n\n*(durduruldu)*', kaynak: 'claude', kanal: b.kanal, id: b.cevapId, yoksaEkle: true);
+    }
+    if (d.islemler.isNotEmpty) {
+      await sohbet.ekleYaDaGuncelle(
+          id: b.islemId, rol: 'koc', metin: [for (final i in d.islemler) '• $i'].join('\n'), kaynak: kocIslemKaynagi, kanal: b.kanal);
+    }
+    if (d.input + d.output + d.cacheRead + d.cacheCreation > 0) {
+      await ref.read(kocKullanimDeposuProvider).ekle(KocToken(input: d.input, output: d.output, cacheRead: d.cacheRead, cacheCreation: d.cacheCreation));
+    }
+    await ref.read(kocBekleyenDeposuProvider)?.sil();
+  }
+
+  /// Cevaptan sonra arkada: eski öbeklerin özeti, yeni sohbetin adı. Hata sohbeti etkilemez.
+  Future<void> _bakim(_BekleyenTur b, String cevap) async {
+    try {
+      final bakim = ref.read(kocSohbetBakimiProvider);
+      if (bakim == null || await _sinirDolu()) return;
+      final kullanim = ref.read(kocKullanimDeposuProvider);
+      final sohbet = ref.read(kocSohbetDeposuProvider);
+      if (b.adlanacak case final a? when cevap.isNotEmpty) {
+        final soru = (await sohbet.bul(b.mesajId))?.metin ?? '';
+        final t = await bakim.adla(kanal: a.kanal, gecici: a.gecici, soru: soru, cevap: cevap);
+        if (t != null) await kullanim.ekle(t);
+      }
+      final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
+      for (final t in await bakim.ozetle(kanal: b.kanal, gecmis: await _gorunurGecmis(b.kanal), gizli: gizli)) {
+        await kullanim.ekle(t);
+      }
+    } catch (_) {}
   }
 
   /// Onay: satırı "Hakkımda"ya ekler (kaynak koc).
@@ -722,40 +1010,43 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   void oneriGec(HakkimdaOneri o) => state = state.copyWith(oneriler: [for (final x in state.oneriler) if (x != o) x]);
 
   /// "İkinci görüş iste": GEÇMİŞSİZ bağımsız istek (özet + öğrencinin son sorusu + gizli olmayan Hakkımda).
-  /// Sonuç `rol=ikinci_gorus` olarak yazılır; ana sohbet geçmişine istek olarak girmez.
+  /// Sonuç açık sohbete `rol=ikinci_gorus` olarak yazılır; geçmişe istek olarak girmez.
   Future<void> ikinciGorus() async {
     if (state.gonderiyor) return;
+    final k = ref.read(kocAktifKanalProvider);
+    if (yeniKanalMi(k)) return;
     final sohbet = ref.read(kocSohbetDeposuProvider);
     final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
-    final son = (await sohbet.hepsi()).reversed.where((m) => m.rol == 'ogrenci' && !gizli.gizliMi('koc_sohbet', m.id)).firstOrNull;
+    final son = (await sohbet.hepsi(kanal: k)).reversed.where((m) => m.rol == 'ogrenci' && !gizli.gizliMi('koc_sohbet', m.id)).firstOrNull;
     if (son == null) {
-      state = state.copyWith(hata: () => 'İkinci görüş için önce bir soru yaz.');
+      state = state.copyWith(kanal: k, hata: () => 'İkinci görüş için önce bir soru yaz.');
       return;
     }
-    state = state.copyWith(gonderiyor: true, akan: '', hata: () => null);
+    _iptal = KocIptal();
+    state = state.copyWith(gonderiyor: true, kanal: k, akan: '', hata: () => null, yenidenDenenir: false, durduruluyor: false, adim: () => 'İkinci görüş alınıyor…');
     try {
-      const claudeMu = true;
-      if (claudeMu && await _sinirDolu()) {
-        await sohbet.ekle(rol: 'ikinci_gorus', metin: bugunlukYeterMetni, kaynak: 'yerel');
+      if (await _sinirDolu()) {
+        await sohbet.ekle(rol: 'ikinci_gorus', metin: bugunlukYeterMetni, kaynak: 'yerel', kanal: k);
         return;
       }
-      final araclar = ref.read(kocAraclariProvider(claudeMu && await _uykuIzni()));
+      final araclar = ref.read(kocAraclariProvider(await _uykuIzni()));
       final istek = kocIkinciGorusIstekKur(
         soru: son.metin,
         ozet: await araclar.ozet(),
         hakkimda: await ref.read(kocHakkimdaDeposuProvider).hepsi(),
         gizli: gizli,
       );
-      final yanit = await ref.read(ikinciGorusModelProvider).yanitla(istek, onText: (p) => state = state.copyWith(akan: state.akan + p));
-      if (claudeMu) await ref.read(kocKullanimDeposuProvider).ekle(yanit.token);
+      final yanit = await ref.read(ikinciGorusModelProvider).yanitla(istek, iptal: _iptal, onText: (p) => state = state.copyWith(akan: state.akan + p, adim: () => null));
+      await ref.read(kocKullanimDeposuProvider).ekle(yanit.token);
       await araclar.gunlugeYaz('ikinci_gorus', turler: const ['ozet', 'hakkimda'], adet: {'mesaj': 1});
       final govde = yanit.metin.trim();
-      if (govde.isNotEmpty) await sohbet.ekle(rol: 'ikinci_gorus', metin: govde, kaynak: yanit.kaynak, model: yanit.model);
+      if (govde.isNotEmpty) await sohbet.ekle(rol: 'ikinci_gorus', metin: govde, kaynak: yanit.kaynak, model: yanit.model, kanal: k);
+    } on KocDurduruldu {
+      // Durduruldu: yarım ikinci görüş saklanmaz.
     } catch (e) {
       state = state.copyWith(hata: () => _hataMetni(e));
     } finally {
-      state = state.copyWith(gonderiyor: false, akan: '');
-      ref.read(kocArkaPlanProvider).bitir();
+      _turuBitir();
     }
   }
 }
@@ -771,8 +1062,16 @@ class _BekleyenTur {
     required this.gizli,
     required this.yurutucu,
     required this.araclar,
+    this.silinecek = const {},
+    this.adlanacak,
     KocDevam? devam,
   }) : devam = devam ?? KocDevam();
+
+  /// Yeni cevap gelince silinen eski cevap (yeniden yazma).
+  final Set<String> silinecek;
+
+  /// Bu turla açılan sohbet ve ilk mesajdan türeyen geçici adı.
+  final ({String kanal, String gecici})? adlanacak;
   final KocIstek istek;
   final String kanal;
   final String islemId;
@@ -792,9 +1091,6 @@ class _BekleyenTur {
 }
 
 final kocSohbetDenetleyiciProvider = NotifierProvider<KocSohbetDenetleyici, KocSohbetDurumu>(KocSohbetDenetleyici.new);
-
-/// Koçun bir turda yaptıklarını gösteren mesajın kaynağı (`koc_sohbet.kaynak`).
-const kocIslemKaynagi = 'islem';
 
 /// Bir turun değişiklik defteri oturumu; işlem mesajının kimliğinden türer.
 String kocIslemOturumu(String islemMesajId) => 'koc:$islemMesajId';

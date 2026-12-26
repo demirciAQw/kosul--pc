@@ -7,8 +7,7 @@ import '../domain/coach_model.dart';
 /// Bir turda en çok bu kadar araç döngüsü (sonsuz döngüye karşı).
 const kocAracDongusuSiniri = 8;
 
-/// Claude ile koç. Sistem İKİ blok: [kurallar + cache_control ephemeral] + [Hakkımda + özet +
-/// ek bağlam]. Anahtar [anahtar] işlevinden çağrı anında alınır; burada SAKLANMAZ.
+/// Claude ile koç. İsteğin düzeni [istekKur]'dadır. Anahtar [anahtar] işlevinden çağrı anında alınır; burada SAKLANMAZ.
 ///
 /// Araç döngüsü: yanıt `tool_use` ile biterse araçlar çalışır, asistan turu (düşünme blokları
 /// dahil) OLDUĞU GİBİ ve tüm `tool_result` blokları TEK kullanıcı mesajında geri gönderilir.
@@ -44,25 +43,49 @@ class ClaudeCoachModel implements CoachModel {
   @override
   String get kaynak => 'claude';
 
+  /// Sunucu konuşma ortası `system` mesajını kabul etmezse (yedek model gibi) eski düzene geçilir:
+  /// değişen bağlam üstteki sisteme girer, konuşma önbelleği o oturumda çalışmaz.
+  bool _eskiDuzen = false;
+
+  static const _onbellek = {'type': 'ephemeral'};
+
   /// İstek gövdesi (testte denetlenir). [ekMesajlar]: araç döngüsünün biriktirdiği turlar.
-  /// Konuşma da önbelleğe girer (`cache_control` üst düzeyde): araç döngüsünün her turunda
-  /// fotoğraf ve geçmiş baştan işlenmez.
-  ClaudeRequest istekKur(ApiKey key, KocIstek istek, {List<ClaudeChatMessage> ekMesajlar = const []}) => buildClaudeChatRequest(
-        key: key,
-        model: model.modelKimligi,
-        system: [
-          ClaudeSystemBlock(istek.kurallar, cache: true),
-          ClaudeSystemBlock(istek.degisken),
-        ],
-        messages: [
-          for (final t in istek.mesajlar) ClaudeChatMessage(t.rol, t.gorseller.isEmpty ? t.metin : gorselliIcerik(t.metin, t.gorseller)),
-          ...ekMesajlar,
-        ],
-        tools: istek.araclar,
-        maxTokens: maxTokens,
-        effort: effort,
-        cacheMessages: true,
-      );
+  ///
+  /// Düzen önbellek içindir: değişmeyen kurallar, araçlar ve proje en başta; sonra konuşma; HER
+  /// istekte değişen bağlam ([KocIstek.degisken]: şu an, çizelge, bilgiler…) son öğrenci mesajından
+  /// sonra ayrı bir `system` mesajı. Böylece bir önceki turun konuşması önbellekten okunur. İşaretler:
+  /// kurallar, proje, son öğrenci mesajı ve (üst düzey) isteğin sonu; sonuncusu araç adımları içindir.
+  ClaudeRequest istekKur(ApiKey key, KocIstek istek, {List<ClaudeChatMessage> ekMesajlar = const []}) {
+    final onbellekli = !istek.tekSefer;
+    final ortada = !_eskiDuzen && istek.mesajlar.isNotEmpty && istek.mesajlar.last.rol == 'user';
+    final son = istek.mesajlar.length - 1;
+    return buildClaudeChatRequest(
+      key: key,
+      model: model.modelKimligi,
+      system: [
+        ClaudeSystemBlock(istek.kurallar, cache: true),
+        if (istek.proje != null) ClaudeSystemBlock(istek.proje!, cache: true),
+        if (!ortada) ClaudeSystemBlock(istek.degisken),
+      ],
+      messages: [
+        for (final (i, t) in istek.mesajlar.indexed)
+          ClaudeChatMessage(
+            t.rol,
+            i == son && ortada && onbellekli ? _isaretli(gorselliIcerik(t.metin, t.gorseller)) : (t.gorseller.isEmpty ? t.metin : gorselliIcerik(t.metin, t.gorseller)),
+          ),
+        if (ortada) ClaudeChatMessage('system', istek.degisken),
+        ...ekMesajlar,
+      ],
+      tools: istek.araclar,
+      maxTokens: maxTokens,
+      effort: effort,
+      cacheMessages: onbellekli,
+    );
+  }
+
+  /// Son bloğa önbellek işareti koyar.
+  static Object _isaretli(List<Map<String, Object?>> bloklar) =>
+      bloklar.isEmpty ? '' : [...bloklar.take(bloklar.length - 1), {...bloklar.last, 'cache_control': _onbellek}];
 
   static bool _yenidenDenenir(ClaudeApiException e) =>
       e.kind == ClaudeErrorKind.network ||
@@ -89,12 +112,13 @@ class ClaudeCoachModel implements CoachModel {
 
   /// Tek istek; kopma olursa (bu döngünün araçları henüz çalışmamıştır) aynı istek yeniden gider.
   Future<ClaudeReply> _dongu(ApiKey key, KocIstek istek, KocDevam d,
-      {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim}) async {
+      {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocIptal? iptal}) async {
     for (var deneme = 0;; deneme++) {
+      if (iptal?.istendi ?? false) throw KocDurduruldu(d);
       var ilk = true;
       try {
         d.istek++;
-        return await client.send(istekKur(key, istek, ekMesajlar: d.ek), onText: (p) {
+        return await client.send(istekKur(key, istek, ekMesajlar: d.ek), iptal: iptal?.olunca, onText: (p) {
           if (ilk) {
             if (d.metinler.isNotEmpty) onText?.call('\n\n');
             onAdim?.call(null);
@@ -102,13 +126,20 @@ class ClaudeCoachModel implements CoachModel {
           ilk = false;
           onText?.call(p);
         });
+      } on ClaudeIptalEdildi {
+        throw KocDurduruldu(d);
       } on ClaudeApiException catch (e) {
+        if (e.kod == 'sistem-rolu' && !_eskiDuzen) {
+          _eskiDuzen = true;
+          deneme--;
+          continue;
+        }
         if (!_yenidenDenenir(e)) rethrow;
         // Yarım akan metin ekrandan geri alınır; tamamlanmış döngüler kalır.
         onSifirla?.call(d.yazilan);
         if (deneme >= otomatikDeneme.length) throw KocYarimKaldi(e, d);
         onAdim?.call('${_kisaNeden(e)}, yeniden deniyor…');
-        await bekle(otomatikDeneme[deneme]);
+        await (iptal == null ? bekle(otomatikDeneme[deneme]) : Future.any([bekle(otomatikDeneme[deneme]), iptal.olunca]));
       }
     }
   }
@@ -124,7 +155,7 @@ class ClaudeCoachModel implements CoachModel {
 
   @override
   Future<KocYanit> yanitla(KocIstek istek,
-      {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocDevam? devam}) async {
+      {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocDevam? devam, KocIptal? iptal}) async {
     final key = await anahtar();
     if (key == null) throw const ClaudeApiException(ClaudeErrorKind.invalidKey);
     final d = devam ?? KocDevam();
@@ -133,7 +164,7 @@ class ClaudeCoachModel implements CoachModel {
     onAdim?.call(istek.mesajlar.isNotEmpty && istek.mesajlar.last.gorseller.isNotEmpty && d.dongu == 0 ? 'Fotoğrafa bakıyor…' : 'Düşünüyor…');
     while (d.dongu < kocAracDongusuSiniri) {
       if (d.asistanBloklari == null) {
-        final r = reply = await _dongu(key, istek, d, onText: onText, onSifirla: onSifirla, onAdim: onAdim);
+        final r = reply = await _dongu(key, istek, d, onText: onText, onSifirla: onSifirla, onAdim: onAdim, iptal: iptal);
         final u = r.usage;
         if (u != null) {
           d.input += u.inputTokens;
@@ -150,6 +181,7 @@ class ClaudeCoachModel implements CoachModel {
       }
       for (final t in d.bekleyenAraclar) {
         if (d.aracSonuclari.containsKey(t.id)) continue; // kapanmadan önce çalışmıştı
+        if (iptal?.istendi ?? false) throw KocDurduruldu(d);
         onAdim?.call(kocAdimEtiketi(t.name));
         final c = await _aracCalistir(istek, t);
         if (!c.hata && c.ozet != null) d.islemler.add(c.ozet!);

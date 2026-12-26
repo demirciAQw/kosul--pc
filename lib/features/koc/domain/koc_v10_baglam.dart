@@ -28,6 +28,7 @@ String kocV10Baglami({
   String? okul,
   String? takipler,
   String? bilgi,
+  String? sohbetZamani,
 }) {
   final suAn = suAnkiKalemler(takvim, simdi);
   final bos = bosAraliklar(takvim, simdi);
@@ -36,6 +37,7 @@ String kocV10Baglami({
     ..writeln('${gunAdlari[simdi.weekday - 1]} ${simdi.year}-${_iki(simdi.month)}-${_iki(simdi.day)} ${_iki(simdi.hour)}:${_iki(simdi.minute)}'
         '${suAn.isEmpty ? '' : ' · ${suAn.map((k) => '${k.tur.ad}: ${k.baslik}').join(', ')}'}'
         '${kocSessizMi(takvim, simdi) ? ' (sessiz saat: çok kısa yaz)' : ''}');
+  if (sohbetZamani != null) buf.writeln(sohbetZamani);
   if (takvim.isNotEmpty) {
     buf.writeln('Bugünün boş aralıkları: ${bos.isEmpty ? 'yok' : bos.map((b) => '${saatMetni(b.$1)}–${saatMetni(b.$2)}').join(', ')}');
   }

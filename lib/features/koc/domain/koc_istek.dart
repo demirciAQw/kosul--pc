@@ -5,8 +5,11 @@ import 'coach_model.dart';
 import 'koc_dosya.dart';
 import 'koc_gizli.dart';
 import 'koc_sistem_istemi.dart';
+import 'koc_sohbet_ozeti.dart';
+import 'koc_zaman.dart';
 
-const istekSonMesaj = 8;
+/// Koçun bir turda yaptıklarını gösteren mesajın kaynağı (`koc_sohbet.kaynak`).
+const kocIslemKaynagi = 'islem';
 
 class KocMesaj {
   const KocMesaj({required this.id, required this.rol, required this.metin, required this.zaman, this.kaynak = 'ben', this.model, this.kanal = anaKanal, this.ekler = const []});
@@ -49,47 +52,95 @@ String _hakkimdaBlogu(List<HakkimdaSatiri> h) {
   return '## Hakkımda\n${s.map((x) => '- ${x.metin}').join('\n')}';
 }
 
-/// Ana sohbet isteği. Gizli satırlar ve `ikinci_gorus` mesajları atılır; son [sonN] mesaj
-/// alınır; ardışık aynı roller birleşir; ilk tur `user`, son tur `user` olur (sondaki Koç
-/// mesajları, ilk öğrenci mesajından öncekiler atılır).
+/// Koça gösterilebilecek mesajlar, zaman sırasıyla: ikinci görüş, uygulamanın kendi yazdıkları ve
+/// gizliler çıkar. Gizlenen öğrenci mesajının hemen ardından gelen koç yanıtları da atılır (soruyu
+/// ele verir).
+List<KocMesaj> uygunMesajlar(List<KocMesaj> gecmis, GizliKume gizli) => [
+      for (final x in _uygun(gecmis, gizli))
+        if (x.kaynak != kocIslemKaynagi) x,
+    ];
+
+/// [uygunMesajlar] ile aynı, koçun "yaptıklarım" satırlarıyla birlikte.
+List<KocMesaj> _uygun(List<KocMesaj> gecmis, GizliKume gizli) {
+  final sirali = [for (final (i, m) in gecmis.indexed) (i, m)]
+    // Dart sıralaması kararlı değildir: aynı saniyedeki soru ve cevap yer değiştirmesin.
+    ..sort((a, b) {
+      final z = a.$2.zaman.compareTo(b.$2.zaman);
+      return z != 0 ? z : a.$1.compareTo(b.$1);
+    });
+  final uygun = <KocMesaj>[];
+  var gizliSoruSonrasi = false;
+  for (final (_, m) in sirali) {
+    if (m.rol != 'ogrenci' && m.rol != 'koc') continue;
+    final gizli1 = gizli.gizliMi('koc_sohbet', m.id);
+    if (m.rol == 'ogrenci') {
+      gizliSoruSonrasi = gizli1;
+      if (!gizli1) uygun.add(m);
+    } else if (!gizli1 && !gizliSoruSonrasi && m.kaynak != 'yerel') {
+      uygun.add(m);
+    }
+  }
+  return uygun;
+}
+
+/// Ana sohbet isteği. Gizli satırlar ve `ikinci_gorus` mesajları atılır; son mesajlar olduğu gibi
+/// ([pencereBasi]), öncesi [ozetler] ile gider; ardışık aynı roller birleşir; ilk ve son tur `user`
+/// olur (sondaki koç mesajları, ilk öğrenci mesajından öncekiler atılır). Her öğrenci mesajı ne zaman
+/// yazıldığını taşır.
 KocIstek kocIstekKur({
   required List<KocMesaj> gecmis,
   required String ozet,
   List<HakkimdaSatiri> hakkimda = const [],
   GizliKume gizli = const GizliKume.bos(),
   String? ekBaglam,
-  int sonN = istekSonMesaj,
   Map<String, KocDosya> dosyalar = const {},
+  Map<String, String> ozetler = const {},
+  String? proje,
+  YerelSaat yerel = cihazSaati,
 }) {
-  final sirali = [
-    for (final m in gecmis)
-      if (m.rol != 'ikinci_gorus' && (m.rol == 'ogrenci' || m.rol == 'koc')) m,
-  ]..sort((a, b) => a.zaman.compareTo(b.zaman));
-  // Gizlenen öğrenci mesajının hemen ardından gelen Koç yanıtları da atılır (soruyu ele verir).
-  final uygun = <KocMesaj>[];
-  var gizliSoruSonrasi = false;
-  for (final m in sirali) {
-    final gizli1 = gizli.gizliMi('koc_sohbet', m.id);
-    if (m.rol == 'ogrenci') {
-      gizliSoruSonrasi = gizli1;
-      if (!gizli1) uygun.add(m);
-    } else if (!gizli1 && !gizliSoruSonrasi) {
-      uygun.add(m);
-    }
-  }
-  final son = uygun.length > sonN ? uygun.sublist(uygun.length - sonN) : uygun;
+  final hepsi = _uygun(gecmis, gizli);
+  final uygun = [for (final m in hepsi) if (m.kaynak != kocIslemKaynagi) m];
+  final bas = pencereBasi(uygun);
+  final ilkId = uygun.isEmpty ? null : uygun[bas].id;
+
   final turlar = <KocTur>[];
-  for (final m in son) {
-    final rol = m.rol == 'ogrenci' ? 'user' : 'assistant';
-    // Ekler metinde yol olarak yazar; görselleri yalnız son kullanıcı turunda gider (çağıran yükler).
-    final metin = m.ekler.isEmpty ? m.metin : [if (m.metin.isNotEmpty) m.metin, eklerMetni(m.ekler, dosyalar)].join('\n');
-    final ekler = rol == 'user' ? m.ekler : const <String>[];
+  void turEkle(String rol, String metin, [List<String> ekler = const []]) {
     if (turlar.isNotEmpty && turlar.last.rol == rol) {
       final onceki = turlar.removeLast();
       turlar.add(KocTur(rol, '${onceki.metin}\n\n$metin', ekler: [...onceki.ekler, ...ekler]));
     } else {
       turlar.add(KocTur(rol, metin, ekler: ekler));
     }
+  }
+
+  DateTime? oncekiOgrenci;
+  final bildirimler = <DateTime>[];
+  final yapilanlar = <String>[];
+  var pencerede = false;
+  for (final m in hepsi) {
+    if (m.id == ilkId) pencerede = true;
+    if (m.kaynak == kocIslemKaynagi) {
+      yapilanlar.addAll([for (final s in m.metin.split('\n')) if (s.trim().isNotEmpty) s.replaceFirst(RegExp(r'^[•\s]+'), '').trim()]);
+      continue;
+    }
+    if (m.rol == 'koc') {
+      if (m.kaynak == 'bildirim') bildirimler.add(m.zaman);
+      if (pencerede) turEkle('assistant', m.metin);
+      continue;
+    }
+    if (pencerede) {
+      final satir = zamanSatiri(m.zaman, onceki: oncekiOgrenci, bildirimler: bildirimler, yapilanlar: yapilanlar, yerel: yerel);
+      // Ekler metinde yol olarak yazar; görselleri yalnız son kullanıcı turunda gider (çağıran yükler).
+      final metin = [
+        satir,
+        if (m.metin.isNotEmpty) zamanTaklitsiz(m.metin),
+        if (m.ekler.isNotEmpty) eklerMetni(m.ekler, dosyalar),
+      ].join('\n');
+      turEkle('user', metin, m.ekler);
+    }
+    oncekiOgrenci = m.zaman;
+    bildirimler.clear();
+    yapilanlar.clear();
   }
   while (turlar.isNotEmpty && turlar.first.rol != 'user') {
     turlar.removeAt(0);
@@ -99,9 +150,17 @@ KocIstek kocIstekKur({
   }
   final hak = [for (final h in hakkimda) if (!gizli.gizliMi('koc_hakkimda', h.id)) h];
   final ek = (ekBaglam ?? '').trim();
+  final ogeler = ozetlenecekler(uygun, bas);
+  final eski = ozetBolumu(ogeler, ozetler, dahaEski: bas - ogeler.length * pencereAdimi, yerel: yerel);
   return KocIstek(
     kurallar: kocSistemIstemi,
-    degisken: '${_hakkimdaBlogu(hak)}\n\n$ozet${ek.isEmpty ? '' : '\n\n## Ek bağlam\n$ek'}',
+    proje: proje,
+    degisken: [
+      _hakkimdaBlogu(hak),
+      ozet,
+      if (eski.isNotEmpty) eski,
+      if (ek.isNotEmpty) '## Ek bağlam\n$ek',
+    ].join('\n\n'),
     mesajlar: turlar,
   );
 }
@@ -118,5 +177,6 @@ KocIstek kocIkinciGorusIstekKur({
     kurallar: kocIkinciGorusIstemi,
     degisken: '${_hakkimdaBlogu(hak)}\n\n$ozet',
     mesajlar: [KocTur('user', soru)],
+    tekSefer: true,
   );
 }

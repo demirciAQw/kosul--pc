@@ -83,12 +83,18 @@ class ClaudeApiException implements Exception {
   String toString() => 'ClaudeApiException(${kind.name}${status == null ? '' : ', $status'}${kod == null ? '' : ', $kod'}${requestId == null ? '' : ', $requestId'})';
 }
 
+/// Öğrenci yanıtı durdurdu: hata değildir, yeniden denenmez.
+class ClaudeIptalEdildi implements Exception {
+  const ClaudeIptalEdildi();
+}
+
 /// Claude'un 400/413 yanıtından SABİT neden kodu. Metnin kendisi dönmez, saklanmaz.
 String? claudeRedKodu(String govde) {
   final t = govde.toLowerCase();
   if (t.contains('credit balance')) return 'kredi';
   if (t.contains('prompt is too long') || t.contains('context window')) return 'uzun';
   if (t.contains('request_too_large') || t.contains('too large') || t.contains('exceeds')) return 'boyut';
+  if (t.contains('role') && t.contains('system')) return 'sistem-rolu';
   if (t.contains('image')) return 'gorsel';
   if (t.contains('document') || t.contains('pdf')) return 'belge';
   if (t.contains('thinking') || t.contains('signature')) return 'dusunme';

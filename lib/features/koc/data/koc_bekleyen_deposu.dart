@@ -20,6 +20,8 @@ class KocBekleyen {
     required this.turlar,
     required this.gizli,
     required this.devam,
+    this.proje,
+    this.silinecek = const {},
   });
 
   /// Uygulama sürümü: kurallar ve araçlar sürümle değişir, eski sürümün turu sürdürülmez.
@@ -42,6 +44,12 @@ class KocBekleyen {
   final Set<String> gizli;
   final KocDevam devam;
 
+  /// İsteğin proje bölümü (varsa).
+  final String? proje;
+
+  /// Cevap yeniden yazılıyorsa, yenisi gelince silinecek eski cevap.
+  final Set<String> silinecek;
+
   Map<String, Object?> toJson() => {
         'surum': surum,
         'model': model,
@@ -55,6 +63,8 @@ class KocBekleyen {
         'turlar': [for (final t in turlar) {'rol': t.rol, 'metin': t.metin, 'ekler': t.ekler}],
         'gizli': [...gizli],
         'devam': devam.toJson(),
+        if (proje != null) 'proje': proje,
+        if (silinecek.isNotEmpty) 'silinecek': [...silinecek],
       };
 
   factory KocBekleyen.fromJson(Map<String, Object?> j) => KocBekleyen(
@@ -73,6 +83,8 @@ class KocBekleyen {
         ],
         gizli: {...(j['gizli'] as List).cast<String>()},
         devam: KocDevam.fromJson(j['devam'] as Map<String, Object?>),
+        proje: j['proje'] as String?,
+        silinecek: {...(j['silinecek'] as List? ?? const []).cast<String>()},
       );
 }
 

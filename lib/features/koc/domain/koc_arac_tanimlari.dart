@@ -34,6 +34,16 @@ final List<ClaudeToolDef> kocAracTanimlari = [
     }, ['sorgu']),
   ),
   ClaudeToolDef(
+    name: 'sohbet_oku',
+    description: 'Bir sohbetin mesajlarını saatleriyle okur: belirli bir gün ya da en yeni mesajlar. "Geçen salı ne '
+        'konuşmuştuk" gibi sorularda ve özet yetmediğinde kullan. Koçtan gizlenen mesajlar dönmez.',
+    inputSchema: _obj({
+      'kanal': {'type': 'string', 'description': '"ana" ya da "Öbür sohbetler" listesindeki kimlik. Boşsa bu sohbet.'},
+      'gun': {'type': 'string', 'description': 'YYYY-AA-GG. Boşsa en yeni mesajlar.'},
+      'son': {'type': 'integer', 'description': 'En çok kaç mesaj (1-40, varsayılan 20).'},
+    }, []),
+  ),
+  ClaudeToolDef(
     name: 'oturum_hazirla',
     description: 'Öğrencinin söylediğine göre bir çalışma oturumu hazırlar. Oturum BAŞLAMAZ: öğrenci ekranda '
         'BAŞLA\'ya basınca başlar. Kitap kimliğini özetten al; kitap yoksa önce kitap_ekle. '
@@ -146,18 +156,22 @@ final List<ClaudeToolDef> kocAracTanimlari = [
         'mesajların dosyaları listelenmez.',
     inputSchema: _obj({
       'ara': {'type': 'string', 'description': 'Dosya adında geçen kelime (isteğe bağlı).'},
-      'tur': {'type': 'string', 'enum': ['gorsel', 'pdf', 'metin', 'diger']},
+      'tur': {'type': 'string', 'enum': ['gorsel', 'pdf', 'metin', 'belge', 'arsiv', 'diger']},
       'sinir': {'type': 'integer', 'minimum': 1, 'maximum': 50},
     }, []),
   ),
   ClaudeToolDef(
     name: 'dosya_ac',
     description: 'Sohbetteki bir dosyayı açar (yol: mesajdaki "[Ekli dosya: …]" ya da dosya_listele yolu). '
-        'Fotoğraf, PDF ve düz metin içeriğiyle döner; Word, Excel, ses, video gibi türler yalnız saklıdır, '
-        'içini okuyamazsın: bunu öğrenciye dürüstçe söyle, gerekirse PDF ya da fotoğraf olarak göndermesini iste. '
+        'Fotoğraf, PDF, metin, Word, Excel, PowerPoint, OpenDocument, EPUB ve web sayfası içeriğiyle döner; zip '
+        'dosya listesiyle döner, içindekini ic_yol ile aç. Uzun belge bölüm bölüm gelir (parca). Ses, video, eski '
+        '.doc/.xls gibi türler yalnız saklıdır, içini okuyamazsın: bunu öğrenciye dürüstçe söyle, gerekirse PDF ya da '
+        'fotoğraf olarak göndermesini iste. '
         'İşlenmiş dosyada dosyanın kendisi değil bilgi deposundaki karşılığı döner.',
     inputSchema: _obj({
       'yol': _str,
+      'ic_yol': {'type': 'string', 'description': 'Yalnız zip için: arşivin içindeki dosyanın listedeki adı.'},
+      'parca': {'type': 'integer', 'description': 'Uzun belgenin bölümü (1, 2, …). Varsayılan 1.'},
       'yeniden_oku': {'type': 'boolean', 'description': 'Yalnız depoda olmayan bir ayrıntı gerekiyorsa true.'},
     }, ['yol']),
   ),

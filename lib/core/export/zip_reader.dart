@@ -13,6 +13,15 @@ class ZipFormatException implements Exception {
   String toString() => message;
 }
 
+class _SinirliToplayici implements Sink<List<int>> {
+  _SinirliToplayici(this._ekle);
+  final void Function(List<int>) _ekle;
+  @override
+  void add(List<int> p) => _ekle(p);
+  @override
+  void close() {}
+}
+
 class ZipEntry {
   const ZipEntry({
     required this.name,
@@ -67,7 +76,12 @@ class ZipFileReader {
     return null;
   }
 
-  Future<Uint8List> read(ZipEntry e) async {
+  /// [enCok]: açılmış boyut sınırı (güvenilmeyen arşiv için). Aşan girdi belleğe alınmadan reddedilir;
+  /// başlıktaki boyut yalan olsa da açma sınırda durur.
+  Future<Uint8List> read(ZipEntry e, {int? enCok}) async {
+    if (enCok != null && (e.size > enCok || e.compressedSize > await _file.length())) {
+      throw ZipFormatException('ZIP içindeki dosya çok büyük: ${e.name}');
+    }
     await _file.setPosition(e.localHeaderOffset);
     final header = ByteData.sublistView(await _readExact(_file, 30));
     if (header.getUint32(0, Endian.little) != 0x04034b50) {
@@ -79,13 +93,27 @@ class ZipFileReader {
     final raw = await _readExact(_file, e.compressedSize);
     final data = switch (e.method) {
       0 => raw,
-      8 => Uint8List.fromList(ZLibDecoder(raw: true).convert(raw)),
+      8 => enCok == null ? Uint8List.fromList(ZLibDecoder(raw: true).convert(raw)) : _sinirliAc(raw, e, enCok),
       _ => throw ZipFormatException('Desteklenmeyen sıkıştırma yöntemi (${e.method}): ${e.name}'),
     };
     if (data.length != e.size || crc32(data) != e.crc) {
       throw ZipFormatException('ZIP içindeki dosya bozuk: ${e.name}');
     }
     return data;
+  }
+
+  static Uint8List _sinirliAc(Uint8List raw, ZipEntry e, int enCok) {
+    final out = BytesBuilder(copy: false);
+    final girdi = ZLibDecoder(raw: true).startChunkedConversion(_SinirliToplayici((p) {
+      if (out.length + p.length > enCok) throw ZipFormatException('ZIP içindeki dosya çok büyük: ${e.name}');
+      out.add(p);
+    }));
+    const adim = 64 * 1024;
+    for (var i = 0; i < raw.length; i += adim) {
+      girdi.add(Uint8List.sublistView(raw, i, math.min(i + adim, raw.length)));
+    }
+    girdi.close();
+    return out.takeBytes();
   }
 
   /// Girdiyi diske yazar (ör. veritabanı kopyası).

@@ -100,8 +100,9 @@ class ClaudeSystemBlock {
   final bool cache;
 }
 
-/// Sohbet mesajı: [role] `user` | `assistant`. [content] düz metin ya da
-/// içerik blokları listesi (araç döngüsü: `tool_use` / `tool_result`).
+/// Sohbet mesajı: [role] `user` | `assistant` | `system`. [content] düz metin ya da
+/// içerik blokları listesi (araç döngüsü: `tool_use` / `tool_result`). `system`: konuşmanın ortasında
+/// uygulamanın verdiği bağlam; yalnız bir `user` mesajının ardından gelebilir ve metindir.
 class ClaudeChatMessage {
   const ClaudeChatMessage(this.role, this.content);
   final String role;
@@ -121,8 +122,7 @@ class ClaudeToolDef {
 
 /// Çok mesajlı, sistem bloklu istek (koç sohbeti). [buildClaudeRequest] gibi
 /// `thinking`/`temperature`/`top_p`/`top_k` GÖNDERMEZ. `cache_control` yalnız
-/// [system]'in İLK bloğuna konur (değişmeyen kurallar önbelleğe girsin; sonraki
-/// bloklar her istekte değişir).
+/// `cache: true` verilen [system] bloklarına konur (bir istekte en çok 4 önbellek noktası olur).
 ClaudeRequest buildClaudeChatRequest({
   required ApiKey key,
   required String model,
@@ -157,7 +157,7 @@ ClaudeRequest buildClaudeChatRequest({
           {
             'type': 'text',
             'text': system[i].text,
-            if (i == 0 && system[i].cache) 'cache_control': {'type': 'ephemeral'},
+            if (system[i].cache) 'cache_control': {'type': 'ephemeral'},
           },
       ],
     'messages': [

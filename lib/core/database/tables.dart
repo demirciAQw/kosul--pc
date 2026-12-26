@@ -1156,6 +1156,30 @@ class KocKanallar extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
+  /// Şema 31: sohbetin bağlı olduğu proje (`koc_projeler.id`); boşsa projesiz.
+  TextColumn get projeId => text().nullable()();
+
+  /// Şema 31: listenin başına sabitlendi.
+  BoolColumn get sabit => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Koç projesi (şema 31, senkron): kendi yönergesi, dosyaları ve sohbetleri olan çalışma alanı.
+/// Koçun bildikleri (bilgi deposu, çizelge, takvim) projeler arasında ORTAKTIR.
+/// `dosyalar`: JSON `["koc/…"]` (medya köküne göre göreli yollar). Silinmez, `arsiv` ile gizlenir.
+@DataClassName('KocProjeRow')
+class KocProjeler extends Table {
+  TextColumn get id => text()();
+  TextColumn get ad => text()();
+  TextColumn get yonerge => text().withDefault(const Constant(''))();
+  IntColumn get renk => integer().withDefault(const Constant(0))();
+  TextColumn get dosyalar => text().withDefault(const Constant('[]'))();
+  BoolColumn get arsiv => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
   @override
   Set<Column> get primaryKey => {id};
 }

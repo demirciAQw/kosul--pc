@@ -67,6 +67,7 @@ part 'app_database.g.dart';
   KocTakipler,
   KocDosyalar,
   KocBilgiler,
+  KocProjeler,
 ])
 class AppDatabase extends _$AppDatabase {
   /// Testlerde: `AppDatabase(NativeDatabase.memory())`
@@ -102,11 +103,12 @@ class AppDatabase extends _$AppDatabase {
   /// v28: sohbet dosyalarının kaydı (koc_dosyalar, yerel).
   /// v29: koçun bilgi deposu (koc_bilgiler, senkron).
   /// v30: kayıt etiketlerinde kişi adı kalmaz (`ogrenci`, `ogrenci_dedi`); veri aynı kalır.
+  /// v31: koç projeleri (koc_projeler, senkron); sohbetlerde proje ve sabitleme.
   @override
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 30;
+  static const kSchemaVersion = 31;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -321,6 +323,12 @@ class AppDatabase extends _$AppDatabase {
           // v29: koçun bilgi deposu. Yalnız yeni tablo eklenir; eski veriye dokunulmaz.
           if (from < 29) await m.createTable(kocBilgiler);
           if (from < 30) await _etiketleriAdsizYap();
+          // v31: projeler. Eski sohbetler projesiz ve sabitsiz kalır; mesajlara dokunulmaz.
+          if (from < 31) {
+            await m.createTable(kocProjeler);
+            if (!await _hasColumn('koc_kanallar', 'proje_id')) await m.addColumn(kocKanallar, kocKanallar.projeId);
+            if (!await _hasColumn('koc_kanallar', 'sabit')) await m.addColumn(kocKanallar, kocKanallar.sabit);
+          }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);
         },

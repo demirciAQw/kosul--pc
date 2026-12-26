@@ -1,14 +1,17 @@
 /// Koça sohbetten gelen dosyalar (saf Dart): tür, sınırlar ve isteğe giren etiket.
 ///
-/// Her tür SAKLANIR. Claude'un içeriğini okuyabildiği türler: fotoğraf (jpg, png, webp, gif),
-/// PDF ve düz metin (txt, md, csv, json…). Word, Excel, PowerPoint, ses, video, zip ve öbürleri
-/// yalnız saklanır: koç adını, türünü ve boyutunu bilir, içini okuyamaz.
+/// Her tür SAKLANIR. İçeriği koça giden türler: fotoğraf (jpg, png, webp, gif) ve PDF olduğu gibi;
+/// düz metin, web sayfası ve belgeler (Word, Excel, PowerPoint, OpenDocument, EPUB) telefonda metne
+/// çevrilerek; zip ise dosya listesi olarak (içindekiler tek tek açılır). Ses, video, eski .doc/.xls
+/// ve öbürleri yalnız saklanır: koç adını, türünü ve boyutunu bilir, içini okuyamaz.
 library;
 
 enum KocDosyaTuru {
   gorsel('fotoğraf'),
   pdf('PDF'),
   metin('metin'),
+  belge('belge'),
+  arsiv('arşiv'),
   diger('dosya');
 
   const KocDosyaTuru(this.ad);
@@ -26,12 +29,18 @@ const kocDosyaEnBuyukBayt = 25 * 1024 * 1024;
 /// Koça giden PDF'in en büyüğü (base64 ile istek ~4/3 büyür; istek sınırı 32 MB).
 const kocPdfEnBuyukBayt = 10 * 1024 * 1024;
 
-/// Metin dosyasından koça giden en çok karakter.
-const kocMetinEnCokKarakter = 120000;
+/// Metin ve belgeden koça bir kerede giden en çok karakter; gerisi `dosya_ac` ile parça parça.
+const kocMetinEnCokKarakter = 60000;
 
 const _metinUzantilari = {
   'txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'xml', 'html', 'htm', 'log', 'yaml', 'yml', 'tex', 'srt', 'ini', 'rtf',
-  'dart', 'py', 'js', 'ts', 'java', 'kt', 'c', 'h', 'cpp', 'cs', 'go', 'rs', 'sh', 'sql',
+  'xhtml', 'jsonl', 'vtt', 'ics', 'vcf', 'bib', 'rst', 'org', 'toml', 'cfg', 'conf', 'properties', 'ipynb', 'svg', 'css', 'gpx', 'kml',
+  'dart', 'py', 'js', 'ts', 'jsx', 'tsx', 'php', 'rb', 'r', 'swift', 'bat', 'ps1', 'java', 'kt', 'c', 'h', 'cpp', 'cs', 'go', 'rs', 'sh', 'sql',
+};
+
+/// Telefonda metne çevrilen belgeler (hepsi ZIP içinde XML'dir).
+const belgeUzantilari = {
+  'docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xltx', 'pptx', 'pptm', 'ppsx', 'odt', 'ods', 'odp', 'epub', //
 };
 
 String uzantisi(String ad) {
@@ -44,6 +53,8 @@ KocDosyaTuru dosyaTuru(String ad) {
   final u = uzantisi(ad);
   if (const {'jpg', 'jpeg', 'png', 'webp', 'gif'}.contains(u)) return KocDosyaTuru.gorsel;
   if (u == 'pdf') return KocDosyaTuru.pdf;
+  if (belgeUzantilari.contains(u)) return KocDosyaTuru.belge;
+  if (u == 'zip') return KocDosyaTuru.arsiv;
   if (_metinUzantilari.contains(u)) return KocDosyaTuru.metin;
   return KocDosyaTuru.diger;
 }
@@ -71,4 +82,16 @@ class KocDosya {
 
   /// İstekte mesajın altına giden satır.
   String get etiket => '[Ekli dosya: $yol · $ad · ${tur.ad}, ${boyutMetni(boyut)}${tur.okunur ? '' : ' · içeriği okunamıyor, yalnız saklandı'}]';
+}
+
+/// Uzun metnin [parca]. bölümü (1'den başlar) ve kaç bölüm olduğu. Bölüm satır sonunda biter.
+({String metin, int parca, int toplam}) metinParcasi(String metin, {int parca = 1, int boy = kocMetinEnCokKarakter}) {
+  final baslar = <int>[0];
+  while (metin.length - baslar.last > boy) {
+    final son = baslar.last + boy;
+    final satir = metin.lastIndexOf('\n', son - 1);
+    baslar.add(satir > baslar.last + boy ~/ 2 ? satir + 1 : son);
+  }
+  final i = (parca < 1 ? 1 : (parca > baslar.length ? baslar.length : parca)) - 1;
+  return (metin: metin.substring(baslar[i], i + 1 < baslar.length ? baslar[i + 1] : metin.length), parca: i + 1, toplam: baslar.length);
 }

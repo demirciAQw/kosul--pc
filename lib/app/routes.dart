@@ -11,6 +11,7 @@ abstract final class AppRoutes {
   static const kocGizli = '/koc/gizli';
   static const kocOkuma = '/koc/okuma';
   static const kocBilgi = '/koc/bilgi';
+  static String kocProje(String id) => '/koc/proje/$id';
   static const tools = '/tools';
   static const practiceTest = '/tools/test';
   static const claudeChanges = '/tools/degisiklikler';

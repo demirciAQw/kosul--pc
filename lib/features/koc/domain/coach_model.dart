@@ -1,6 +1,8 @@
 /// Koç modeli arayüzü ve ortak türler (saf Dart).
 library;
 
+import 'dart:async';
+
 import '../../claude_api/domain/claude_request.dart';
 import '../../claude_api/domain/sse.dart';
 
@@ -28,13 +30,20 @@ KocModelSecimi ikinciGorusKademesi(KocModelSecimi ana) => ana == KocModelSecimi.
 
 /// Bir modele giden istek: sabit kurallar (önbelleğe girer) + her istekte değişen blok + mesajlar.
 class KocIstek {
-  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar, this.araclar = const [], this.aracCalistir});
+  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar, this.araclar = const [], this.aracCalistir, this.proje, this.tekSefer = false});
 
   /// Değişmeyen sistem istemi (cache_control buraya konur).
   final String kurallar;
 
-  /// Hakkımda + özet + ek bağlam.
+  /// Hakkımda + özet + ek bağlam. Her istekte değişir; modele son öğrenci mesajından SONRA gider ki
+  /// önündeki konuşma önbellekte kalsın.
   final String degisken;
+
+  /// Sohbetin bağlı olduğu projenin yönergesi ve dosyaları (sohbet boyunca sabit, önbelleğe girer).
+  final String? proje;
+
+  /// Geçmişsiz tek istek (ikinci görüş): konuşma önbelleğe yazılmaz.
+  final bool tekSefer;
   final List<KocTur> mesajlar;
 
   /// Koçun araçları (boşsa araçsız istek, örn. ikinci görüş).
@@ -247,6 +256,22 @@ class KocDevam {
   }
 }
 
+/// Öğrenci "Durdur" dedi. Bir kez istenir, geri alınmaz.
+class KocIptal {
+  final _c = Completer<void>();
+  bool get istendi => _c.isCompleted;
+  Future<void> get olunca => _c.future;
+  void iste() {
+    if (!_c.isCompleted) _c.complete();
+  }
+}
+
+/// Yanıt öğrencinin isteğiyle durdu; [devam]'daki işlemler yapılmıştır.
+class KocDurduruldu implements Exception {
+  const KocDurduruldu(this.devam);
+  final KocDevam devam;
+}
+
 /// Akış birkaç denemeye rağmen koptu. [neden] kullanıcıya gösterilen hata, [devam] sürdürme durumu.
 class KocYarimKaldi implements Exception {
   const KocYarimKaldi(this.neden, this.devam);
@@ -266,6 +291,7 @@ String kocAdimEtiketi(String aracAdi) => switch (aracAdi) {
       'not_ekle' || 'not_duzenle' => 'Not alıyor…',
       'soru_ac' => 'Fotoğrafa bakıyor…',
       'dosya_ac' => 'Dosyaya bakıyor…',
+      'sohbet_oku' => 'Eski konuşmalara bakıyor…',
       'oturum_hazirla' => 'Oturumu hazırlıyor…',
       _ => 'Düşünüyor…',
     };
@@ -275,7 +301,7 @@ abstract class CoachModel {
 
   /// [onText]: yeni metin parçası. [onSifirla]: yarıda kalan döngü yeniden denendi; ekrandaki akan
   /// metin verilen metne dönmeli. [onAdim]: kısa durum satırı (null: metin akıyor).
-  /// [devam]: [KocYarimKaldi] ile dönen durumdan sürdür.
+  /// [devam]: [KocYarimKaldi] ile dönen durumdan sürdür. [iptal] istenince [KocDurduruldu] atılır.
   Future<KocYanit> yanitla(KocIstek istek,
-      {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocDevam? devam});
+      {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocDevam? devam, KocIptal? iptal});
 }

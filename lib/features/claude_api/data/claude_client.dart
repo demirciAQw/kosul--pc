@@ -162,6 +162,24 @@ Stream<List<int>> sessizlikBekcisi(Stream<List<int>> source, Duration idle,
   return out.stream;
 }
 
+/// [iptal] tamamlanınca kaynağı bırakır ve [ClaudeIptalEdildi] ile biter.
+Stream<List<int>> _iptalliAkis(Stream<List<int>> kaynak, Future<void>? iptal) {
+  if (iptal == null) return kaynak;
+  final out = StreamController<List<int>>();
+  StreamSubscription<List<int>>? sub;
+  out.onListen = () {
+    sub = kaynak.listen(out.add, onError: out.addError, onDone: out.close);
+    iptal.then((_) {
+      if (out.isClosed) return;
+      sub?.cancel();
+      out.addError(const ClaudeIptalEdildi());
+      out.close();
+    });
+  };
+  out.onCancel = () => sub?.cancel();
+  return out.stream;
+}
+
 final _safeId = RegExp(r'^[A-Za-z0-9_\-]{1,100}$');
 String? _requestId(Map<String, String> h) {
   final v = h['request-id'];
@@ -257,9 +275,28 @@ class ClaudeClient {
   Future<ClaudeReply> ask(ApiKey key, String prompt, {void Function(String delta)? onText}) =>
       send(buildClaudeRequest(key: key, prompt: prompt), onText: onText);
 
-  /// Hazır isteği (ör. [buildClaudeChatRequest]) gönderir ve akışı toplar.
-  Future<ClaudeReply> send(ClaudeRequest request, {void Function(String delta)? onText}) async {
-    final res = await _post(request);
+  /// [iptal] tamamlanınca bekleme biter; sonradan gelen yanıtın bağlantısı da kapatılır.
+  Future<ClaudeHttpResponse> _iptalliPost(ClaudeRequest r, Future<void> iptal) {
+    final c = Completer<ClaudeHttpResponse>();
+    _post(r).then((res) {
+      if (c.isCompleted) {
+        unawaited(res.body.listen((_) {}, onError: (_) {}).cancel());
+      } else {
+        c.complete(res);
+      }
+    }, onError: (Object e, StackTrace s) {
+      if (!c.isCompleted) c.completeError(e, s);
+    });
+    iptal.then((_) {
+      if (!c.isCompleted) c.completeError(const ClaudeIptalEdildi());
+    });
+    return c.future;
+  }
+
+  /// Hazır isteği (ör. [buildClaudeChatRequest]) gönderir ve akışı toplar. [iptal] tamamlanırsa
+  /// bağlantı kapanır ve [ClaudeIptalEdildi] atılır.
+  Future<ClaudeReply> send(ClaudeRequest request, {void Function(String delta)? onText, Future<void>? iptal}) async {
+    final res = iptal == null ? await _post(request) : await _iptalliPost(request, iptal);
     final rid = _requestId(res.headers);
     final parser = SseParser();
     final reducer = ClaudeStreamReducer();
@@ -275,7 +312,7 @@ class ClaudeClient {
     }
 
     try {
-      await for (final chunk in sessizlikBekcisi(res.body, idleTimeout).transform(utf8.decoder)) {
+      await for (final chunk in _iptalliAkis(sessizlikBekcisi(res.body, idleTimeout), iptal).transform(utf8.decoder)) {
         await feed(parser.add(chunk));
       }
       await feed(parser.close());

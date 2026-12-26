@@ -54,7 +54,7 @@ class _KocAyarlarKartiState extends ConsumerState<KocAyarlarKarti> {
     final theme = Theme.of(context);
     final ayar = ref.watch(kocAyarlarProvider).value;
     final bugun = ref.watch(kocKullanimProvider).value ?? KocKullanimGunu(gun: '');
-    final mesajlar = ref.watch(kocSohbetProvider).value ?? const [];
+    final mesajlar = ref.watch(kocSonMesajlarProvider).value ?? const [];
     final sure = gununSohbetSuresi([for (final m in mesajlar) m.zaman], ref.watch(clockProvider)());
     if (ayar != null) _doldur(ayar);
     final sonSure = ref.watch(kocSohbetDenetleyiciProvider.select((d) => d.sure));
