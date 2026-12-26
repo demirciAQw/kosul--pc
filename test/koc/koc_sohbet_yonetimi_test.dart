@@ -39,14 +39,24 @@ class _Tasiyici implements ClaudeTransport {
   final kucukler = <Map<String, dynamic>>[];
   StreamController<List<int>>? acik;
 
+  /// Bu numaralı koç isteği (1'den) 400 ile döner.
+  int? redSirasi;
+
+  /// Bu numaralı küçük model isteği (1'den) 400 ile döner.
+  int? kucukRed;
+  static ClaudeHttpResponse _red() => ClaudeHttpResponse(
+      status: 400, headers: const {}, body: Stream.value(utf8.encode('{"type":"error","error":{"type":"invalid_request_error","message":"x"}}')));
+
   @override
   Future<ClaudeHttpResponse> send(ClaudeRequest request, {required Duration connectTimeout}) async {
     final j = jsonDecode(request.body) as Map<String, dynamic>;
     if (j['model'] == claudeHaikuModel) {
       kucukler.add(j);
+      if (kucukler.length == kucukRed) return _red();
       return ClaudeHttpResponse(status: 200, headers: const {}, body: Stream.value(utf8.encode(_bas + _yazi(kucuk) + _son)));
     }
     istekler.add(j);
+    if (istekler.length == redSirasi) return _red();
     final a = acik;
     if (a != null) return ClaudeHttpResponse(status: 200, headers: const {}, body: a.stream);
     return ClaudeHttpResponse(status: 200, headers: const {}, body: Stream.value(utf8.encode(yanit(j))));
@@ -163,6 +173,35 @@ void main() {
     expect(tr.istekler, hasLength(once));
   });
 
+  test('iş yaptıktan sonra hata alan tur: yapılanlar yazılır, iş iki kez yapılmaz', () async {
+    tr.yanit = (_) => _arac('yapilacak_ekle', {'baslik': 'Kimya', 'tur': 'odev'});
+    tr.redSirasi = 2;
+    await ctl().gonder('kimya ödevim var');
+    expect(c.read(kocSohbetDenetleyiciProvider).hata, isNotNull);
+    final m = await mesajlar();
+    expect(m.where((x) => x.kaynak == kocIslemKaynagi), hasLength(1));
+    expect(KocSohbetDenetleyici.sonTurYenidenOlur(m), isFalse);
+  });
+
+  test('yeniden yazma durdurulursa eski tam cevap kalır', () async {
+    await ctl().gonder('soru');
+    tr.acik = StreamController<List<int>>();
+    final f = ctl().yenidenYaz();
+    await bekle(() => tr.istekler.length == 2);
+    tr.acik!.add(utf8.encode(_bas + _yazi('Yarım')));
+    await bekle(() => c.read(kocSohbetDenetleyiciProvider).akan == 'Yarım');
+    ctl().durdur();
+    await f;
+    expect(await ozet(), [('ogrenci', 'soru'), ('koc', 'Tamam.')]);
+    expect(c.read(kocSohbetDenetleyiciProvider).gizlenen, isEmpty);
+  });
+
+  test('ikinci görüşe iki kez basılırsa tek istek gider', () async {
+    await ctl().gonder('soru');
+    await Future.wait([ctl().ikinciGorus(), ctl().ikinciGorus()]);
+    expect((await mesajlar()).where((m) => m.rol == 'ikinci_gorus'), hasLength(1));
+  });
+
   test('yeni sohbet ilk mesajla açılır, adını konudan alır; boş sohbet birikmez', () async {
     sec(yeniKanal);
     expect(await c.read(kocKanalDeposuProvider).hepsi(), isEmpty);
@@ -235,6 +274,7 @@ void main() {
     expect((await y.calistir('sohbet_oku', {'kanal': k, 'gun': '2026-12-20'}, oturum: 'koc:t')).metin, contains('2026-12-22'));
     expect((await y.calistir('sohbet_oku', {'kanal': 'yok'}, oturum: 'koc:t')).hata, isTrue);
     expect((await y.calistir('sohbet_oku', {}, oturum: 'koc:t', kanal: k)).metin, contains('zincir'));
+    expect(r.metin, allOf(startsWith('Sohbet: (adı gizli)'), isNot(contains('Türev'))));
     // Adı gizli mesajdan türemiş olabilecek sohbetin adı da söylenmez.
     await ctl().gonder('selam');
     expect(baglami(tr.istekler.last), allOf(contains('[$k] (adı gizli)'), isNot(contains('Türev:'))));
@@ -253,6 +293,18 @@ void main() {
     await ctl().gonder('devam');
     expect(baglami(tr.istekler.last), allOf(contains('## Bu sohbetin eskisi'), contains('- Türev konuşuldu')));
     expect(jsonEncode(mesajlari(tr.istekler.last).where((m) => m['role'] != 'system').toList()), isNot(contains('eski 5"')));
+  });
+
+  test('özetlerden biri olmazsa öncekiler saklanır ve sayılır', () async {
+    final sohbet = c.read(kocSohbetDeposuProvider);
+    for (var i = 0; i < 60; i++) {
+      await sohbet.ekle(rol: i.isEven ? 'ogrenci' : 'koc', metin: 'eski $i', zaman: DateTime(2026, 12, 20, 10, i));
+    }
+    tr.kucuk = '- özet';
+    tr.kucukRed = 2;
+    await ctl().gonder('selam');
+    await bekle(() async => (await c.read(kocOzetDeposuProvider).oku(anaKanal)).length == 1);
+    expect(tr.kucukler, hasLength(2));
   });
 
   test('liste: son mesaj, sayı ve arama; "yaptıklarım" satırı sayılmaz', () async {

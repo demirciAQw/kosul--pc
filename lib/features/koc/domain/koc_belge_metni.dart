@@ -3,6 +3,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 const _adliVarliklar = {
   'amp': '&', 'lt': '<', 'gt': '>', 'quot': '"', 'apos': "'", 'nbsp': ' ', 'ccedil': 'ç', 'Ccedil': 'Ç', 'ouml': 'ö', 'Ouml': 'Ö', //
@@ -92,9 +93,32 @@ void xmlGez(String x, {bool Function(XmlEtiketi e)? acilis, bool Function(String
 String metniToparla(String s) =>
     s.replaceAll('\r\n', '\n').replaceAll('\r', '\n').replaceAll(RegExp(r'[ \t\u00A0]+\n'), '\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
 
+/// Betik ve biçim bölümlerini atar. Kapanışı olmayan bölüm yerinde kalır; her ad için sona kadar en
+/// çok bir kez boşuna aranır (bozuk sayfada süre katlanmaz).
+String _gorunmeyeniAt(String h) {
+  final acilis = RegExp(r'<(script|style|noscript|template)\b', caseSensitive: false);
+  final kapanis = {for (final a in const ['script', 'style', 'noscript', 'template']) a: RegExp('</$a\\s*>', caseSensitive: false)};
+  final b = StringBuffer();
+  var yer = 0;
+  for (final m in acilis.allMatches(h)) {
+    if (m.start < yer) continue;
+    final ad = m[1]!.toLowerCase();
+    final son = kapanis[ad]?.allMatches(h, m.end).firstOrNull;
+    if (son == null) {
+      kapanis.remove(ad);
+      continue;
+    }
+    b
+      ..write(h.substring(yer, m.start))
+      ..write(' ');
+    yer = son.end;
+  }
+  return (b..write(h.substring(yer))).toString();
+}
+
 /// Web sayfasının görünen yazısı.
 String htmlMetni(String h) {
-  final govde = h.replaceAll(RegExp(r'<(script|style|noscript|template)\b.*?</\1\s*>', dotAll: true, caseSensitive: false), ' ');
+  final govde = _gorunmeyeniAt(h);
   const blok = {'p', 'div', 'section', 'article', 'header', 'footer', 'ul', 'ol', 'table', 'tr', 'blockquote', 'pre', 'title', 'main', 'aside', 'figure', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'dt', 'dd'};
   final b = StringBuffer();
   xmlGez(govde, acilis: (e) {
@@ -120,11 +144,22 @@ const _cp1254 = {
   0x97: 0x2014, 0x98: 0x02DC, 0x99: 0x2122, 0x9A: 0x0161, 0x9B: 0x203A, 0x9C: 0x0153, 0x9F: 0x0178,
   0xD0: 0x011E, 0xDD: 0x0130, 0xDE: 0x015E, 0xF0: 0x011F, 0xFD: 0x0131, 0xFE: 0x015F,
 };
-String cp1254Coz(List<int> b) => String.fromCharCodes([for (final c in b) _cp1254[c] ?? c]);
+String cp1254Coz(List<int> b) {
+  final k = Uint16List(b.length);
+  for (var i = 0; i < b.length; i++) {
+    k[i] = _cp1254[b[i]] ?? b[i];
+  }
+  return String.fromCharCodes(k);
+}
 
-String _utf16(List<int> b, int bas, {required bool buyukUc}) => String.fromCharCodes([
-      for (var i = bas; i + 1 < b.length; i += 2) buyukUc ? (b[i] << 8) | b[i + 1] : (b[i + 1] << 8) | b[i],
-    ]);
+String _utf16(List<int> b, int bas, {required bool buyukUc}) {
+  final k = Uint16List((b.length - bas) ~/ 2);
+  for (var i = 0; i < k.length; i++) {
+    final a = b[bas + 2 * i], c = b[bas + 2 * i + 1];
+    k[i] = buyukUc ? (a << 8) | c : (c << 8) | a;
+  }
+  return String.fromCharCodes(k);
+}
 
 /// Metin dosyasının baytlarını çözer: UTF-8, UTF-16 ya da (eski Windows dosyalarında) cp1254.
 String metinCoz(List<int> b) {

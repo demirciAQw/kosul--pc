@@ -231,6 +231,8 @@ void main() {
     await mesaj(t, 'a1', 'ogrenci', DateTime(2026, 12, 26, 21), 'yanlış yazdım');
     await mesaj(t, 'a2', 'koc', DateTime(2026, 12, 26, 21, 1), 'eski cevap');
     await ac(t);
+    await t.enterText(find.byKey(const Key('koc-input')), 'bekleyen taslak');
+    await t.pump();
     await t.longPress(find.byKey(const Key('koc-mesaj-a1')));
     await settle(t);
     await t.tap(find.byKey(const Key('koc-menu-duzenle')));
@@ -243,6 +245,8 @@ void main() {
     expect(find.text('yanlış yazdım'), findsNothing);
     expect(find.text('eski cevap'), findsNothing);
     expect(find.text('doğru yazdım'), findsOneWidget);
+    // Düzenlemeden önce yazılmakta olan taslak geri gelir.
+    expect(find.text('bekleyen taslak'), findsOneWidget);
   });
 
   uiTest('taslak sohbet başına saklanır', (t) async {

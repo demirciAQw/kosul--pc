@@ -114,12 +114,7 @@ Future<KocGorsel?> kocEkYukle(File dosya, {required String yol, String? ad, KocD
         }
         return KocGorsel(mediaType: 'application/pdf', base64: base64Encode(await dosya.readAsBytes()), etiket: etiket, baslik: gorunen);
       case KocDosyaTuru.metin:
-        final m = metinCoz(await dosya.readAsBytes());
-        return metinBlogu(switch (uzantisi(gorunen)) {
-          'html' || 'htm' || 'xhtml' => htmlMetni(m),
-          'rtf' => rtfMetni(m),
-          _ => m,
-        });
+        return metinBlogu(await metinDosyasiOku(dosya.path, gorunen));
       case KocDosyaTuru.belge:
         return metinBlogu(await belgeMetniOku(dosya.path, gorunen));
       case KocDosyaTuru.arsiv:

@@ -45,6 +45,14 @@ void main() {
     });
   });
 
+  test('ortasından kesilmiş emoji isteği bozmaz; sağlam metin ve ham veri aynen kalır', () {
+    expect(tamMetin('ağ 😀'), 'ağ 😀');
+    expect(tamMetin('a\uD83D'), 'a\uFFFD');
+    expect(tamMetin('\uDE00b\uD83D\uD83D\uDE00'), '\uFFFDb\uFFFD😀');
+    final r = buildClaudeRequest(key: const ApiKey(secret), prompt: 'kesik \uD83D');
+    expect(r.body, allOf(contains('kesik \uFFFD'), isNot(contains(r'\ud83d'))));
+  });
+
   group('anahtar', () {
     test('parseApiKey', () {
       expect(parseApiKey('  $secret \n'), const ApiKey(secret));

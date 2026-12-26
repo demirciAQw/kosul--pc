@@ -89,7 +89,7 @@ ClaudeRequest buildClaudeRequest({
       'anthropic-version': claudeApiVersion,
       if (fallback) 'anthropic-beta': claudeFallbackBeta,
     },
-    body: jsonEncode(body),
+    body: jsonEncode(_tamDeger(body)),
   );
 }
 
@@ -172,7 +172,7 @@ ClaudeRequest buildClaudeChatRequest({
       'anthropic-version': claudeApiVersion,
       if (fallback) 'anthropic-beta': claudeFallbackBeta,
     },
-    body: jsonEncode(body),
+    body: jsonEncode(_tamDeger(body)),
   );
 }
 
@@ -214,3 +214,28 @@ String? aracGirdiHatasi(Map<String, Object?> sema, Object? deger, [String yol = 
   }
   return null;
 }
+
+/// Emojinin ortasından kesilmiş metinde kalan yarım karakter JSON'da geçersizdir ve sunucu bütün
+/// isteği reddeder: yerine U+FFFD konur. Sağlam metin aynen döner.
+String tamMetin(String s) {
+  bool ust(int c) => c & 0xFC00 == 0xD800;
+  bool alt(int c) => c & 0xFC00 == 0xDC00;
+  List<int>? k;
+  for (var i = 0; i < s.length; i++) {
+    final c = s.codeUnitAt(i);
+    if (c & 0xF800 != 0xD800) continue;
+    if (ust(c) && i + 1 < s.length && alt(s.codeUnitAt(i + 1))) {
+      i++;
+    } else {
+      (k ??= List.of(s.codeUnits))[i] = 0xFFFD;
+    }
+  }
+  return k == null ? s : String.fromCharCodes(k);
+}
+
+Object? _tamDeger(Object? v) => switch (v) {
+      final String s => tamMetin(s),
+      final Map m => m['type'] == 'base64' ? m : {for (final e in m.entries) e.key: _tamDeger(e.value)},
+      final List l => [for (final x in l) _tamDeger(x)],
+      _ => v,
+    };

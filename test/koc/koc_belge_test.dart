@@ -152,6 +152,21 @@ void main() {
     expect(rtfMetni(r"{\rtf1\ansi{\fonttbl{\f0 Arial;}}{\*\generator x;}\f0 T\'fcrev \b kal\u305?n\b0\par ikinci\tab x \{a\}}"), 'Türev kalın\nikinci\tx {a}');
   });
 
+  test('kapanmayan betik etiketleri süreyi katlamaz, sonraki yazı okunur', () {
+    final sure = Stopwatch()..start();
+    final m = htmlMetni('<style>a{}</style><p>önce</p>${'<script' * 40000}><p>sonra</p>');
+    expect(m, startsWith('önce'));
+    expect(sure.elapsed, lessThan(const Duration(seconds: 10)));
+  });
+
+  test('büyük metin dosyası: baştan okunur, kesildiği söylenir, Türkçe bozulmaz', () async {
+    final f = File('${dir.path}/dev.txt')..writeAsStringSync('çğış\n' * 2200000);
+    final m = await metinDosyasiOku(f.path, 'dev.txt');
+    expect(m, startsWith('çğış\nçğış'));
+    expect(m, endsWith('gerisi okunmadı)'));
+    expect(m.length, lessThan(belgeMetinSiniri + 100));
+  });
+
   test('uzun metin parçalanır: hiçbir karakter kaybolmaz, parça sınırı satır sonunda', () {
     final m = [for (var i = 0; i < 5000; i++) 'satır $i'].join('\n');
     final ilk = metinParcasi(m, boy: 10000);

@@ -68,9 +68,11 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
     final ekler = [..._ekler];
     final duzenlenen = ref.read(kocDuzenlenenProvider);
     ref.read(kocDuzenlenenProvider.notifier).sec(null);
-    setState(() => _ekler = []);
-    _field.clear();
-    ref.read(kocTaslaklarProvider).remove(_kanal);
+    // Düzenleme bitince, ondan önce yazılmakta olan taslak geri gelir.
+    if (duzenlenen == null) ref.read(kocTaslaklarProvider).remove(_kanal);
+    _field.removeListener(_taslakYaz);
+    setState(_taslakAc);
+    _field.addListener(_taslakYaz);
     widget.gonderildi();
     await ref.read(kocSohbetDenetleyiciProvider.notifier).gonder(t, ekler: ekler, duzenlenen: duzenlenen?.id);
   }

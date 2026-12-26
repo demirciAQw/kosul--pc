@@ -587,7 +587,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     // Çift gönderim: bayrak İLK await'ten önce kurulur. Yeni mesaj, yarıda kalan turu bırakır.
     _turaBasla(k);
     try {
-      await ref.read(kocBekleyenDeposuProvider)?.sil();
+      await _bekleyeniBirak();
       ({String kanal, String gecici})? adlanacak;
       if (yeniKanalMi(k)) {
         final gecici = sohbetBasligi(t, ekVar: ekler.isNotEmpty);
@@ -610,6 +610,25 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     } finally {
       _turuBitir();
     }
+  }
+
+  /// Koçun bir turda yaptıkları. Tur nasıl biterse bitsin yazılır: "geri al" çalışır ve tur yeniden
+  /// oynatılıp aynı iş iki kez yapılmaz.
+  Future<void> _islemYaz(String islemId, String kanal, List<String> islemler) async {
+    if (islemler.isEmpty) return;
+    await ref.read(kocSohbetDeposuProvider).ekleYaDaGuncelle(
+        id: islemId, rol: 'koc', metin: [for (final i in islemler) '• $i'].join('\n'), kaynak: kocIslemKaynagi, kanal: kanal);
+  }
+
+  /// Saklanan yarım turu bırakır; o turda yapılmış işler sohbette kalır.
+  Future<void> _bekleyeniBirak() async {
+    final depo = ref.read(kocBekleyenDeposuProvider);
+    if (depo == null) return;
+    final k = await depo.oku();
+    if (k != null && k.devam.islemler.isNotEmpty && await ref.read(kocSohbetDeposuProvider).bul(k.mesajId) != null) {
+      await _islemYaz(k.islemId, k.kanal, k.devam.islemler);
+    }
+    await depo.sil();
   }
 
   void _turaBasla(String kanal) {
@@ -729,11 +748,11 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final k = ref.read(kocAktifKanalProvider);
     _turaBasla(k);
     try {
+      await _bekleyeniBirak();
       final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
       final t = _sonTur(await ref.read(kocSohbetDeposuProvider).hepsi(kanal: k));
       if (t == null || gizli.gizliMi('koc_sohbet', t.mesaj.id)) return;
       state = state.copyWith(gizlenen: t.cevaplar);
-      await ref.read(kocBekleyenDeposuProvider)?.sil();
       await _cevapla(k, t.mesaj, silinecek: t.cevaplar);
     } catch (e) {
       state = state.copyWith(hata: () => _hataMetni(e));
@@ -835,7 +854,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
           yas < _saklamaOmru &&
           await _sohbetAyni(kanal: k.kanal, mesajId: k.mesajId, cevapId: k.cevapId, gizli: k.gizli);
       if (!gecerli) {
-        if (!state.gonderiyor) await depo.sil();
+        if (!state.gonderiyor) await _bekleyeniBirak();
         return;
       }
       final dosyalar = await ref.read(kocDosyaDeposuProvider).hepsi();
@@ -924,16 +943,14 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     } on KocYarimKaldi catch (e) {
       b.yarim = true;
       // Bu ana kadar yapılanlar görünür kalsın ("geri al" da çalışsın); bitince satır tamamlanır.
-      if (e.devam.islemler.isNotEmpty) {
-        await sohbet.ekleYaDaGuncelle(
-            id: b.islemId, rol: 'koc', metin: [for (final i in e.devam.islemler) '• $i'].join('\n'), kaynak: kocIslemKaynagi, kanal: b.kanal);
-      }
+      await _islemYaz(b.islemId, b.kanal, e.devam.islemler);
       state = state.copyWith(yenidenDenenir: true);
       rethrow;
     } on KocDurduruldu catch (e) {
       await _durduruldu(b, e.devam);
       return;
     } catch (_) {
+      await _islemYaz(b.islemId, b.kanal, b.devam.islemler);
       await ref.read(kocBekleyenDeposuProvider)?.sil();
       rethrow;
     }
@@ -942,17 +959,17 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     await b.araclar.gunlugeYaz('sohbet', turler: const ['sohbet', 'hakkimda'], adet: {'mesaj': b.istek.mesajlar.length});
     final ayiklanan = hakkimdaOnerileriniAyikla(yanit.metin);
     var govde = ayiklanan.metin;
-    if (yanit.reddedildi && govde.isEmpty) govde = 'Claude bu isteği yanıtlamadı.';
-    if (yanit.kesildi) govde = '$govde\n(yanıt uzunluk sınırında kesildi)';
+    if (yanit.reddedildi && govde.isEmpty) {
+      // Yeniden yazmada elde iyi bir cevap var: yerine ret yazılmaz.
+      b.silinecek.isEmpty ? govde = 'Claude bu isteği yanıtlamadı.' : state = state.copyWith(hata: () => 'Yeni cevap gelmedi, eskisi duruyor.');
+    }
+    if (yanit.kesildi && govde.isNotEmpty) govde = '$govde\n(yanıt uzunluk sınırında kesildi)';
     if (govde.isNotEmpty) {
       // Yeniden yazma: eski cevap ancak yenisi elde olunca silinir.
       if (b.silinecek.isNotEmpty) await sohbet.hepsiniSil(b.silinecek);
       await sohbet.ekle(rol: 'koc', metin: govde, kaynak: yanit.kaynak, model: yanit.model, kanal: b.kanal, id: b.cevapId, yoksaEkle: true);
     }
-    if (yanit.islemler.isNotEmpty) {
-      await sohbet.ekleYaDaGuncelle(
-          id: b.islemId, rol: 'koc', metin: [for (final i in yanit.islemler) '• $i'].join('\n'), kaynak: kocIslemKaynagi, kanal: b.kanal);
-    }
+    await _islemYaz(b.islemId, b.kanal, yanit.islemler);
     await ref.read(kocBekleyenDeposuProvider)?.sil();
     state = state.copyWith(sure: (hazirlik: _hazirlik, ilkYazi: ilkYazi, toplam: _saat.elapsed, istek: yanit.istek));
     final hazir = b.yurutucu.hazirOturum;
@@ -962,19 +979,16 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     unawaited(_bakim(b, govde));
   }
 
-  /// Durdurulan turun yazılanı ve yaptıkları kalır; yarıda kalan tur SÜRDÜRÜLMEZ.
+  /// Durdurulan turun yazılanı ve yaptıkları kalır; yarıda kalan tur SÜRDÜRÜLMEZ. Yeniden yazma
+  /// durdurulursa tamamlanmış eski cevap kalır, yarım yenisi atılır.
   Future<void> _durduruldu(_BekleyenTur b, KocDevam d) async {
     final sohbet = ref.read(kocSohbetDeposuProvider);
     _bekleyen = null;
     final govde = onerisizMetin(state.akan).trim();
-    if (govde.isNotEmpty) {
-      if (b.silinecek.isNotEmpty) await sohbet.hepsiniSil(b.silinecek);
+    if (govde.isNotEmpty && b.silinecek.isEmpty) {
       await sohbet.ekle(rol: 'koc', metin: '$govde\n\n*(durduruldu)*', kaynak: 'claude', kanal: b.kanal, id: b.cevapId, yoksaEkle: true);
     }
-    if (d.islemler.isNotEmpty) {
-      await sohbet.ekleYaDaGuncelle(
-          id: b.islemId, rol: 'koc', metin: [for (final i in d.islemler) '• $i'].join('\n'), kaynak: kocIslemKaynagi, kanal: b.kanal);
-    }
+    await _islemYaz(b.islemId, b.kanal, d.islemler);
     if (d.input + d.output + d.cacheRead + d.cacheCreation > 0) {
       await ref.read(kocKullanimDeposuProvider).ekle(KocToken(input: d.input, output: d.output, cacheRead: d.cacheRead, cacheCreation: d.cacheCreation));
     }
@@ -988,12 +1002,12 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       if (bakim == null || await _sinirDolu()) return;
       final kullanim = ref.read(kocKullanimDeposuProvider);
       final sohbet = ref.read(kocSohbetDeposuProvider);
-      if (b.adlanacak case final a? when cevap.isNotEmpty) {
+      final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
+      if (b.adlanacak case final a? when cevap.isNotEmpty && !gizli.gizliMi('koc_sohbet', b.mesajId)) {
         final soru = (await sohbet.bul(b.mesajId))?.metin ?? '';
         final t = await bakim.adla(kanal: a.kanal, gecici: a.gecici, soru: soru, cevap: cevap);
         if (t != null) await kullanim.ekle(t);
       }
-      final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
       for (final t in await bakim.ozetle(kanal: b.kanal, gecmis: await _gorunurGecmis(b.kanal), gizli: gizli)) {
         await kullanim.ekle(t);
       }
@@ -1016,15 +1030,16 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final k = ref.read(kocAktifKanalProvider);
     if (yeniKanalMi(k)) return;
     final sohbet = ref.read(kocSohbetDeposuProvider);
-    final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
-    final son = (await sohbet.hepsi(kanal: k)).reversed.where((m) => m.rol == 'ogrenci' && !gizli.gizliMi('koc_sohbet', m.id)).firstOrNull;
-    if (son == null) {
-      state = state.copyWith(kanal: k, hata: () => 'İkinci görüş için önce bir soru yaz.');
-      return;
-    }
+    // Bayrak ilk await'ten önce: iki istek üst üste binmez.
     _iptal = KocIptal();
     state = state.copyWith(gonderiyor: true, kanal: k, akan: '', hata: () => null, yenidenDenenir: false, durduruluyor: false, adim: () => 'İkinci görüş alınıyor…');
     try {
+      final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
+      final son = (await sohbet.hepsi(kanal: k)).reversed.where((m) => m.rol == 'ogrenci' && !gizli.gizliMi('koc_sohbet', m.id)).firstOrNull;
+      if (son == null) {
+        state = state.copyWith(hata: () => 'İkinci görüş için önce bir soru yaz.');
+        return;
+      }
       if (await _sinirDolu()) {
         await sohbet.ekle(rol: 'ikinci_gorus', metin: bugunlukYeterMetni, kaynak: 'yerel', kanal: k);
         return;

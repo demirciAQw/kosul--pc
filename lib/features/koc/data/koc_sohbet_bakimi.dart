@@ -64,7 +64,13 @@ class KocSohbetBakimi {
     final eksik = [for (final o in ogeler.reversed) if (!yeni.containsKey(o.anahtar)) o];
     final token = <KocToken>[];
     for (final o in eksik.take(turBasina)) {
-      final y = await haiku.yaz(sistem: kocOzetIstemi, metin: ozetGirdisi(o.mesajlar, yerel: yerel), maxTokens: 2048);
+      // Biri olmazsa öncekiler boşa gitmez: yazılanlar saklanır, kalan sonraki turda denenir.
+      final ({String metin, KocToken token})? y;
+      try {
+        y = await haiku.yaz(sistem: kocOzetIstemi, metin: ozetGirdisi(o.mesajlar, yerel: yerel), maxTokens: 2048);
+      } catch (_) {
+        break;
+      }
       if (y == null) break;
       token.add(y.token);
       final m = zamanTaklitsiz(y.metin.trim());

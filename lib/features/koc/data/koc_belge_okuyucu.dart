@@ -49,6 +49,38 @@ Future<T> _hatasizla<T>(Future<T> Function() is_) async {
   }
 }
 
+/// Düz metin dosyasının okunan en büyük kısmı.
+const metinDosyasiSiniri = 16 * 1024 * 1024;
+
+/// Düz metin, web sayfası ya da RTF. Büyük dosya ayrı yalıtımda çözülür: ekran donmaz.
+Future<String> metinDosyasiOku(String yol, String ad) async {
+  final u = uzantisi(ad);
+  return await File(yol).length() < 64 * 1024 ? _metin(yol, u) : Isolate.run(() => _metin(yol, u));
+}
+
+Future<String> _metin(String yol, String uzanti) async {
+  final f = await File(yol).open();
+  final Uint8List bayt;
+  var kesik = false;
+  try {
+    final b = await f.read(metinDosyasiSiniri);
+    kesik = await f.length() > b.length;
+    // Yarım kalan karakter bütün dosyanın kodlamasını yanlış okutmasın: son satır sonunda kesilir.
+    final son = kesik ? b.lastIndexOf(10) : -1;
+    bayt = son > 0 ? Uint8List.sublistView(b, 0, son) : b;
+  } finally {
+    await f.close();
+  }
+  final ham = metinCoz(bayt);
+  final m = switch (uzanti) { 'html' || 'htm' || 'xhtml' => htmlMetni(ham), 'rtf' => rtfMetni(ham), _ => ham };
+  if (!kesik && m.length <= belgeMetinSiniri) return m;
+  return '${m.length > belgeMetinSiniri ? m.substring(0, belgeMetinSiniri) : m}\n…(dosya çok uzun, gerisi okunmadı)';
+}
+
+/// Bir hücrenin en uzun yazısı (Excel'in kendi sınırı).
+const _hucreSiniri = 32767;
+String _hucreKes(String s) => s.length > _hucreSiniri ? s.substring(0, _hucreSiniri) : s;
+
 Future<T> _acik<T>(File f, Future<T> Function(ZipFileReader z) is_) async {
   final z = await ZipFileReader.open(f);
   try {
@@ -199,7 +231,7 @@ class _Okuyucu {
         if (e.ad == 'rPh') okunus = true;
         return true;
       }, kapanis: (ad) {
-        if (ad == 'si') ortak.add(s.toString());
+        if (ad == 'si') ortak.add(_hucreKes(s.toString()));
         if (ad == 't') yazi = false;
         if (ad == 'rPh') okunus = false;
         return true;
@@ -275,7 +307,7 @@ class _Okuyucu {
             'n' => h.isEmpty ? '' : excelSayisi(h, bicim, taban1904: taban1904),
             _ => h,
           };
-          if (m.trim().isNotEmpty && sutun >= 0 && sutun < enCokSutun) satir[sutun] = m.replaceAll(RegExp(r'\s*\n\s*'), ' / ').trim();
+          if (m.trim().isNotEmpty && sutun >= 0 && sutun < enCokSutun) satir[sutun] = _hucreKes(m).replaceAll(RegExp(r'\s*\n\s*'), ' / ').trim();
         case 'row':
           if (satir.isEmpty) break;
           final son = satir.keys.reduce((a, b) => a > b ? a : b);
@@ -382,7 +414,7 @@ class _Okuyucu {
           yaz(hucre > 0 ? ' ' : '\n');
         case 'table-cell' || 'covered-table-cell':
           hucre--;
-          if (hucre == 0 && satir.length < 200) satir.addAll(List.filled(tekrar, hucreMetni.toString().trim()));
+          if (hucre == 0 && satir.length < 200) satir.addAll(List.filled(tekrar, _hucreKes(hucreMetni.toString().trim())));
         case 'table-row':
           if (hucre > 0) break;
           while (satir.isNotEmpty && satir.last.isEmpty) {
