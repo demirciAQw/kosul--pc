@@ -214,8 +214,10 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
                   onPressed: _yukleniyor || _ekler.length >= kocEnCokEk ? null : _ekSec,
                   icon: _yukleniyor ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.add_rounded, size: 26),
                 ),
-                Flexible(
-                  child: TextButton(
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
                     key: const Key('koc-model'),
                     onPressed: _modelSec,
                     style: TextButton.styleFrom(foregroundColor: cs.onSurfaceVariant, padding: const EdgeInsets.symmetric(horizontal: 10), minimumSize: const Size(0, 40)),
@@ -223,9 +225,9 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
                       Flexible(child: Text('${ayar.model.ad}${ayar.hizli ? ' · Hızlı' : ''}', overflow: TextOverflow.ellipsis)),
                       const Icon(Icons.expand_more_rounded, size: 18),
                     ]),
+                    ),
                   ),
                 ),
-                const Spacer(),
                 if (burada)
                   IconButton.filled(
                     key: const Key('koc-durdur'),

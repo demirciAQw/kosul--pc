@@ -99,7 +99,7 @@ class _KocProjeScreenState extends ConsumerState<KocProjeScreen> {
           : FloatingActionButton.extended(
               key: const Key('koc-proje-sohbet'),
               onPressed: () => _sohbetAc(projedeYeniKanal(p.id)),
-              icon: const Icon(Icons.edit_square),
+              icon: const Icon(Icons.add_comment_outlined),
               label: const Text('Yeni sohbet'),
             ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 96), children: [

@@ -363,7 +363,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
             IconButton(
               key: const Key('koc-yeni-sohbet'),
               tooltip: 'Yeni sohbet',
-              icon: const Icon(Icons.edit_square),
+              icon: const Icon(Icons.add_comment_outlined),
               onPressed: () => ref.read(kocAktifKanalProvider.notifier).sec(projeId == null || proje == null || proje.arsiv ? yeniKanal : projedeYeniKanal(projeId)),
             ),
           PopupMenuButton<String>(
@@ -441,9 +441,11 @@ class _KocScreenState extends ConsumerState<KocScreen> {
       if (adim != null) out.add(_Oge.adim(adim));
       if (akiyor) out.add(const _Oge.akan(null));
     }
+    // Düğmeler son sözün altındadır; ardından gelen "yaptıklarım" kartı onu değiştirmez.
+    final sonSoz = calisiyor ? -1 : mesajlar.lastIndexWhere((m) => m.kaynak != kocIslemKaynagi);
     for (var i = mesajlar.length - 1; i >= 0; i--) {
       final m = mesajlar[i];
-      out.add(_Oge.mesaj(m, sonuncu: i == mesajlar.length - 1 && !calisiyor));
+      out.add(_Oge.mesaj(m, sonuncu: i == sonSoz));
       final gun = m.zaman.toLocal();
       if (i == 0 || gunFarki(mesajlar[i - 1].zaman.toLocal(), gun) != 0) out.add(_Oge.gun(gunEtiketi(gun, simdi)));
     }
@@ -551,7 +553,7 @@ class _Oge {
   final KocMesaj? mesaj;
   final String? metin;
 
-  /// En yeni mesaj: altında düğmeler görünür.
+  /// En yeni söz: altında düğmeler görünür.
   final bool sonuncu;
 }
 

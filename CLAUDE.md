@@ -235,6 +235,20 @@ yalnız "Hakkımda"dan bilir. v30 göçü eski etiketleri çevirir. Yayından ö
 - Süreler Ayarlar > Koç'ta: hazırlık, ilk yazı, toplam, istek sayısı. "Hızlı cevap" = `effort: low` (varsayılan kapalı).
 - Akan metni yalnız `_AkanYanit` dinler; `KocScreen.build` içinde `akan` izlenmez.
 
+## Koç sohbeti ve projeler (v10.3, şema 31)
+
+- **Bellek tek, sohbet çok.** Ana kanal (koçun kendiliğinden yazdığı yer) ve yan sohbetler ayrı konuşma penceresidir; Hakkımda, bilgi deposu ve
+  veri erişimi hepsinde ortaktır. Koç öbür sohbetlerin adını ve son sözünü görür, içeriğini `sohbet_oku` ile açar. Gizli kayıt kuralı burada da geçer.
+- **Zaman:** her öğrenci mesajının önüne istekte `<zaman>` satırı eklenir (`domain/koc_zaman.dart`); veritabanına ve ekrana yazılmaz.
+- **İstek düzeni (önbellek buna bağlıdır, sırayı bozma):** kurallar, varsa proje, konuşma, son mesaj; değişen bilgiler (saat, özet, veriler) EN SONDA
+  ayrı `system` mesajıdır. Sunucu bunu reddederse (`sistem-rolu`) eski düzene dönülür. Pencere onar onar kayar; eskisi Haiku ile bir kez özetlenir
+  (`koc_sohbet_bakimi.dart`, `app_meta` `koc.sohbet_ozet`, YEREL).
+- Projeler: `koc_projeler` (yönerge en çok 4000 karakter, en çok 30 dosya), `koc_kanallar.proje_id` ve `sabit`. Proje silinince sohbetleri silinmez.
+- Dosyalar: `koc_belge_okuyucu.dart` Word, Excel, PowerPoint, OpenDocument, EPUB ve zip'i telefonda metne çevirir (Isolate; açılan boyut sınırlı).
+  Uzun metin sayfa sayfa okunur (`dosya_ac` `parca`, zip için `ic_yol`). Ses, video ve eski .doc/.xls yalnız saklanır; koç bunu açıkça söyler.
+- Ekran: `koc_screen` (akış), `koc_yazma_alani`, `koc_mesaj_gorunumu`, `koc_markdown_gorunumu` (kendi ayrıştırıcımız `domain/koc_markdown.dart`),
+  `koc_sohbet_listesi` (yan liste), `koc_proje_screen`. Görüntüleri çıkarmak için: `flutter test --update-goldens test/ekran/koc_ekran_goruntusu.dart`.
+
 ## Koç mesajları (v9.26, şema 25)
 
 Koçtan gelen yerel bildirimler: ŞABLONLA, yerelde üretilir; LLM çağrısı yok, veri Claude'a gitmez. Arka plan işi YOK.

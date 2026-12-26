@@ -252,6 +252,8 @@ class KocIslemKarti extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    // Tek iş varsa madde işareti gereksizdir.
+    final yazi = metin.contains('\n') ? metin : metin.replaceFirst(RegExp(r'^•\s*'), '');
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 4),
       padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
@@ -259,7 +261,7 @@ class KocIslemKarti extends StatelessWidget {
       child: Row(children: [
         Icon(Icons.task_alt_rounded, size: 18, color: cs.primary),
         const SizedBox(width: 10),
-        Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(metin, style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)))),
+        Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(yazi, style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)))),
         TextButton(onPressed: onGeriAl, child: const Text('Geri al')),
       ]),
     );

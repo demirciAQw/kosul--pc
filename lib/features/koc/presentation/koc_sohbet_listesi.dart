@@ -147,7 +147,7 @@ class _KocSohbetListesiState extends ConsumerState<KocSohbetListesi> {
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: ListTile(
           key: const Key('koc-kanal-yeni'),
-          leading: Icon(Icons.edit_square, color: cs.primary),
+          leading: Icon(Icons.add_comment_outlined, color: cs.primary),
           title: const Text('Yeni sohbet'),
           selected: aktif == yeniKanal,
           onTap: () => _ac(yeniKanal),
