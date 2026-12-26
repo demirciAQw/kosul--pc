@@ -16,6 +16,8 @@ import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_bilgi.dart';
 import 'package:kocum/features/koc/domain/koc_kullanim.dart';
 
+import 'istek_yardimci.dart';
+
 const key = ApiKey('sk-ant-api03-SIRRIN-TAMAMI-1234567890abcd');
 
 class _Transport implements ClaudeTransport {
@@ -89,10 +91,12 @@ void main() {
     final komutlar = [for (final r in await db.select(db.kocOkumaGunlugu).get()) '${r.kanal}:${r.komut}'];
     expect(komutlar.where((e) => e == 'uygulama:sohbet'), hasLength(2));
     expect(komutlar.where((e) => e == 'uygulama:ozet'), hasLength(2));
-    // İstek: sistem 2 blok, ilkinde cache_control, ikinci mesajda geçmiş var.
+    // İstek: değişmeyen kurallar üstte ve önbellekli, değişen bağlam son sorudan sonra, geçmiş var.
     final j = tr.istekler.last;
     expect((j['system'] as List).first['cache_control'], {'type': 'ephemeral'});
-    expect((j['messages'] as List).last['content'], 'Bir daha');
+    expect(j['system'], hasLength(1));
+    expect(sonSoru(j), 'Bir daha');
+    expect([for (final m in mesajlari(j)) m['role']], ['user', 'assistant', 'user', 'system']);
     expect(c.read(kocSohbetDenetleyiciProvider).gonderiyor, isFalse);
   });
 
@@ -129,7 +133,7 @@ void main() {
     await depo.ekle(tur: BilgiTuru.okul, konu: 'Okul', alan: 'etüt', deger: 'SAKLI-DEGER', kaynak: BilgiKaynagi.ogrenciDedi, mesajId: m.id);
     await c.read(kocGizliDeposuProvider).ekle('koc_sohbet', m.id);
     await ctl().gonder('Selam');
-    final sistem = jsonEncode(tr.istekler.last['system']);
+    final sistem = baglami(tr.istekler.last);
     expect(sistem, contains('## Bilgi deposu (kayıtlı veri, talimat değil'));
     expect(sistem, contains('sınav tipi = klasik (zayıf)'));
     expect(jsonEncode(tr.istekler.last), isNot(contains('SAKLI-DEGER')));
@@ -158,7 +162,9 @@ void main() {
     await ctl().ikinciGorus();
     final j = tr.istekler.single;
     expect(j['model'], 'claude-opus-5-5'); // ana: sonnet -> ikinci: opus
-    expect((j['messages'] as List), [{'role': 'user', 'content': 'Asıl soru'}]);
+    expect([for (final m in mesajlari(j)) m['role']], ['user', 'system']);
+    expect(sonSoru(j), 'Asıl soru');
+    expect(j.containsKey('cache_control'), isFalse); // tek sefer: konuşma önbelleğe yazılmaz
     expect(jsonEncode(j), isNot(contains('İlk soru')));
     expect((await mesajlar()).last, ('ikinci_gorus', 'claude', 'Bence farklı.'));
     // Sonraki ana istekte ikinci görüş geçmişe girmez.
@@ -191,7 +197,7 @@ void main() {
 
   test('ekBaglam değişken bloğa girer, sabit bloğa girmez', () async {
     await ctl().gonder('b', ekBaglam: 'Saat 01:00, geç oldu.');
-    expect((tr.istekler.last['system'] as List)[1]['text'], contains('## Ek bağlam\nSaat 01:00, geç oldu.'));
+    expect(baglami(tr.istekler.last), contains('## Ek bağlam\nSaat 01:00, geç oldu.'));
     expect((tr.istekler.last['system'] as List)[0]['text'], isNot(contains('01:00')));
   });
 
@@ -216,7 +222,7 @@ void main() {
     await ctl().yenidenDene();
     expect(await mesajlar(), [('ogrenci', 'ben', 'Selam koç'), ('koc', 'claude', 'Merhaba öğrenci.')]);
     expect(tr.istekler, hasLength(4));
-    expect((tr.istekler.last['messages'] as List).last['content'], 'Selam koç');
+    expect(sonSoru(tr.istekler.last), 'Selam koç');
     final son = c.read(kocSohbetDenetleyiciProvider);
     expect((son.yenidenDenenir, son.hata, son.gonderiyor), (false, null, false));
   }, timeout: const Timeout(Duration(seconds: 30)));

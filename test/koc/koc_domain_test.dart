@@ -204,14 +204,13 @@ void main() {
   group('istek kurucu', () {
     KocMesaj m(String id, String rol, int dk, {String? metin}) => KocMesaj(id: id, rol: rol, metin: metin ?? '$id metni', zaman: DateTime(2026, 11, 29, 9, dk));
 
-    test('son 8 mesaj, gizli ve ikinci_gorus atılır, roller user/assistant', () {
+    test('gizli ve ikinci_gorus atılır, roller user/assistant sırayla', () {
       final gecmis = [
         for (var i = 0; i < 12; i++) m('m$i', i.isEven ? 'ogrenci' : 'koc', i),
         m('ikinci', 'ikinci_gorus', 20),
         m('gizli', 'ogrenci', 21),
       ];
       final r = kocIstekKur(gecmis: gecmis, ozet: 'ÖZET', gizli: const GizliKume({'koc_sohbet:gizli', 'koc_sohbet:m10'}));
-      // m10 gizli: son 8 = m3..m11 arası uygun olanlar -> m4..m11 (m10 yok) + yeniden birleşme.
       final metinler = r.mesajlar.map((t) => t.metin).join('|');
       expect(metinler, isNot(contains('ikinci')));
       expect(metinler, isNot(contains('gizli')));
@@ -235,7 +234,8 @@ void main() {
         m('f', 'koc', 5),
       ], ozet: 'o');
       expect([for (final t in r.mesajlar) t.rol], ['user', 'assistant', 'user']);
-      expect(r.mesajlar.first.metin, 'b metni\n\nc metni');
+      expect(r.mesajlar.first.metin.split('\n').where((s) => !s.startsWith('<zaman>')).join('\n'), 'b metni\n\nc metni');
+      expect('<zaman>'.allMatches(r.mesajlar.first.metin), hasLength(2)); // her mesaj kendi saatini taşır
     });
 
     test('gizli öğrenci mesajının ardından gelen koç yanıtı(ları) da istekten atılır', () {

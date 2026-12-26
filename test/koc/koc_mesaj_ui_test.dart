@@ -22,6 +22,8 @@ import 'package:kocum/features/koc/koc_providers.dart';
 import 'package:kocum/features/koc/presentation/koc_mesaj_ayarlari_karti.dart';
 import 'package:kocum/features/koc/presentation/koc_screen.dart';
 
+import 'istek_yardimci.dart';
+
 import 'sahte_bildirim_eklentisi.dart';
 
 const _key = ApiKey('sk-ant-api03-SIRRIN-TAMAMI-1234567890abcd');
@@ -240,7 +242,7 @@ void main() {
       await c.read(kocMesajAyarlariProvider.future);
       simdi = DateTime(2026, 11, 30, 23, 40);
       await c.read(kocSohbetDenetleyiciProvider.notifier).gonder('Bir şey soracağım');
-      String degisken(Map<String, dynamic> j) => [for (final b in j['system'] as List) b['text']].join('\n');
+      const degisken = baglami;
       expect(degisken(tr.istekler.last), contains('Saat 23:40; öğrencinin yatma saati (23:00) geçti. Yanıtını bir iki cümleyle kısa kes ve yatmasını söyle.'));
       simdi = DateTime(2026, 11, 30, 15);
       await c.read(kocSohbetDenetleyiciProvider.notifier).gonder('Bir daha');

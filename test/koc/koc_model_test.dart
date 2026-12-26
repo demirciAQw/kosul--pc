@@ -43,11 +43,11 @@ void main() {
       expect((claudeSonnetModel, claudeOpusModel, claudeFableModel), ('claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2'));
     });
 
-    test('system blokları, yalnız ilkinde cache_control, çok mesaj; thinking/temperature/top_p/top_k YOK', () {
+    test('system blokları, istenen blokta cache_control, çok mesaj; thinking/temperature/top_p/top_k YOK', () {
       final r = buildClaudeChatRequest(
         key: key,
         model: claudeSonnetModel,
-        system: const [ClaudeSystemBlock('A', cache: true), ClaudeSystemBlock('B', cache: true)],
+        system: const [ClaudeSystemBlock('A', cache: true), ClaudeSystemBlock('B')],
         messages: const [ClaudeChatMessage('user', 'u1'), ClaudeChatMessage('assistant', 'a1'), ClaudeChatMessage('user', 'u2')],
       );
       final j = jsonDecode(r.body) as Map<String, dynamic>;
@@ -119,25 +119,90 @@ void main() {
       expect(r.model, 'claude-sonnet-5-5');
     });
 
-    test('ilk sistem bloğu cache_control ephemeral; ikincisi değil; modele göre kimlik', () async {
+    test('düzen: kurallar üstte önbellekli, değişen bağlam son sorudan sonra; modele göre kimlik', () async {
       final t = FakeTransport((_) => ok(akis));
       final m = ClaudeCoachModel(client: ClaudeClient(transport: t), anahtar: () async => key, model: KocModelSecimi.opus);
       final y = await m.yanitla(istek());
       final j = jsonDecode(t.requests.single.body) as Map<String, dynamic>;
       final sys = j['system'] as List;
-      expect(sys, hasLength(2));
-      expect(sys[0]['cache_control'], {'type': 'ephemeral'});
-      expect(sys[0]['text'], 'KURALLAR');
-      expect(sys[1].containsKey('cache_control'), isFalse);
-      expect(sys[1]['text'], 'DEGISKEN');
+      expect(sys, [
+        {'type': 'text', 'text': 'KURALLAR', 'cache_control': {'type': 'ephemeral'}},
+      ]);
       expect(j['model'], 'claude-opus-5-5');
-      expect((j['messages'] as List).map((e) => e['content']), ['merhaba', 'selam', 'soru']);
+      expect(j['messages'], [
+        {'role': 'user', 'content': 'merhaba'},
+        {'role': 'assistant', 'content': 'selam'},
+        {
+          'role': 'user',
+          'content': [
+            {'type': 'text', 'text': 'soru', 'cache_control': {'type': 'ephemeral'}},
+          ],
+        },
+        {'role': 'system', 'content': 'DEGISKEN'},
+      ]);
+      expect(j['cache_control'], {'type': 'ephemeral'});
       expect(j.containsKey('thinking'), isFalse);
       expect(j.containsKey('temperature'), isFalse);
       expect(y.metin, 'Selam dostum');
       expect((y.token.input, y.token.output, y.token.cacheCreation, y.token.cacheRead), (120, 42, 700, 33));
       expect(y.kaynak, 'claude');
       expect(y.reddedildi, isFalse);
+    });
+
+    test('önbellek: ikinci turun başı birinci turunkiyle bayt bayt aynı; en çok 4 işaret', () {
+      final m = ClaudeCoachModel(client: ClaudeClient(), anahtar: () async => key);
+      Map<String, dynamic> kur(List<KocTur> t, String d) =>
+          jsonDecode(m.istekKur(key, KocIstek(kurallar: 'K', degisken: d, proje: 'P', mesajlar: t)).body) as Map<String, dynamic>;
+      final bir = kur(const [KocTur('user', 'a')], 'saat 10');
+      final iki = kur(const [KocTur('user', 'a'), KocTur('assistant', 'b'), KocTur('user', 'c')], 'saat 11');
+      expect(iki['system'], bir['system']);
+      Object isaretsiz(Object c) => c is List ? [for (final b in c) {...(b as Map)}..remove('cache_control')] : [{'type': 'text', 'text': c}];
+      expect(isaretsiz((iki['messages'] as List).first['content'] as Object), isaretsiz((bir['messages'] as List).first['content'] as Object));
+      expect(RegExp('cache_control').allMatches(jsonEncode(iki)).length, 4);
+    });
+
+    test('model konuşma içi system mesajını kabul etmezse eski düzenle bir kez daha gider', () async {
+      var n = 0;
+      final t = FakeTransport((_) => n++ == 0
+          ? ClaudeHttpResponse(status: 400, headers: const {}, body: Stream.value(utf8.encode('{"type":"error","error":{"type":"invalid_request_error","message":"role \'system\' is not supported on this model"}}')))
+          : ok(akis));
+      final m = ClaudeCoachModel(client: ClaudeClient(transport: t), anahtar: () async => key);
+      expect((await m.yanitla(istek())).metin, 'Selam dostum');
+      final j = jsonDecode(t.requests.last.body) as Map<String, dynamic>;
+      expect((j['system'] as List).last, {'type': 'text', 'text': 'DEGISKEN'});
+      expect((j['messages'] as List).map((e) => e['role']), ['user', 'assistant', 'user']);
+      await m.yanitla(istek()); // bundan sonra doğrudan eski düzen
+      expect(t.requests, hasLength(3));
+    });
+
+    test('durdur: akış yarıda kesilir, bağlantı kapanır, yeniden denenmez', () async {
+      var kapandi = false;
+      final govde = StreamController<List<int>>(onCancel: () => kapandi = true);
+      final t = FakeTransport((_) => ClaudeHttpResponse(status: 200, headers: const {}, body: govde.stream));
+      final m = ClaudeCoachModel(client: ClaudeClient(transport: t), anahtar: () async => key);
+      final iptal = KocIptal();
+      final yazi = StringBuffer();
+      final f = m.yanitla(istek(), iptal: iptal, onText: (p) {
+        yazi.write(p);
+        iptal.iste();
+      });
+      govde.add(utf8.encode(akis.split('event: content_block_delta').take(2).join('event: content_block_delta')));
+      await expectLater(f, throwsA(isA<KocDurduruldu>()));
+      expect(yazi.toString(), 'Selam ');
+      expect(kapandi, isTrue);
+      expect(t.requests, hasLength(1));
+      await govde.close();
+    });
+
+    test('durdur: yanıt başlamadan da beklemez', () async {
+      final bekleyen = Completer<ClaudeHttpResponse>();
+      final t = FakeTransport((_) => bekleyen.future);
+      final m = ClaudeCoachModel(client: ClaudeClient(transport: t), anahtar: () async => key);
+      final iptal = KocIptal();
+      final f = m.yanitla(istek(), iptal: iptal);
+      iptal.iste();
+      await expectLater(f, throwsA(isA<KocDurduruldu>()));
+      bekleyen.complete(ok(akis));
     });
 
     test('anahtar yoksa istek GİTMEZ ve geçersiz anahtar hatası', () async {

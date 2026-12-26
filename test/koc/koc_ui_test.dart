@@ -187,6 +187,8 @@ void main() {
     await t.tap(find.byKey(const Key('koc-oneri-ekle')));
     await settle(t);
     expect((await t.runAsync(() => db.select(db.kocHakkimda).get()))!.map((h) => h.metin), ['Okul: lise']);
+    await t.tap(find.byKey(const Key('koc-menu')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('koc-hakkimda')));
     await t.pumpAndSettle();
     await settle(t);

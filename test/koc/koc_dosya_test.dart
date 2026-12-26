@@ -59,7 +59,12 @@ void main() {
       expect(dosyaTuru('deneme karnesi.pdf'), KocDosyaTuru.pdf);
       expect(dosyaTuru('notlar.md'), KocDosyaTuru.metin);
       expect(dosyaTuru('liste.csv'), KocDosyaTuru.metin);
-      for (final a in ['ödev.docx', 'tablo.xlsx', 'sunum.pptx', 'ses.m4a', 'video.mp4', 'arsiv.zip', 'uzantisiz']) {
+      for (final a in ['ödev.docx', 'tablo.XLSX', 'sunum.pptx', 'yazi.odt', 'kitap.epub']) {
+        expect(dosyaTuru(a), KocDosyaTuru.belge, reason: a);
+      }
+      expect(dosyaTuru('arsiv.zip'), KocDosyaTuru.arsiv);
+      expect([KocDosyaTuru.belge.okunur, KocDosyaTuru.arsiv.okunur], [true, true]);
+      for (final a in ['eski.doc', 'eski.xls', 'ses.m4a', 'video.mp4', 'uzantisiz']) {
         expect(dosyaTuru(a), KocDosyaTuru.diger, reason: a);
         expect(dosyaTuru(a).okunur, isFalse, reason: a);
       }
@@ -127,14 +132,14 @@ void main() {
       final c = await calistir('dosya_listele', {});
       final l = (jsonDecode(c.metin) as List).cast<Map<String, dynamic>>();
       expect(l.map((e) => e['ad']).toSet(), {'karne.pdf', 'ödev.docx', 'plan.txt'});
-      expect({for (final e in l) e['ad']: e['okunur']}, {'karne.pdf': true, 'ödev.docx': false, 'plan.txt': true});
+      expect({for (final e in l) e['ad']: e['okunur']}, {'karne.pdf': true, 'ödev.docx': true, 'plan.txt': true});
       final sadecePdf = (jsonDecode((await calistir('dosya_listele', {'tur': 'pdf'})).metin) as List);
       expect(sadecePdf.single['ad'], 'karne.pdf');
       final arama = (jsonDecode((await calistir('dosya_listele', {'ara': 'ÖDEV'.toLowerCase()})).metin) as List);
       expect(arama.single['ad'], 'ödev.docx');
     });
 
-    test('aç: PDF belge bloğu, metin içerik, Word yalnız saklı; sohbette olmayan açılmaz', () async {
+    test('aç: PDF belge bloğu, metin içerik, bozuk Word yalnız saklı; sohbette olmayan açılmaz', () async {
       final pdf = await dosyaKoy('karne.pdf', utf8.encode('%PDF-1.4 sahte'));
       final docx = await dosyaKoy('ödev.docx', [1, 2, 3]);
       final txt = await dosyaKoy('plan.txt', utf8.encode('Pazartesi: tekrar'));
@@ -190,7 +195,7 @@ void main() {
         ]),
       ]),
     );
-    final icerik = ((jsonDecode(r.body) as Map)['messages'] as List).single['content'] as List;
+    final icerik = ((jsonDecode(r.body) as Map)['messages'] as List).first['content'] as List;
     expect(icerik.map((b) => b['type']), ['text', 'document', 'text', 'document', 'text']);
     expect(icerik[1]['source'], {'type': 'base64', 'media_type': 'application/pdf', 'data': 'JVBERg=='});
     expect(icerik[3]['source'], {'type': 'text', 'media_type': 'text/plain', 'data': 'liste'});

@@ -95,7 +95,7 @@ void main() {
     final t = _Sahte([_son]);
     final y = await model(t).yanitla(istek([g!]));
     expect(y.metin, 'Programını gördüm.');
-    final icerik = (t.istekler.single['messages'] as List).single['content'] as List;
+    final icerik = (t.istekler.single['messages'] as List).first['content'] as List;
     expect(icerik.map((b) => b['type']), ['text', 'image', 'text']);
     expect(icerik[1]['source'], {'type': 'base64', 'media_type': 'image/jpeg', 'data': base64Encode(jpeg)});
     expect(icerik.last['text'], 'bu benim haftalık ders programım');

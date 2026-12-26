@@ -22,9 +22,18 @@ Future<AppDatabase> _open() async {
 Future<Set<String>> _names(AppDatabase d, String type) async =>
     {for (final r in await d.customSelect("SELECT name FROM sqlite_master WHERE type = '$type'").get()) r.read<String>('name')};
 
+/// Şema 30'daki `koc_kanallar`: proje ve sabitleme sütunları yoktu.
+Future<void> _v31SutunlariniDusur(AppDatabase d) async {
+  for (final n in ledgerTriggerNames('koc_kanallar')) {
+    await d.customStatement('DROP TRIGGER IF EXISTS "$n"');
+  }
+  await d.customStatement('ALTER TABLE koc_kanallar DROP COLUMN proje_id');
+  await d.customStatement('ALTER TABLE koc_kanallar DROP COLUMN sabit');
+}
+
 void main() {
-  test('şema sürümü 30 ve tek sabit', () async {
-    expect(AppDatabase.kSchemaVersion, 30);
+  test('şema sürümü 31 ve tek sabit', () async {
+    expect(AppDatabase.kSchemaVersion, 31);
     final d = await _open();
     expect(d.schemaVersion, AppDatabase.kSchemaVersion);
     expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
@@ -83,6 +92,39 @@ void main() {
     expect((await d.select(d.degisiklikler).get()).where((x) => x.satirId == 's4'), hasLength(1));
   });
 
+  test('v30 -> v31: eski sohbetler, saatleri ve ekleri olduğu gibi kalır', () async {
+    final dir = await Directory.systemTemp.createTemp('koc_goc31');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/k.sqlite');
+    var d = AppDatabase(NativeDatabase(file));
+    await d.customSelect('SELECT 1').get();
+    await d.into(d.kocKanallar).insert(KocKanallarCompanion.insert(id: 'k1', baslik: 'Türev', createdAt: _t, updatedAt: _t.add(const Duration(hours: 2))));
+    await d.into(d.kocKanallar).insert(KocKanallarCompanion.insert(id: 'k2', baslik: 'Eski', arsiv: const Value(true), createdAt: _t, updatedAt: _t));
+    for (final (id, kanal, dk) in [('s1', 'ana', 0), ('s2', 'ana', 5), ('s3', 'k1', 90)]) {
+      await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(
+          id: id, rol: 'ogrenci', metin: 'metin $id', createdAt: _t.add(Duration(minutes: dk)), kanal: Value(kanal), ekler: Value(id == 's2' ? '["koc/a.jpg"]' : '[]')));
+    }
+    final defterOnce = (await d.select(d.degisiklikler).get()).length;
+    await _v31SutunlariniDusur(d);
+    await d.customStatement('DROP TABLE koc_projeler');
+    await d.customStatement('PRAGMA user_version = 30');
+    await d.close();
+
+    d = AppDatabase(NativeDatabase(file));
+    addTearDown(d.close);
+    expect([for (final r in await d.select(d.kocSohbet).get()) (r.id, r.metin, r.kanal, r.ekler, r.createdAt)], [
+      ('s1', 'metin s1', 'ana', '[]', _t),
+      ('s2', 'metin s2', 'ana', '["koc/a.jpg"]', _t.add(const Duration(minutes: 5))),
+      ('s3', 'metin s3', 'k1', '[]', _t.add(const Duration(minutes: 90))),
+    ]);
+    expect([for (final r in await d.select(d.kocKanallar).get()) (r.id, r.baslik, r.arsiv, r.projeId, r.sabit, r.updatedAt)],
+        [('k1', 'Türev', false, null, false, _t.add(const Duration(hours: 2))), ('k2', 'Eski', true, null, false, _t)]);
+    final defter = await d.select(d.degisiklikler).get();
+    expect(defter, hasLength(defterOnce)); // göç bir düzenleme sayılmaz
+    await d.into(d.kocProjeler).insert(KocProjelerCompanion.insert(id: 'p1', ad: 'Fizik', createdAt: _t, updatedAt: _t));
+    expect((await d.select(d.degisiklikler).get()).where((x) => x.tablo == 'koc_projeler'), hasLength(1));
+  });
+
   group('göç', () {
     Future<void> migrate(int from) async {
       final dir = await Directory.systemTemp.createTemp('koc_goc');
@@ -98,9 +140,11 @@ void main() {
         if (from < 27) ...['koc_kanallar', 'takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_cizelge', 'okulda_islenen', 'koc_takipler'],
         if (from < 28) 'koc_dosyalar',
         'koc_bilgiler', // v29
+        'koc_projeler', // v31
       ]) {
         await d.customStatement('DROP TABLE IF EXISTS $t');
       }
+      if (from >= 27) await _v31SutunlariniDusur(d);
       if (from >= 24 && from < 27) {
         await d.customStatement('DROP INDEX IF EXISTS ix_koc_sohbet_kanal');
         // Defter tetikleyicileri sütunu kullanır; sütun düşmeden önce kalkmalı.
@@ -133,7 +177,7 @@ void main() {
     }
 
     // v8.5–8.x yedeği (şema 11): yalnız o günün tabloları vardı; soru kartında PDF sütunları yoktu.
-    test('v11 -> v30 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
+    test('v11 -> v31 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
       final dir = await Directory.systemTemp.createTemp('koc_goc11');
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/k.sqlite');
@@ -183,13 +227,14 @@ void main() {
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'study_notes'").get(), isNotEmpty);
     });
 
-    test('v14 -> v30', () => migrate(14));
-    test('v22 -> v30', () => migrate(22));
-    test('v23 -> v30', () => migrate(23));
-    test('v24 -> v30', () => migrate(24));
-    test('v26 -> v30', () => migrate(26));
-    test('v27 -> v30', () => migrate(27));
-    test('v28 -> v30', () => migrate(28));
+    test('v14 -> v31', () => migrate(14));
+    test('v22 -> v31', () => migrate(22));
+    test('v23 -> v31', () => migrate(23));
+    test('v24 -> v31', () => migrate(24));
+    test('v26 -> v31', () => migrate(26));
+    test('v27 -> v31', () => migrate(27));
+    test('v28 -> v31', () => migrate(28));
+    test('v29 -> v31', () => migrate(29));
   });
 
   test('tetikleyici: senkron koç tablolarında var, yerel tablolarda yok', () async {
@@ -207,6 +252,7 @@ void main() {
     await d.into(d.kocSohbet).insert(KocSohbetCompanion.insert(id: 's1', rol: 'ogrenci', metin: 'a', createdAt: _t));
     await d.into(d.kocHakkimda).insert(KocHakkimdaCompanion.insert(id: 'h1', metin: 'b', createdAt: _t, updatedAt: _t));
     await d.into(d.kocKanallar).insert(KocKanallarCompanion.insert(id: 'k1', baslik: 'Matematik', createdAt: _t, updatedAt: _t));
+    await d.into(d.kocProjeler).insert(KocProjelerCompanion.insert(id: 'p1', ad: 'Fizik', createdAt: _t, updatedAt: _t));
     await d.into(d.kocGizli).insert(KocGizliCompanion.insert(id: 'anlik_notes:x', tablo: 'anlik_notes', satirId: 'x', createdAt: _t));
     await d.into(d.kocBilgiler).insert(KocBilgilerCompanion.insert(id: 'bg1', tur: 'okul', konu: 'Okul', alan: 'etüt', deger: 'var', kaynak: 'ogrenci_dedi', createdAt: _t, updatedAt: _t));
     await d.into(d.kocKullanim).insert(KocKullanimCompanion.insert(id: '2026-11-29'));

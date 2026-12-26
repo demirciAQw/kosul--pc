@@ -11,8 +11,12 @@ permissions:
   contents: read
 jobs:
   denetim:
+    strategy:
+      fail-fast: false
+      matrix:
+        parca: [cozumleme, koc, kalan]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -20,9 +24,12 @@ jobs:
           flutter-version: 3.50.0
           channel: stable
           cache: true
-      - run: flutter pub get
-      - run: dart run build_runner build --delete-conflicting-outputs
-      - name: Cozumleme
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings || echo COZUMLEME-HATALI
-      - name: Testler
-        run: flutter test --reporter failures-only
+      - run: flutter pub get > /dev/null
+      - run: dart run build_runner build --delete-conflicting-outputs > /dev/null
+      - name: Denetle
+        run: |
+          case "${{ matrix.parca }}" in
+            cozumleme) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "^ *(error|warning) •|koc_|issues found" | grep -v "material_ui\|initializing_formals" ;;
+            koc) flutter test --reporter failures-only test/koc test/claude_api ;;
+            kalan) flutter test --reporter failures-only $(find test -name '*_test.dart' | grep -v "^test/koc/\|^test/claude_api/") ;;
+          esac

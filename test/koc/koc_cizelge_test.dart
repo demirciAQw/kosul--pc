@@ -283,9 +283,9 @@ void main() {
       ],
       ozet: 'Ö',
     );
-    expect(istek.mesajlar.first.metin, 'eski soru\n[Ekli fotoğraf: koc/a.jpg]');
+    expect(istek.mesajlar.first.metin, endsWith('</zaman>\neski soru\n[Ekli fotoğraf: koc/a.jpg]'));
     expect(istek.mesajlar.first.ekler, ['koc/a.jpg']);
-    expect(istek.mesajlar.last.metin, '[Ekli fotoğraf: koc/b.jpg]');
+    expect(istek.mesajlar.last.metin, endsWith('</zaman>\n[Ekli fotoğraf: koc/b.jpg]'));
     expect(istek.mesajlar.last.ekler, ['koc/b.jpg']);
     expect(istek.mesajlar.last.gorseller, isEmpty);
   });

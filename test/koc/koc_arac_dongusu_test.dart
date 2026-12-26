@@ -142,7 +142,7 @@ void main() {
     expect(ilk['content'], [
       {'type': 'text', 'text': 'Ekli fotoğraf: koc/a.jpg'},
       {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': 'QUJD'}},
-      {'type': 'text', 'text': 'şu soru'},
+      {'type': 'text', 'text': 'şu soru', 'cache_control': {'type': 'ephemeral'}},
     ]);
     final sonuc = ((tr.istekler[1]['messages'] as List).last as Map)['content'] as List;
     expect((sonuc.single as Map)['content'], [

@@ -82,7 +82,7 @@ class KocAkanYanit extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final metin = donmus ?? ref.watch(kocSohbetDenetleyiciProvider.select((d) => d.akan));
+    final String metin = donmus ?? ref.watch(kocSohbetDenetleyiciProvider.select((d) => d.akan));
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

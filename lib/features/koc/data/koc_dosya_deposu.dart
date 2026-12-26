@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
 import '../domain/coach_model.dart';
