@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parca: [cozumleme, koc, kalan]
+        parca: [cozumleme, koc, ekran, yeniekran, kalan]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -30,6 +30,8 @@ jobs:
         run: |
           case "${{ matrix.parca }}" in
             cozumleme) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "^ *(error|warning) •|koc_|issues found" | grep -v "material_ui\|initializing_formals" ;;
-            koc) flutter test --reporter failures-only test/koc test/claude_api ;;
+            koc) timeout 240 flutter test --reporter failures-only test/claude_api $(find test/koc -name '*_test.dart' | grep -v '_ui_test') ;;
+            ekran) timeout 240 flutter test -j1 --timeout 60s --reporter expanded $(find test/koc -name '*_ui_test.dart' | grep -v sohbet_ui) ;;
+            yeniekran) timeout 200 flutter test --timeout 60s --reporter expanded test/koc/koc_sohbet_ui_test.dart ;;
             kalan) flutter test --reporter failures-only $(find test -name '*_test.dart' | grep -v "^test/koc/\|^test/claude_api/") ;;
           esac
