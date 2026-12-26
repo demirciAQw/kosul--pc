@@ -1,6 +1,6 @@
 # "Koçum (deneme)" 10.2.0 APK'sını (Actions run 51731713297) herkese açık bir ön sürüm olarak
 # Releases'e koyar. Yeniden DERLEMEZ: taranan dosyanın aynısını (sha256) o çalışmadan alır.
-# Yalnız bu dosya bu dalda değişince çalışır.
+# Etiket dalın son kaydına konur (uygulama kodu kaynak derlemeyle aynı). Yalnız bu dosya değişince çalışır.
 name: Deneme APK yayini 10.2.0
 
 on:
@@ -54,7 +54,7 @@ jobs:
         run: |
           gh release create "$ETIKET" "$APK" \
             --repo "${{ github.repository }}" \
-            --target "$KAYNAK_SHA" \
+            --target "$GITHUB_SHA" \
             --prerelease \
             --title "Koçum (deneme) 10.2.0" \
             --notes "Deneme sürümü: \"Koçum (deneme)\" adıyla ayrı kurulur, asıl Koçum'a ve verisine dokunmaz. Yenilikler: koç cevap yazarken uygulamadan çıkılınca cevap yarıda kalmaz, koç daha az bekletir. 700 test geçti, telefonda henüz denenmedi. Önceki \"Koçum (deneme)\" kuruluysa üstüne kurulmaz: önce yedek al, eskisini kaldır, sonra kur. Dosyada API anahtarı yoktur; anahtar uygulamada girilir."
