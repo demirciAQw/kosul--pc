@@ -157,6 +157,7 @@ class _Okuyucu {
         case 'p':
           if (p.isEmpty) break;
           final s = p.removeLast().toString();
+          if (atla > 0) break;
           // Sekme durağı tanımları (w:tabs/w:tab) paragraf başına boş sekme bırakır.
           yaz('${s.trim()}${hucre > 0 || p.isNotEmpty ? ' ' : '\n'}');
         case 'tc':

@@ -7,15 +7,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:kocum/app/theme.dart';
 import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/core/di/core_providers.dart';
 import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/data/koc_ayar_deposu.dart';
 import 'package:kocum/features/koc/koc_providers.dart';
 import 'package:kocum/features/koc/presentation/koc_proje_screen.dart';
 import 'package:kocum/features/koc/presentation/koc_screen.dart';
+
+import 'yazi_tipi.dart';
 
 String _ev(String n, Object o) => 'event: $n\ndata: ${jsonEncode(o)}\n\n';
 
@@ -36,15 +40,19 @@ class _Tasiyici implements ClaudeTransport {
 }
 
 void uiTest(String ad, Future<void> Function(WidgetTester) govde) => testWidgets(ad, (t) async {
-      await govde(t);
-      await t.pumpWidget(const SizedBox());
-      await t.pump(const Duration(seconds: 3));
+      try {
+        await govde(t);
+      } finally {
+        await t.pumpWidget(const SizedBox());
+        await t.pump(const Duration(seconds: 3));
+      }
     });
 
 void main() {
   late AppDatabase db;
   late _Tasiyici tr;
   final simdi = DateTime(2026, 12, 26, 21, 45);
+  setUpAll(yaziTipiYukle);
 
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
@@ -81,7 +89,7 @@ void main() {
       ],
       child: Consumer(builder: (c, ref, _) {
         kap = ProviderScope.containerOf(c);
-        return MaterialApp.router(routerConfig: r);
+        return MaterialApp.router(routerConfig: r, theme: AppTheme.light);
       }),
     ));
     await settle(t);
@@ -95,6 +103,7 @@ void main() {
     await mesaj(t, '1', 'ogrenci', DateTime(2026, 12, 22, 9, 5), 'eski');
     await mesaj(t, '2', 'koc', DateTime(2026, 12, 25, 20), 'dünkü **kalın**');
     await mesaj(t, '3', 'ogrenci', DateTime(2026, 12, 26, 21, 40), 'bugünkü');
+    await t.runAsync(() => KocAyarDeposu(db).bilgiGorulduYaz());
     await ac(t);
     for (final s in ['22 Aralık Salı', 'Dün', 'Bugün', '09:05', '20:00', '21:40', 'dünkü kalın']) {
       expect(find.text(s), findsOneWidget, reason: s);
@@ -103,8 +112,11 @@ void main() {
   });
 
   uiTest('boş sohbet: öneri metni yazma alanına koyar, göndermez', (t) async {
+    await t.runAsync(() => KocAyarDeposu(db).bilgiGorulduYaz());
     await ac(t);
     expect(find.byKey(const Key('koc-bos')), findsOneWidget);
+    await t.ensureVisible(find.byKey(const Key('koc-oneri-cip-2')));
+    await t.pump();
     await t.tap(find.byKey(const Key('koc-oneri-cip-2')));
     await settle(t);
     expect(find.text('Bu haftayı birlikte planlayalım.'), findsOneWidget);

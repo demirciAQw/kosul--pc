@@ -63,8 +63,8 @@ class _KocScreenState extends ConsumerState<KocScreen> {
   bool _vurgu = false;
   Timer? _vurguBitir;
 
-  /// O an çizilen liste öğelerinin sıraları (hedefe giderken yön bulmak için).
-  final _cizilen = <int>{};
+  /// O an ağaçta olan mesajlar (hedefe giderken yön bulmak için).
+  final _cizili = <String>{};
 
   static const _yukariEsik = 240.0, _asagiEsik = 40.0;
 
@@ -144,8 +144,9 @@ class _KocScreenState extends ConsumerState<KocScreen> {
       _hedefId = m.id;
       _vurgu = true;
     });
-    // Liste tembel çizilir: hedef çizilene kadar ona doğru ilerlenir.
-    for (var i = 0; i < 80 && mounted; i++) {
+    // Liste tembel çizilir: önce mesajın yüklenmesi beklenir, sonra çizilene kadar ona doğru gidilir.
+    for (var i = 0; i < 160 && mounted; i++) {
+      WidgetsBinding.instance.scheduleFrame();
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted || !_scroll.hasClients) return;
       final c = _hedefAnahtari.currentContext;
@@ -155,13 +156,12 @@ class _KocScreenState extends ConsumerState<KocScreen> {
       }
       final p = _scroll.positions.last;
       final yer = _sonOgeler.indexWhere((o) => o.mesaj?.id == m.id);
-      if (yer >= 0 && _cizilen.isNotEmpty) {
-        final enUst = _cizilen.reduce((a, b) => a > b ? a : b), enAlt = _cizilen.reduce((a, b) => a < b ? a : b);
-        final uzak = yer > enUst ? yer - enUst : yer - enAlt;
-        final adim = p.viewportDimension * (uzak.abs() > 12 ? 2.5 : 0.8) * uzak.sign;
-        p.jumpTo((p.pixels + adim).clamp(p.minScrollExtent, p.maxScrollExtent));
-      }
-      WidgetsBinding.instance.scheduleFrame();
+      final gorunen = [for (final (j, o) in _sonOgeler.indexed) if (_cizili.contains(o.mesaj?.id)) j];
+      if (yer < 0 || gorunen.isEmpty) continue;
+      final uzak = yer > gorunen.last ? yer - gorunen.last : yer - gorunen.first;
+      // Uzaklık, görünen mesajların ortalama boyuna göre tahmin edilir; birkaç adımda varılır.
+      final ekran = (uzak.abs() / (gorunen.last - gorunen.first + 1)).clamp(0.6, 15.0);
+      p.jumpTo((p.pixels + p.viewportDimension * ekran * uzak.sign).clamp(p.minScrollExtent, p.maxScrollExtent));
     }
     if (!mounted) return;
     _vurguBitir?.cancel();
@@ -322,7 +322,6 @@ class _KocScreenState extends ConsumerState<KocScreen> {
       if (son >= 0) mesajlar = mesajlar.sublist(0, son + 1);
     }
     _sonOgeler = _ogeler(mesajlar, calisiyor: d.gonderiyor && burada, adim: d.adim, akiyor: d.akiyor);
-    _cizilen.clear();
     final bos = _sonOgeler.isEmpty && (yeni || tumMesajlar.hasValue);
 
     return Scaffold(
@@ -395,10 +394,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
                     padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
                     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                     itemCount: _sonOgeler.length,
-                    itemBuilder: (c, i) {
-                      _cizilen.add(i);
-                      return _satir(_sonOgeler[i], mesajlar, gizli, gonderiyor: d.gonderiyor);
-                    },
+                    itemBuilder: (c, i) => _satir(_sonOgeler[i], mesajlar, gizli, gonderiyor: d.gonderiyor),
                   ),
                   if (_yukarida)
                     Positioned(
@@ -480,7 +476,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
     );
     final sonOgrenciGizli = sonOgrenci != null && (gizliler?.gizliMi('koc_sohbet', sonOgrenci.id) ?? false);
     return Column(key: hedef ? _hedefAnahtari : null, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      gorunum,
+      _Cizili(key: ValueKey(m.id), id: m.id, kayit: _cizili, child: gorunum),
       if (o.sonuncu)
         m.rol == 'ogrenci'
             // Cevapsız kalan son mesaj (durduruldu, bağlantı yoktu): yeniden sorulabilir.
@@ -503,6 +499,33 @@ class _KocScreenState extends ConsumerState<KocScreen> {
               ),
     ]);
   }
+}
+
+/// Ağaçta olduğu sürece kimliğini [kayit]ta tutar.
+class _Cizili extends StatefulWidget {
+  const _Cizili({super.key, required this.id, required this.kayit, required this.child});
+  final String id;
+  final Set<String> kayit;
+  final Widget child;
+  @override
+  State<_Cizili> createState() => _CiziliState();
+}
+
+class _CiziliState extends State<_Cizili> {
+  @override
+  void initState() {
+    super.initState();
+    widget.kayit.add(widget.id);
+  }
+
+  @override
+  void dispose() {
+    widget.kayit.remove(widget.id);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 enum _OgeTuru { mesaj, gun, adim, akan }

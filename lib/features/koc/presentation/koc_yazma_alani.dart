@@ -236,12 +236,16 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
                 else
                   ListenableBuilder(
                     listenable: _field,
-                    builder: (_, _) => IconButton.filled(
-                      key: const Key('koc-gonder'),
-                      tooltip: durum.gonderiyor ? 'Koç öbür sohbette yazıyor' : 'Gönder',
-                      onPressed: durum.gonderiyor || _yukleniyor || (_field.text.trim().isEmpty && _ekler.isEmpty) ? null : _gonder,
-                      icon: const Icon(Icons.arrow_upward_rounded),
-                    ),
+                    builder: (_, _) {
+                      final bos = _field.text.trim().isEmpty && _ekler.isEmpty;
+                      return IconButton.filled(
+                        key: const Key('koc-gonder'),
+                        tooltip: durum.gonderiyor ? 'Koç öbür sohbette yazıyor' : 'Gönder',
+                        onPressed: durum.gonderiyor || _yukleniyor ? null : _gonder,
+                        style: bos ? IconButton.styleFrom(backgroundColor: cs.surfaceContainerHighest, foregroundColor: cs.onSurfaceVariant) : null,
+                        icon: const Icon(Icons.arrow_upward_rounded),
+                      );
+                    },
                   ),
               ]),
             ]),

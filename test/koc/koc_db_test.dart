@@ -139,7 +139,7 @@ void main() {
       for (final t in [
         if (from < 27) ...['koc_kanallar', 'takvim_kalemleri', 'yapilacaklar', 'ekran_suresi', 'koc_cizelge', 'okulda_islenen', 'koc_takipler'],
         if (from < 28) 'koc_dosyalar',
-        'koc_bilgiler', // v29
+        if (from < 29) 'koc_bilgiler',
         'koc_projeler', // v31
       ]) {
         await d.customStatement('DROP TABLE IF EXISTS $t');

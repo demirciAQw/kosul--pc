@@ -297,7 +297,8 @@ void main() {
         surum: '1', model: 'sonnet', zaman: DateTime(2026), kanal: 'ana', mesajId: 'm', islemId: 'i', cevapId: 'c', kurallar: 'K', degisken: 'D',
         turlar: const [KocTur('user', 'x')], gizli: const {}, devam: KocDevam(), proje: proje, silinecek: silinecek);
     final r = KocBekleyen.fromJson(jsonDecode(jsonEncode(b(proje: 'P', silinecek: {'e'}).toJson())) as Map<String, Object?>);
-    expect((r.proje, r.silinecek), ('P', {'e'}));
+    expect(r.proje, 'P');
+    expect(r.silinecek, {'e'});
     final eski = KocBekleyen.fromJson(jsonDecode(jsonEncode(b().toJson())) as Map<String, Object?>);
     expect((eski.proje, eski.silinecek.length), (null, 0));
   });

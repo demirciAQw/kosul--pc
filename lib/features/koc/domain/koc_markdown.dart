@@ -15,8 +15,14 @@ class MdParca {
   final String? baglanti;
 
   @override
-  bool operator ==(Object o) =>
-      o is MdParca && o.metin == metin && o.kalin == kalin && o.italik == italik && o.kod == kod && o.cizili == cizili && o.baglanti == baglanti;
+  bool operator ==(Object other) =>
+      other is MdParca &&
+      other.metin == metin &&
+      other.kalin == kalin &&
+      other.italik == italik &&
+      other.kod == kod &&
+      other.cizili == cizili &&
+      other.baglanti == baglanti;
   @override
   int get hashCode => Object.hash(metin, kalin, italik, kod, cizili, baglanti);
   @override
