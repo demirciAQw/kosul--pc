@@ -33,7 +33,7 @@ jobs:
             koc) timeout 240 flutter test --reporter failures-only test/claude_api $(find test/koc -name '*_test.dart' | grep -v '_ui_test') ;;
             ekran) timeout 240 flutter test -j1 --timeout 60s --reporter expanded $(find test/koc -name '*_ui_test.dart' | grep -v sohbet_ui) ;;
             yeniekran) timeout 200 flutter test --timeout 60s --reporter expanded test/koc/koc_sohbet_ui_test.dart ;;
-            goruntu) timeout 240 flutter test --update-goldens --timeout 60s test/ekran/koc_ekran_goruntusu.dart || true
+            goruntu) timeout 150 flutter test --update-goldens --timeout 60s test/ekran/koc_ekran_goruntusu.dart || true
               cd test/ekran/cikti && for f in *.png; do echo "PNG-BASLA $f"; base64 -w 4000 "$f"; echo PNG-BITTI; done ;;
             kalan) flutter test --reporter failures-only $(find test -name '*_test.dart' | grep -v "^test/koc/\|^test/claude_api/") ;;
           esac
