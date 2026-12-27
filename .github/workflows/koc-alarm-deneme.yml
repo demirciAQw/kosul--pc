@@ -2,10 +2,10 @@
 name: Koc alarm denetimi
 on:
   push:
-    branches: [koc-alarm]
+    branches: [koc-alarm, koc-alarm-temizlik]
     paths-ignore: ['docs/**', '**.md']
 concurrency:
-  group: koc-alarm
+  group: koc-alarm-${{ github.ref_name }}
   cancel-in-progress: true
 permissions:
   contents: read
