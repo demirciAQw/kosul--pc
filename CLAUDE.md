@@ -27,6 +27,8 @@ soru düzeyi; `solved_questions`, şema 26); cihazda denenmedi, ayrıntı `docs/
     Domain: satır gruplama (`line_grouping.dart`), tanıyıcı arayüzü, sayfa metni, `strokeSignature`.
     Metin `ink_page_text` tablosunda TÜREV veridir (id = sayfa kimliği); çizgilere dokunulmaz.
     Drift akış tuzağı: önbellek anahtarı yalnız SQL metni; düz `SELECT 1` akışları çakışır
+  - **v10.5 notu:** aşağıdaki tablet defteri ve eşitleme kodu telefon sürümünden çıkarıldı (main dalında ve
+    geçmişte duruyor); tabloları şemada ve yedekte kalır, silme.
   - `features/notes/` (v23, şema 23): defter klasörleri (`ink_folders`, defterde `folderId`), sayfa
     başlığı/`konuId` (MEB konu eşleme)/`parentPageId` (alt sayfa)/Pano konumu (`boardX|Y|W|H`),
     sayfa bağlantıları (`ink_page_links`: link|child|konu), sayfa öğeleri (`ink_page_items`: metin
