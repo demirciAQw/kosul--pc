@@ -8,7 +8,7 @@
    ve kendi ses dosyasıyla alarm, Kapat, uzun vadeli görev, günün raporu, koçun yönergesi
 Ekran görüntüleri RESIM: satırlarında, sonuçlar SONUC: satırlarında yazar.
 """
-import base64, re, subprocess, sys, time
+import base64, os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
 P = 'com.kocum.kocum'
@@ -108,6 +108,10 @@ def dokun(desen, sure=15, kaydir=0):
 
 def izin():
     return 'POST_NOTIFICATIONS: granted=true' in sh(f'dumpsys package {P}')
+
+
+# KISA=1: önceki sürüm, sessiz alarm ve açılış ölçümü atlanır.
+KISA = os.environ.get('KISA') == '1'
 
 
 def alarmlar():
@@ -321,7 +325,8 @@ def yeni(apk):
     resim('alarmlar')
     sonuc('baştan iki alarm var, sesleri yok', bul('^Ders alarmı', 3) is not None and bul('Uyanma alarmı', 3) is not None and sum('Ses yok' in t for t, _ in ekran()) >= 2)
     # Sessiz alarm: titreşim ve flaş. Uygulama kapalı, ekran kilitli.
-    alarm_cal('sessiz', False)
+    if not KISA:
+        alarm_cal('sessiz', False)
     # Kendi ses dosyası.
     adb('push', 'tool/android_ses/res/raw/kocum_gong.ogg', '/sdcard/Download/zilim.ogg')
     sh('content call --uri content://media --method scan_volume --arg external_primary')
@@ -336,19 +341,19 @@ def yeni(apk):
     time.sleep(4)
     resim('dosya-secici')
     print('EKRAN', [t for t, _ in ekran()][:30])
-    if not dokun('zilim', 6):
+    if not dokun('^zilim', 6):
         dokun('Show roots|Kökleri göster')
         time.sleep(2)
         print('KÖKLER', [t for t, _ in ekran()][:30])
         dokun('^Downloads|^İndirilenler')
         time.sleep(2)
-        if not dokun('zilim', 6):
+        if not dokun('^zilim', 6):
             dokun('^Search')
             time.sleep(1)
             sh('input text zilim; input keyevent KEYCODE_ENTER')
             time.sleep(3)
             resim('dosya-arama')
-            dokun(r'^zilim\.ogg', 6)
+            dokun('^zilim', 6)
     time.sleep(3)
     sonuc('kendi ses dosyası eklendi ve seçildi', bul('zilim.ogg', 8) is not None)
     resim('ders-alarmi')
@@ -384,7 +389,8 @@ def yeni(apk):
     ac()
     olum = sh(f'logcat -d -b crash | grep -A12 "{P}" | head -40')
     sonuc('çökme yok', not olum.strip(), olum[:1500])
-    acilis('yeni')
+    if not KISA:
+        acilis('yeni')
 
 
 adb('wait-for-device')
@@ -395,7 +401,8 @@ sh('settings put global window_animation_scale 0; settings put global transition
 # Rapor gece verilmez: saat gündüze alınır.
 sh('settings put global hide_error_dialogs 1; settings put global auto_time 0; settings put system screen_off_timeout 600000; setprop persist.sys.timezone Europe/Istanbul; date 122809002026.00')
 print('SAAT', sh('date'))
-eski(sys.argv[1])
+if not KISA:
+    eski(sys.argv[1])
 yeni(sys.argv[2])
 print('SONUC: HATALAR', hatalar)
 sys.exit(1 if hatalar else 0)
