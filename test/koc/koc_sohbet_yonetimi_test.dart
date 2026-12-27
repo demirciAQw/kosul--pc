@@ -10,6 +10,7 @@ import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/domain/kisa_kimlik.dart';
 import 'package:kocum/features/koc/data/koc_bekleyen_deposu.dart';
 import 'package:kocum/features/koc/data/koc_kanal_deposu.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
@@ -244,7 +245,7 @@ void main() {
     await ctl().gonder('selam');
     final j = tr.istekler.last;
     final sistem = (j['system'] as List).cast<Map<String, dynamic>>();
-    expect(sistem, hasLength(2));
+    expect(sistem, hasLength(3));
     expect(sistem[1]['text'], allOf(contains('AYT Fizik'), contains('Önce ipucu ver.'), contains('koc/f.docx · formüller.docx')));
     expect(sistem[1]['cache_control'], isNotNull);
     expect(baglami(j), contains('Hedefi mühendislik'));
@@ -277,7 +278,7 @@ void main() {
     expect(r.metin, allOf(startsWith('Sohbet: (adı gizli)'), isNot(contains('Türev'))));
     // Adı gizli mesajdan türemiş olabilecek sohbetin adı da söylenmez.
     await ctl().gonder('selam');
-    expect(baglami(tr.istekler.last), allOf(contains('[$k] (adı gizli)'), isNot(contains('Türev:'))));
+    expect(baglami(tr.istekler.last), allOf(contains('[${kisaKimlik(k)}] (adı gizli)'), isNot(contains('Türev:'))));
   });
 
   test('uzun sohbet: eski öbekler cevaptan sonra özetlenir, sonraki istekte özetle gider', () async {

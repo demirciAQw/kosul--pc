@@ -212,13 +212,15 @@ void main() {
     }
   });
 
-  test('koç isteği: konuşma önbellekte (üst düzey cache_control) ve uzun araç girdisine yer var', () async {
+  test('koç isteği: kurallar ve son soru önbellekte; yalnız okuma araçları gider', () async {
     kur([Tam(sonYanit)]);
     await model.yanitla(istek());
     final j = tr.istekler.single;
-    expect(j['cache_control'], {'type': 'ephemeral'});
+    expect((j['system'] as List).first['cache_control'], isNotNull);
     expect(j['max_tokens'], 16000);
-    expect((j['tools'] as List).map((t) => t['name']), contains('takvim_toplu_ekle'));
+    final araclar = [for (final t in j['tools'] as List) t['name']];
+    expect(araclar, contains('veri_ara'));
+    expect(araclar, isNot(contains('takvim_toplu_ekle')));
   });
 
   test('adım etiketleri gizli kayıtları ele vermez', () {

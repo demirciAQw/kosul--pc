@@ -234,7 +234,7 @@ void main() {
     });
 
     test('soru güncelle: yalnız koçun tarifi yazılırsa öğrenciye satır yok; durum değişir', () async {
-      await d.into(d.questionCards).insert(QuestionCardsCompanion.insert(
+      await d.into(d.questionCards).insert(QuestionCardsCompanion.insert(searchText: '', 
           id: '01a2b7d1-8f2f-7a3f-8aa1-82a70dcabd9e', status: 'blank', origin: 'independent', sourceName: 'x', subject: 'TYT Matematik', difficulty: 5, createdAt: _simdi, questionImage: const Value('questions/a.webp')));
       final c = await y.calistir('soru_guncelle', {'id': 'cabd9e', 'beceri': 'oran', 'ozet': 'Yaş problemi'}, oturum: 't');
       expect((c.hata, c.ozet), (false, null));
@@ -246,7 +246,7 @@ void main() {
 
     test('soru göster: gizli ve olmayan soru listeye girmez', () async {
       for (final id in ['s1', 's2', 's3']) {
-        await d.into(d.questionCards).insert(QuestionCardsCompanion.insert(id: id, status: 'wrong', origin: 'independent', sourceName: 'x', subject: 'TYT Matematik', difficulty: 5, createdAt: _simdi));
+        await d.into(d.questionCards).insert(QuestionCardsCompanion.insert(searchText: '', id: id, status: 'wrong', origin: 'independent', sourceName: 'x', subject: 'TYT Matematik', difficulty: 5, createdAt: _simdi));
       }
       await y.gizli.ekle('question_cards', 's2');
       await calistir('soru_goster', {'idler': ['s1', 's2', 'yok', 's3'], 'sec': 's3'});
@@ -325,7 +325,7 @@ void main() {
 
     test('koçun alarmı ve gösterdiği sorular: alarm onay bekler, cevap Claude\'a mesaj göndermez; keşif açılır', () async {
       for (final id in ['s1', 's2']) {
-        await db.into(db.questionCards).insert(QuestionCardsCompanion.insert(id: id, status: 'wrong', origin: 'independent', sourceName: 'x', subject: 'AYT Kimya', difficulty: 5, createdAt: _simdi, topicText: const Value('Gazlar')));
+        await db.into(db.questionCards).insert(QuestionCardsCompanion.insert(searchText: '', id: id, status: 'wrong', origin: 'independent', sourceName: 'x', subject: 'AYT Kimya', difficulty: 5, createdAt: _simdi, topicText: const Value('Gazlar')));
       }
       var istek = 0;
       c.listen(kocKesifIstegiProvider, (_, __) => istek++);

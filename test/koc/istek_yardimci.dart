@@ -13,8 +13,10 @@ String yazisi(Map<String, dynamic> m) {
 String sonSoru(Map<String, dynamic> j) =>
     yazisi(mesajlari(j).lastWhere((m) => m['role'] == 'user')).split('\n').where((s) => !s.startsWith('<zaman>')).join('\n');
 
-/// Her istekte değişen bağlam: konuşmanın içindeki `system` mesajı (eski düzende üst sistemin sonu).
+/// Koçun gördüğü bağlam: kurallardan sonraki seyrek değişen bölüm ve konuşmanın içindeki `system` mesajı.
 String baglami(Map<String, dynamic> j) {
-  final ortada = mesajlari(j).where((m) => m['role'] == 'system');
-  return ortada.isEmpty ? ((j['system'] as List).last as Map)['text'] as String : yazisi(ortada.single);
+  return [
+    for (final b in (j['system'] as List).skip(1)) (b as Map)['text'] as String,
+    for (final m in mesajlari(j)) if (m['role'] == 'system') yazisi(m),
+  ].join('\n\n');
 }

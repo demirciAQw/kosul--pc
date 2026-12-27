@@ -159,11 +159,8 @@ void main() {
       Object isaretsiz(Object c) => c is List ? [for (final b in c) {...(b as Map)}..remove('cache_control')] : [{'type': 'text', 'text': c}];
       expect(isaretsiz((iki['messages'] as List).first['content'] as Object), isaretsiz((bir['messages'] as List).first['content'] as Object));
       // Proje sonu, seyrek bağlam ve son soru; hepsi bir saatlik.
-      expect((iki['system'] as List).map((b) => ((b as Map)['text'], b['cache_control'])), [
-        ('K', null),
-        ('P', {'type': 'ephemeral', 'ttl': '1h'}),
-        ('Y', {'type': 'ephemeral', 'ttl': '1h'}),
-      ]);
+      expect([for (final b in iki['system'] as List) (b as Map)['text']], ['K', 'P', 'Y']);
+      expect([for (final b in iki['system'] as List) (b as Map)['cache_control']], [null, {'type': 'ephemeral', 'ttl': '1h'}, {'type': 'ephemeral', 'ttl': '1h'}]);
       expect(RegExp('cache_control').allMatches(jsonEncode(iki)).length, 3);
     });
 

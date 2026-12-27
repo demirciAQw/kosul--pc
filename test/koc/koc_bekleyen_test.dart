@@ -182,7 +182,7 @@ void main() {
     final c2 = await ac(t2);
     await ctl(c2).oneGeldi();
     final basliklar = [for (final y in await c2.read(yapilacakDeposuProvider).hepsi()) y.baslik]..sort();
-    expect(basliklar, ['Fizik', 'Fizik', 'Kimya'], reason: 'Kimya yeniden çalışmadı');
+    expect(basliklar, ['Fizik', 'Kimya'], reason: 'aynı ödev ikinci kez yazılmaz');
     final son = ((t2.istekler.single['messages'] as List).last as Map)['content'] as List;
     expect(son.map((s) => (s as Map)['tool_use_id']), ['toolu_1', 'toolu_2']);
   });
