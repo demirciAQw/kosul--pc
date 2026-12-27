@@ -128,7 +128,7 @@ class _Soru extends ConsumerWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Expanded(
           child: c.questionImage == null
-              ? Center(child: Text([c.locationText, if (c.note != null) c.note!].join('\n'), textAlign: TextAlign.center))
+              ? Center(child: SingleChildScrollView(child: Text([c.locationText, if (c.note != null) c.note!].join('\n'), textAlign: TextAlign.center)))
               : GestureDetector(
                   onTap: () => openImageZoom(context, c.questionImage!),
                   child: ClipRRect(borderRadius: BorderRadius.circular(12), child: MediaImage(c.questionImage!, fit: BoxFit.contain, cacheWidth: 1200)),
