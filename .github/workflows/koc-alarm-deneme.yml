@@ -1,0 +1,34 @@
+# Gecici: koc-alarm dalinda hizli denetim. Yayin oncesi silinir.
+name: Koc alarm denetimi
+on:
+  push:
+    branches: [koc-alarm]
+    paths-ignore: ['docs/**', '**.md']
+concurrency:
+  group: koc-alarm
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  denetim:
+    strategy:
+      fail-fast: false
+      matrix:
+        parca: [cozumleme, olcum]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - run: flutter pub get > /dev/null
+      - run: dart run build_runner build --delete-conflicting-outputs > /dev/null
+      - name: Denetle
+        run: |
+          case "${{ matrix.parca }}" in
+            cozumleme) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "^ *(error|warning) •|issues found" ;;
+            olcum) flutter test --reporter expanded test/olcum && tar cz -C build olcum | base64 -w 160 | sed 's/^/OLCUM:/' ;;
+          esac
