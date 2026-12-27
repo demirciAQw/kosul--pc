@@ -244,9 +244,14 @@ Future<void> kocKopyala(BuildContext context, String metin) async {
 
 /// Koçun bir turda yaptıkları: kısa satırlar ve tek dokunuşla geri alma.
 class KocIslemKarti extends StatelessWidget {
-  const KocIslemKarti({super.key, required this.metin, required this.onGeriAl});
+  const KocIslemKarti({super.key, required this.metin, required this.onGeriAl, this.onDuzelt});
   final String metin;
-  final VoidCallback onGeriAl;
+
+  /// Null: bu turda deftere yazılan (geri alınabilir) bir iş yok.
+  final VoidCallback? onGeriAl;
+
+  /// Koç ekran görüntüsünden uyku ya da stres okuduysa.
+  final VoidCallback? onDuzelt;
 
   @override
   Widget build(BuildContext context) {
@@ -262,7 +267,8 @@ class KocIslemKarti extends StatelessWidget {
         Icon(Icons.task_alt_rounded, size: 18, color: cs.primary),
         const SizedBox(width: 10),
         Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(yazi, style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant)))),
-        TextButton(onPressed: onGeriAl, child: const Text('Geri al')),
+        if (onDuzelt != null) TextButton(key: const Key('koc-saglik-duzelt'), onPressed: onDuzelt, child: const Text('Düzelt')),
+        if (onGeriAl != null) TextButton(onPressed: onGeriAl, child: const Text('Geri al')),
       ]),
     );
   }

@@ -1,13 +1,14 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/health_tables.dart';
 import '../domain/koc_mesaj_ayarlari.dart';
 import '../domain/koc_mesaj_kurallari.dart';
 import '../domain/koc_veri.dart';
 import 'koc_bildirim_deposu.dart';
 
 /// Koç mesaj kurallarının girdisini yerel veritabanından okur. SABİT parametreli SQL.
-/// Her şey cihazda kalır, Claude'a GİTMEZ; uyku verisi `saglik.rapora_dahil` ayarından bağımsız
+/// Her şey cihazda kalır, Claude'a GİTMEZ; uyku verisi `saglik.koc` ayarından bağımsız
 /// kullanılabilir (yalnız yerel kural için). Gizli (`koc_gizli`) Anlık notlar sayılmaz.
 class KocMesajGirdiOkuyucu {
   KocMesajGirdiOkuyucu(this._db, this._bildirimler);
@@ -105,10 +106,10 @@ class KocMesajGirdiOkuyucu {
   /// Dün geceki uyku (bugün uyanılan gün): önce sağlık günlüğü, yoksa Anlık "yattım/kalktım".
   Future<int?> _dunUyku(DateTime simdi) async {
     final s = await _q(
-      'SELECT MAX(uyku_toplam_dk) AS dk FROM saglik_gunluk WHERE gun = ? AND uyku_toplam_dk > 0',
+      'SELECT uyku_toplam_dk AS dk FROM saglik_gunluk WHERE gun = ? AND uyku_toplam_dk > 0 ORDER BY $saglikKaynakSirasiSql LIMIT 1',
       [Variable.withString(gunAnahtari(simdi))],
     );
-    final dk = s.first.data['dk'];
+    final dk = s.firstOrNull?.data['dk'];
     if (dk != null) return _i(dk);
 
     final gun = gunBasi(simdi);

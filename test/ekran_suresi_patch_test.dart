@@ -27,6 +27,16 @@ void main() {
     expect('xmlns:tools='.allMatches(addUsageStatsPermission(s)), hasLength(1));
   });
 
+  test('manifest: uygulama adları için yalnız simgesi olanlar sorgulanır, idempotent', () {
+    const m = '<manifest>\n    <application/>\n    <queries>\n        <intent/>\n    </queries>\n</manifest>';
+    final s = addLauncherQuery(m);
+    expect(s, contains('android.intent.category.LAUNCHER'));
+    expect('<queries>'.allMatches(s), hasLength(1));
+    expect(addLauncherQuery(s), s);
+    expect(addLauncherQuery('<manifest>\n</manifest>'), contains('<queries>'));
+    expect(s, isNot(contains('QUERY_ALL_PACKAGES')));
+  });
+
   test('Kotlin: kanal, izin denetimi; dolar işareti, günlük ve tüm paketleri görme izni yok', () {
     final k = ekranKotlin('com.kocum.kocum');
     expect(k, startsWith('package com.kocum.kocum'));

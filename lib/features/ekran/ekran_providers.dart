@@ -14,8 +14,8 @@ final ekranSuresiDeposuProvider = Provider((ref) => EkranSuresiDeposu(ref.watch(
 
 final ekranIzinProvider = FutureProvider.autoDispose<bool>((ref) => ref.watch(ekranSuresiKaynagiProvider).izinVarMi());
 
-/// Dünün ve bugünün etütlerini ve son oturumları ölçüp kaydeder. İzin yoksa hiçbir şey
-/// yapmaz. Hata uygulamayı bozmaz (yutulur). Uygulama öne gelince çağrılır.
+/// Günün toplamını, dünün ve bugünün etütlerini ve son oturumları ölçüp kaydeder. İzin yoksa
+/// hiçbir şey yapmaz. Hata uygulamayı bozmaz (yutulur). Uygulama öne gelince çağrılır.
 final ekranSuresiniOlcProvider = Provider<Future<void> Function()>((ref) => () async {
       final kaynak = ref.read(ekranSuresiKaynagiProvider);
       if (!kaynak.destekleniyor) return;
@@ -23,6 +23,12 @@ final ekranSuresiniOlcProvider = Provider<Future<void> Function()>((ref) => () a
         if (!await kaynak.izinVarMi()) return;
         final depo = ref.read(ekranSuresiDeposuProvider);
         final simdi = ref.read(clockProvider)();
+        for (final a in gunAraliklari(simdi: simdi, olculen: await depo.gunler())) {
+          final l = await kaynak.kullanim(a.bas, a.bit);
+          if (l == null) return;
+          // Boş geçmiş gün "kullanılmadı" değil, "kaydı kalmamış" demektir.
+          if (l.isNotEmpty || a.bit == simdi) await depo.kaydet(a, l);
+        }
         final araliklar = olcumAraliklari(
           takvim: await ref.read(takvimDeposuProvider).hepsi(),
           oturumlar: await depo.sonOturumlar(simdi),
@@ -36,8 +42,29 @@ final ekranSuresiniOlcProvider = Provider<Future<void> Function()>((ref) => () a
       } catch (_) {}
     });
 
-/// Koç bağlamı için son 36 saatin ölçümleri (yoksa boş metin).
+/// Koç bağlamı: son bir haftanın gün toplamları, son 36 saatin etüt ve oturumları. Mesajdan hemen
+/// önce ölçülür ki "şu an" eksik kalmasın. İzin kapalıysa ya da kayıt yoksa bunu söyler; ölçüm bu
+/// platformda hiç yoksa boş metin.
 Future<String> kocEkranOzeti(Ref ref) async {
+  final kaynak = ref.read(ekranSuresiKaynagiProvider);
+  if (kaynak.destekleniyor) {
+    if (!await kaynak.izinVarMi()) return ekranIzinYokMetni;
+    await ref.read(ekranSuresiniOlcProvider)().timeout(const Duration(seconds: 4), onTimeout: () {});
+  }
   final simdi = ref.read(clockProvider)();
-  return ekranOzeti(await ref.read(ekranSuresiDeposuProvider).son(baslangic: simdi.subtract(const Duration(hours: 36))));
+  final yakin = simdi.subtract(const Duration(hours: 36));
+  final metin = ekranOzeti([
+    for (final o in await ref.read(ekranSuresiDeposuProvider).son(baslangic: DateTime(simdi.year, simdi.month, simdi.day - 6)))
+      if (o.baglam == 'gun' || !o.bas.isBefore(yakin)) o,
+  ]);
+  return metin.isEmpty && kaynak.destekleniyor ? ekranOlcumYokMetni : metin;
 }
+
+/// Ayarlar kartı: bugünün ölçümü (izin yoksa ya da ölçüm yoksa null).
+final ekranBugunProvider = FutureProvider.autoDispose<EkranOlcumu?>((ref) async {
+  if (!(await ref.watch(ekranIzinProvider.future))) return null;
+  await ref.read(ekranSuresiniOlcProvider)();
+  final simdi = ref.read(clockProvider)();
+  final l = await ref.read(ekranSuresiDeposuProvider).son(baslangic: DateTime(simdi.year, simdi.month, simdi.day));
+  return l.where((o) => o.baglam == 'gun').firstOrNull;
+});

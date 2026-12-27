@@ -32,8 +32,8 @@ Future<void> _v31SutunlariniDusur(AppDatabase d) async {
 }
 
 void main() {
-  test('şema sürümü 31 ve tek sabit', () async {
-    expect(AppDatabase.kSchemaVersion, 31);
+  test('şema sürümü 32 ve tek sabit', () async {
+    expect(AppDatabase.kSchemaVersion, 32);
     final d = await _open();
     expect(d.schemaVersion, AppDatabase.kSchemaVersion);
     expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
@@ -125,6 +125,28 @@ void main() {
     expect((await d.select(d.degisiklikler).get()).where((x) => x.tablo == 'koc_projeler'), hasLength(1));
   });
 
+  test('v31 -> v32: sağlık kayıtları kalır, egzersiz sütunları boş gelir', () async {
+    final dir = await Directory.systemTemp.createTemp('koc_goc32');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/k.sqlite');
+    var d = AppDatabase(NativeDatabase(file));
+    await d.customSelect('SELECT 1').get();
+    await d.into(d.saglikGunluk).insert(SaglikGunlukCompanion.insert(
+        id: 'g1', gun: '2026-11-20', kaynak: 'manuel', createdAt: _t, updatedAt: _t, uykuToplamDk: const Value(400), adim: const Value(5000)));
+    await d.customStatement('ALTER TABLE saglik_gunluk DROP COLUMN egzersiz_dk');
+    await d.customStatement('ALTER TABLE saglik_gunluk DROP COLUMN egzersiz_ozet');
+    await d.customStatement('PRAGMA user_version = 31');
+    await d.close();
+
+    d = AppDatabase(NativeDatabase(file));
+    addTearDown(d.close);
+    final r = await d.select(d.saglikGunluk).getSingle();
+    expect((r.uykuToplamDk, r.adim, r.egzersizDk, r.egzersizOzet), (400, 5000, null, null));
+    // Sağlık verisi deftere düşmez.
+    await d.update(d.saglikGunluk).write(const SaglikGunlukCompanion(egzersizDk: Value(30)));
+    expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'saglik_gunluk'").get(), isEmpty);
+  });
+
   group('göç', () {
     Future<void> migrate(int from) async {
       final dir = await Directory.systemTemp.createTemp('koc_goc');
@@ -177,7 +199,7 @@ void main() {
     }
 
     // v8.5–8.x yedeği (şema 11): yalnız o günün tabloları vardı; soru kartında PDF sütunları yoktu.
-    test('v11 -> v31 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
+    test('v11 -> v32 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
       final dir = await Directory.systemTemp.createTemp('koc_goc11');
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/k.sqlite');
@@ -227,14 +249,14 @@ void main() {
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'study_notes'").get(), isNotEmpty);
     });
 
-    test('v14 -> v31', () => migrate(14));
-    test('v22 -> v31', () => migrate(22));
-    test('v23 -> v31', () => migrate(23));
-    test('v24 -> v31', () => migrate(24));
-    test('v26 -> v31', () => migrate(26));
-    test('v27 -> v31', () => migrate(27));
-    test('v28 -> v31', () => migrate(28));
-    test('v29 -> v31', () => migrate(29));
+    test('v14 -> v32', () => migrate(14));
+    test('v22 -> v32', () => migrate(22));
+    test('v23 -> v32', () => migrate(23));
+    test('v24 -> v32', () => migrate(24));
+    test('v26 -> v32', () => migrate(26));
+    test('v27 -> v32', () => migrate(27));
+    test('v28 -> v32', () => migrate(28));
+    test('v29 -> v32', () => migrate(29));
   });
 
   test('tetikleyici: senkron koç tablolarında var, yerel tablolarda yok', () async {

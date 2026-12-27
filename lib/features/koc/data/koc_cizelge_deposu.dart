@@ -114,7 +114,7 @@ class KocCizelgeDeposu {
       n++;
     }
     final ekran = await _db.customSelect(
-      'SELECT id, baslangic, bitis, toplam_dk, uygulamalar, baglam FROM ekran_suresi WHERE bitis >= ? AND toplam_dk >= 5',
+      "SELECT id, baslangic, bitis, toplam_dk, uygulamalar, baglam FROM ekran_suresi WHERE bitis >= ? AND toplam_dk >= 5 AND baglam != 'gun'",
       variables: [Variable<int>(basSn)],
     ).get();
     for (final r in ekran) {

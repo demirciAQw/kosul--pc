@@ -86,7 +86,7 @@ jobs:
             "$AAPT2" dump badging "$apk" | grep -E "^package:|^application-label:" || true
             izinler="$("$AAPT2" dump permissions "$apk")"
             echo "$izinler"
-            for izin in android.permission.PACKAGE_USAGE_STATS android.permission.INTERNET; do
+            for izin in android.permission.PACKAGE_USAGE_STATS android.permission.INTERNET android.permission.health.READ_SLEEP android.permission.health.READ_STEPS android.permission.health.READ_EXERCISE; do
               echo "$izinler" | grep -q "$izin" || { echo "::error::$apk icinde $izin yok"; exit 1; }
             done
           done

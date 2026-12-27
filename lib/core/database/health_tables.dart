@@ -1,4 +1,4 @@
-/// Sağlık verisi tabloları (şema 22). Saf Dart.
+/// Sağlık verisi tabloları (şema 22; egzersiz sütunları şema 32). Saf Dart.
 ///
 /// HASSAS veri: bu tablolar değişiklik defterine, kablosuz eşitlemeye ve
 /// bilgisayara birleştirmeye girmez (her cihaz kendi sağlık verisini kendisi
@@ -11,3 +11,10 @@ const healthTables = {'saglik_gunluk', 'saglik_stres', 'saglik_uyku_oturum'};
 const healthSourceConnect = 'health_connect';
 const healthSourceHuaweiZip = 'huawei_zip';
 const healthSourceManual = 'manuel';
+
+/// Koçun, öğrencinin gönderdiği ekran görüntüsünden okuduğu değer.
+const healthSourceScreenshot = 'ekran_goruntusu';
+
+/// Aynı günü birden çok kaynak yazdıysa geçerli olan (küçük olan önde): elle düzeltilen, ekran
+/// görüntüsünden okunan, telefonun kaydı. `saglikKaynakSirasi` ile aynı sıradır.
+const saglikKaynakSirasiSql = "CASE kaynak WHEN 'manuel' THEN 0 WHEN 'ekran_goruntusu' THEN 1 WHEN 'health_connect' THEN 2 ELSE 3 END";

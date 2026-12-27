@@ -21,6 +21,7 @@ import '../features/mock_exam/presentation/mock_exam_detail_screen.dart';
 import '../features/mock_exam/presentation/mock_exams_screen.dart';
 import '../features/notes/presentation/note_editor_screen.dart';
 import '../features/planning/presentation/create_plan_screen.dart';
+import '../features/saglik/presentation/saglik_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/planning/presentation/plan_screen.dart';
 import '../features/question_bank/presentation/question_prefill.dart';
@@ -95,6 +96,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: AppRoutes.kocHakkimda, builder: (context, state) => const HakkimdaScreen()),
       GoRoute(path: AppRoutes.kocGizli, builder: (context, state) => const GizliKayitlarScreen()),
+      GoRoute(path: AppRoutes.saglik, builder: (context, state) => const SaglikScreen()),
       GoRoute(path: AppRoutes.kocBilgi, builder: (context, state) => const BilgiDeposuScreen()),
       GoRoute(path: AppRoutes.kocOkuma, builder: (context, state) => const OkumaGunluguScreen()),
       GoRoute(path: '/koc/proje/:id', builder: (context, state) => KocProjeScreen(id: state.pathParameters['id']!)),

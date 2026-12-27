@@ -210,6 +210,22 @@ final List<ClaudeToolDef> kocAracTanimlari = [
       'neden': _str,
     }, ['tablo', 'id', 'neden']),
   ),
+  // --- Uyku ve stres: öğrencinin gönderdiği ekran görüntüsünden ---
+  ClaudeToolDef(
+    name: 'uyku_stres_yaz',
+    description: 'Öğrencinin gönderdiği saat ya da sağlık uygulaması ekran görüntüsünde YAZAN uyku ve stresi kaydeder. '
+        'Yalnız görüntüde açıkça okunan sayılar; okunmayanı boş bırak, hesaplama. Öğrencinin sözünü buraya yazma '
+        '(cizelge_yaz). Öğrenci okuduğunu düzeltirse aynı ek ve günle yeniden çağır. Görüntü birden çok günü gösteriyorsa her gün için ayrı çağır.',
+    inputSchema: _obj({
+      'ek': {'type': 'string', 'description': 'Ekran görüntüsünün yolu, "koc/…".'},
+      'gun': {'type': 'string', 'description': 'YYYY-AA-GG. Uyku, UYANILAN günün kaydıdır.'},
+      'uyku': {'type': 'string', 'description': 'Gece uykusunun süresi, SS:DD (6 sa 40 dk → "06:40"). Şekerleme hariç.'},
+      'yatti': {'type': 'string', 'description': 'Uykuya dalma saati, SS:DD.'},
+      'kalkti': {'type': 'string', 'description': 'Uyanma saati, SS:DD.'},
+      'stres_ortalama': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+      'stres_en_yuksek': {'type': 'integer', 'minimum': 1, 'maximum': 100},
+    }, ['ek', 'gun']),
+  ),
   // --- Bilgi deposu: dosyadan ve sohbetten çıkan kalıcı bilgiler ---
   ClaudeToolDef(
     name: 'bilgi_yaz',

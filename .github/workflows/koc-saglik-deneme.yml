@@ -1,0 +1,63 @@
+# Gecici: koc-saglik dalinda hizli denetim (cozumleme ve testler). Yayin oncesi silinir.
+name: Koc saglik denetimi
+on:
+  push:
+    branches: [koc-saglik]
+    paths-ignore: ['docs/**']
+concurrency:
+  group: koc-saglik
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  denetim:
+    strategy:
+      fail-fast: false
+      matrix:
+        parca: [cozumleme, yeni, koc, ekran, kalan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - run: flutter pub get > /dev/null
+      - run: dart run build_runner build --delete-conflicting-outputs > /dev/null
+      - name: Denetle
+        run: |
+          case "${{ matrix.parca }}" in
+            cozumleme) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "^ *(error|warning) •|saglik|ekran|issues found" ;;
+            yeni) timeout 300 flutter test --timeout 60s --reporter expanded test/saglik test/health_patch_test.dart test/ekran_suresi_test.dart test/ekran_suresi_patch_test.dart test/koc/koc_saglik_ekran_test.dart test/koc/koc_db_test.dart ;;
+            koc) timeout 300 flutter test --reporter failures-only test/claude_api $(find test/koc -name '*_test.dart' | grep -v '_ui_test') ;;
+            ekran) timeout 400 flutter test -j1 --timeout 60s --reporter failures-only $(find test/koc -name '*_ui_test.dart') ;;
+            kalan) flutter test --reporter failures-only $(find test -name '*_test.dart' | grep -v "^test/koc/\|^test/claude_api/") ;;
+          esac
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - name: Kotlin ve manifest derleniyor mu
+        run: |
+          flutter create --org com.kocum --project-name kocum --platforms android "$RUNNER_TEMP/scaffold" > /dev/null
+          cp -r "$RUNNER_TEMP/scaffold/android" ./android
+          flutter pub get > /dev/null
+          dart tool/patch_android.dart
+          dart run build_runner build --delete-conflicting-outputs > /dev/null
+          flutter build apk --release --target-platform android-arm64 2>&1 | tail -60
+          test -f build/app/outputs/flutter-apk/app-release.apk
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$AAPT2" dump permissions build/app/outputs/flutter-apk/app-release.apk
+          "$AAPT2" dump xmltree --file AndroidManifest.xml build/app/outputs/flutter-apk/app-release.apk | grep -A12 -i "queries\|ViewPermissionUsage\|RATIONALE" | head -60

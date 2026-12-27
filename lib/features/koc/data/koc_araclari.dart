@@ -25,7 +25,7 @@ class KocAraclari {
   /// `uygulama` | `cli` | `mcp`.
   final String kanal;
 
-  /// Uyku verisi de okunsun mu: yalnız uygulama ve yalnız `saglik.rapora_dahil` açıksa true.
+  /// Uyku verisi de okunsun mu: yalnız uygulama ve yalnız `saglik.koc` içinde uyku açıksa true.
   final bool uyku;
   final KocVeriOkuyucu _okuyucu;
   final KocAramaDeposu _arama;

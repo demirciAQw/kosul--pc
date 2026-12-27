@@ -17,7 +17,7 @@ class EkranSuresiDeposu {
           baslangic: a.bas.millisecondsSinceEpoch ~/ 1000,
           bitis: a.bit.millisecondsSinceEpoch ~/ 1000,
           toplamDk: toplam,
-          uygulamalar: Value(jsonEncode([for (final u in uygulamalar.take(8)) u.toJson()])),
+          uygulamalar: Value(jsonEncode([for (final u in uygulamalar.take(a.baglam == 'gun' ? 20 : 8)) u.toJson()])),
           baglam: Value(a.baglam),
         ));
   }
@@ -36,6 +36,12 @@ class EkranSuresiDeposu {
             baglam: r.baglam,
           ),
       ];
+
+  /// Kayıtlı gün ölçümleri: kimlik → ölçümün bitişi.
+  Future<Map<String, DateTime>> gunler() async => {
+        for (final r in await (_db.select(_db.ekranSuresi)..where((t) => t.baglam.equals('gun'))).get())
+          r.id: DateTime.fromMillisecondsSinceEpoch(r.bitis * 1000),
+      };
 
   /// Son 36 saatte biten çalışma oturumları (başlangıç, bitiş).
   Future<List<(DateTime, DateTime)>> sonOturumlar(DateTime simdi) async {

@@ -1,5 +1,5 @@
-/// Ekran süresi: telefonun kendi kullanım kaydından, etüt ve çalışma oturumu sırasında
-/// hangi uygulamaya kaç dakika bakıldığı. Saf Dart. Platforma özgü okuma
+/// Ekran süresi: telefonun kendi kullanım kaydından, gün boyu ve ayrıca etüt ile çalışma oturumu
+/// sırasında hangi uygulamaya kaç dakika bakıldığı. Saf Dart. Platforma özgü okuma
 /// [EkranSuresiKaynagi] arkasındadır (Android: UsageStats; iOS'ta şimdilik yok).
 library;
 
@@ -46,7 +46,7 @@ class OlcumsuzEkranSuresi implements EkranSuresiKaynagi {
   Future<List<UygulamaSuresi>?> kullanim(DateTime bas, DateTime bit) async => null;
 }
 
-/// Ölçülecek aralık. [baglam]: etut | oturum.
+/// Ölçülecek aralık. [baglam]: etut | oturum | gun.
 class OlcumAraligi {
   const OlcumAraligi({required this.bas, required this.bit, required this.baglam, required this.etiket});
   final DateTime bas;
@@ -56,6 +56,22 @@ class OlcumAraligi {
 
   /// Kayıt kimliği: aynı aralık yeniden ölçülünce üstüne yazılır.
   String get id => '$baglam:${bas.millisecondsSinceEpoch ~/ 1000}';
+}
+
+/// Android ayrıntılı kullanım kaydını yalnız birkaç gün tutar: daha eskisi eksik çıkar, ölçülmez.
+const olculenGecmisGun = 3;
+
+/// Bugün (şimdiye kadar) ve ölçülmemiş son günler. [olculen]: kayıtlı gün ölçümleri (kimlik →
+/// bitiş); tamamı ölçülmüş gün yeniden okunmaz.
+List<OlcumAraligi> gunAraliklari({required DateTime simdi, required Map<String, DateTime> olculen}) => [
+      for (var i = olculenGecmisGun; i >= 0; i--)
+        if (_gunAraligi(simdi, i) case final a when a.bit.isAfter(a.bas) && !(i > 0 && olculen[a.id] == a.bit)) a,
+    ];
+
+OlcumAraligi _gunAraligi(DateTime simdi, int once) {
+  final son = DateTime(simdi.year, simdi.month, simdi.day - once + 1);
+  return OlcumAraligi(
+      bas: DateTime(simdi.year, simdi.month, simdi.day - once), bit: once == 0 ? simdi : son, baglam: 'gun', etiket: 'Gün');
 }
 
 /// Bugünün ve dünün etütleri (başlamış olanlar, şimdiye kadar) ve verilen oturumlar.
@@ -110,11 +126,32 @@ class EkranOlcumu {
 
 String _saat(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
-/// Koç bağlamı: son ölçümler (en çok [sinir]). Ölçüm yoksa boş metin.
+String ekranSureMetni(int dk) => dk < 60 ? '$dk dk' : dk % 60 == 0 ? '${dk ~/ 60} sa' : '${dk ~/ 60} sa ${dk % 60} dk';
+
+/// Bir günün toplamı: "27.12 (00:00–11:46, gün sürüyor): 1 sa 52 dk; Instagram 45 dk, …"
+String _gunSatiri(EkranOlcumu o, int uygulama) {
+  final bitti = o.bit.hour == 0 && o.bit.minute == 0;
+  return '- ${o.bas.day}.${o.bas.month}${bitti ? '' : ' (00:00–${_saat(o.bit)}, gün sürüyor)'}: ${ekranSureMetni(o.toplamDk)}'
+      '${o.uygulamalar.isEmpty ? '' : '; ${o.uygulamalar.take(uygulama).map((u) => '${u.ad} ${ekranSureMetni(u.dk)}').join(', ')}'}';
+}
+
+/// İzin kapalıyken ve ölçüm henüz yokken koça giden satırlar: koç "veri yok" deyip süreyi
+/// öğrenciye yazdırmasın, nedenini söylesin.
+const ekranIzinYokMetni = 'Kullanım erişimi izni KAPALI; hangi uygulamada ne kadar kaldığını göremiyorsun. Sorarsa bunu söyle: '
+    'Koçum\'da Ayarlar > Ekran süresi > Aç ile izin verince görürsün.';
+const ekranOlcumYokMetni = 'İzin açık ama telefon henüz kullanım kaydı vermedi. Sorarsa bunu söyle; biraz sonra yeniden denesin.';
+
+/// Koç bağlamı: günlerin toplamı (en çok 7), sonra etüt ve oturum ölçümleri (en çok [sinir]).
+/// Ölçüm yoksa boş metin.
 String ekranOzeti(List<EkranOlcumu> l, {int sinir = 8}) {
   if (l.isEmpty) return '';
-  final s = l.toList()..sort((a, b) => b.bas.compareTo(a.bas));
+  final hepsi = l.toList()..sort((a, b) => b.bas.compareTo(a.bas));
+  final gunler = [for (final o in hepsi) if (o.baglam == 'gun') o];
+  final s = [for (final o in hepsi) if (o.baglam != 'gun') o];
   return [
+    if (gunler.isNotEmpty) 'Gün toplamı ve en çok kullanılan uygulamalar (Koçum ve ana ekran hariç):',
+    for (final (i, o) in gunler.take(7).indexed) _gunSatiri(o, i < 2 ? 10 : 4),
+    if (gunler.isNotEmpty && s.isNotEmpty) 'Etüt ve oturum sırasında:',
     for (final o in s.take(sinir))
       '- ${o.baglam == 'etut' ? 'Etüt' : 'Oturum'} ${o.bas.day}.${o.bas.month} ${_saat(o.bas)}–${_saat(o.bit)} '
           '(${o.bit.difference(o.bas).inMinutes} dk): telefonda ${o.toplamDk} dk'

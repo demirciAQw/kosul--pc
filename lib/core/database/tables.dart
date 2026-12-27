@@ -951,7 +951,11 @@ class SaglikGunluk extends Table {
   RealColumn get stresOrtalama => real().nullable()();
   RealColumn get stresMaks => real().nullable()();
 
-  /// 'health_connect' | 'huawei_zip' | 'manuel'
+  /// Şema 32: o günün egzersiz dakikası ve kısa dökümü ("koşu 30 dk").
+  IntColumn get egzersizDk => integer().nullable()();
+  TextColumn get egzersizOzet => text().nullable()();
+
+  /// 'health_connect' | 'ekran_goruntusu' | 'manuel' | 'huawei_zip'
   TextColumn get kaynak => text()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();

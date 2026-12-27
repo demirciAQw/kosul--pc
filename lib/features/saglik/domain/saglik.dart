@@ -1,0 +1,294 @@
+/// Uyku, stres ve hareket (saf Dart): kayıtlar, hangi kaynağın geçerli olduğu, koça giden özet.
+///
+/// Kurallar:
+/// - Koça yalnız öğrencinin açtığı türler gider ([SaglikAyari]; ikisi de KAPALI başlar).
+/// - Aynı günün değeri birden çok kaynaktan gelirse öğrencinin düzelttiği, sonra kendi gönderdiği
+///   ekran görüntüsü, sonra telefonun sağlık kaydı geçerlidir. Hiçbiri öbürünün üstüne yazılmaz.
+/// - Uyku, uyanılan günün kaydıdır.
+library;
+
+import 'dart:convert';
+
+import '../../../core/database/health_tables.dart';
+
+/// `app_meta` anahtarı (cihaza özel; eşitlenmez).
+const saglikAyarAnahtari = 'saglik.koc';
+
+/// Koçun ekran görüntüsünden yazdığı işlem satırının başı: sohbette "Düzelt" düğmesi bundan tanınır.
+const saglikIslemOneki = 'Ekran görüntüsünden okudum: ';
+
+class SaglikAyari {
+  const SaglikAyari({this.uyku = false, this.hareket = false});
+
+  /// Uyku ve stres koça gitsin mi.
+  final bool uyku;
+
+  /// Adım ve egzersiz koça gitsin mi.
+  final bool hareket;
+
+  SaglikAyari copyWith({bool? uyku, bool? hareket}) => SaglikAyari(uyku: uyku ?? this.uyku, hareket: hareket ?? this.hareket);
+
+  String toJson() => jsonEncode({'uyku': uyku, 'hareket': hareket});
+
+  static SaglikAyari ayristir(String? s) {
+    if (s == null) return const SaglikAyari();
+    try {
+      final j = jsonDecode(s);
+      if (j is Map) return SaglikAyari(uyku: j['uyku'] == true, hareket: j['hareket'] == true);
+    } on FormatException {
+      // bozuk ayar: kapalı say
+    }
+    return const SaglikAyari();
+  }
+}
+
+/// Bir günün bir kaynaktan gelen kaydı. Bilinmeyen alan null.
+class SaglikGunu {
+  const SaglikGunu({
+    required this.gun,
+    required this.kaynak,
+    this.uykuDk,
+    this.uykuBas,
+    this.uykuBit,
+    this.stresOrt,
+    this.stresMaks,
+    this.adim,
+    this.egzersizDk,
+    this.egzersiz,
+  });
+
+  /// YYYY-AA-GG.
+  final String gun;
+  final String kaynak;
+  final int? uykuDk;
+  final DateTime? uykuBas;
+  final DateTime? uykuBit;
+
+  /// 0..100.
+  final double? stresOrt;
+  final double? stresMaks;
+  final int? adim;
+  final int? egzersizDk;
+
+  /// Kısa döküm: "koşu 30 dk, yürüyüş 20 dk".
+  final String? egzersiz;
+
+  bool get uykuVar => (uykuDk ?? 0) > 0;
+  bool get stresVar => stresOrt != null || stresMaks != null;
+  bool get hareketVar => adim != null || egzersizDk != null;
+}
+
+/// Bir günün geçerli değerleri: her tür kendi en güvenilir kaynağından.
+class SaglikSecim {
+  const SaglikSecim({required this.gun, this.uyku, this.stres, this.hareket});
+  final String gun;
+  final SaglikGunu? uyku;
+  final SaglikGunu? stres;
+  final SaglikGunu? hareket;
+}
+
+int saglikKaynakSirasi(String kaynak) => switch (kaynak) {
+      healthSourceManual => 0,
+      healthSourceScreenshot => 1,
+      healthSourceConnect => 2,
+      _ => 3,
+    };
+
+String saglikKaynakAdi(String kaynak) => switch (kaynak) {
+      healthSourceManual => 'elle düzeltildi',
+      healthSourceScreenshot => 'ekran görüntüsünden',
+      healthSourceConnect => 'Health Connect',
+      healthSourceHuaweiZip => 'Huawei dosyası',
+      _ => kaynak,
+    };
+
+/// Yeniden eskiye, gün başına tek satır.
+List<SaglikSecim> saglikSec(Iterable<SaglikGunu> kayitlar) {
+  final gunler = <String, List<SaglikGunu>>{};
+  for (final k in kayitlar) {
+    (gunler[k.gun] ??= []).add(k);
+  }
+  final anahtarlar = gunler.keys.toList()..sort((a, b) => b.compareTo(a));
+  return [
+    for (final g in anahtarlar)
+      () {
+        final l = gunler[g]!..sort((a, b) => saglikKaynakSirasi(a.kaynak).compareTo(saglikKaynakSirasi(b.kaynak)));
+        return SaglikSecim(
+          gun: g,
+          uyku: l.where((k) => k.uykuVar).firstOrNull,
+          stres: l.where((k) => k.stresVar).firstOrNull,
+          hareket: l.where((k) => k.hareketVar).firstOrNull,
+        );
+      }(),
+  ];
+}
+
+String _iki(int n) => n.toString().padLeft(2, '0');
+
+/// Yerel gün anahtarı: YYYY-AA-GG.
+String saglikGunAnahtari(DateTime t) {
+  final l = t.toLocal();
+  return '${l.year}-${_iki(l.month)}-${_iki(l.day)}';
+}
+
+/// 400 → "6 sa 40 dk"
+String sureMetni(int dk) => dk < 60
+    ? '$dk dk'
+    : dk % 60 == 0
+        ? '${dk ~/ 60} sa'
+        : '${dk ~/ 60} sa ${dk % 60} dk';
+
+/// "6:40" → 400. Biçim bozuksa null.
+int? sureCoz(String s) {
+  final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(s.trim());
+  if (m == null) return null;
+  final dk = int.parse(m[2]!);
+  return dk > 59 ? null : int.parse(m[1]!) * 60 + dk;
+}
+
+/// Bir gecelik uyku için kabul edilen süre (dakika).
+const enAzUykuDk = 10, enCokUykuDk = 20 * 60;
+
+String _binlik(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
+
+const _gunKisa = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+const _aylar = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+
+/// "2026-12-27" → "27 Aralık"
+String saglikGunAdi(String gun) {
+  final d = DateTime.tryParse(gun);
+  return d == null ? gun : '${d.day} ${_aylar[d.month - 1]}';
+}
+
+String _saat(DateTime t) {
+  final l = t.toLocal();
+  return '${_iki(l.hour)}:${_iki(l.minute)}';
+}
+
+String uykuMetni(SaglikGunu k) =>
+    '${sureMetni(k.uykuDk ?? 0)}${k.uykuBas == null || k.uykuBit == null ? '' : ' (${_saat(k.uykuBas!)}–${_saat(k.uykuBit!)})'}';
+
+String stresMetni(SaglikGunu k) => [
+      if (k.stresOrt != null) 'ortalama ${k.stresOrt!.round()}',
+      if (k.stresMaks != null) 'en yüksek ${k.stresMaks!.round()}',
+    ].join(', ');
+
+String hareketMetni(SaglikGunu k) => [
+      if (k.adim != null) '${_binlik(k.adim!)} adım',
+      if ((k.egzersizDk ?? 0) > 0) 'egzersiz ${sureMetni(k.egzersizDk!)}${k.egzersiz == null ? '' : ' (${k.egzersiz})'}',
+    ].join(', ');
+
+/// Koçun bağlamına giren bölüm (son [gun] gün). İki tür de kapalıysa boş metin.
+String saglikOzeti(Iterable<SaglikGunu> kayitlar, {required DateTime simdi, required SaglikAyari ayar, int gun = 7}) {
+  if (!ayar.uyku && !ayar.hareket) return '';
+  final bugun = saglikGunAnahtari(simdi);
+  final bas = saglikGunAnahtari(DateTime(simdi.year, simdi.month, simdi.day - (gun - 1)));
+  final secim = [
+    for (final s in saglikSec(kayitlar))
+      if (s.gun.compareTo(bas) >= 0 && s.gun.compareTo(bugun) <= 0) s,
+  ];
+  final satirlar = <String>[];
+  for (final s in secim) {
+    final d = DateTime.parse(s.gun);
+    final parcalar = [
+      if (ayar.uyku && s.uyku != null) 'uyku ${uykuMetni(s.uyku!)} [${saglikKaynakAdi(s.uyku!.kaynak)}]',
+      if (ayar.uyku && s.stres != null) 'stres ${stresMetni(s.stres!)} /100 [${saglikKaynakAdi(s.stres!.kaynak)}]',
+      if (ayar.hareket && s.hareket != null && hareketMetni(s.hareket!).isNotEmpty) hareketMetni(s.hareket!),
+    ];
+    if (parcalar.isEmpty) continue;
+    satirlar.add('- ${s.gun} ${_gunKisa[d.weekday - 1]}${s.gun == bugun ? ' (bugün, şu ana kadar)' : ''}: ${parcalar.join('; ')}');
+  }
+  if (satirlar.isEmpty) satirlar.add('Henüz kayıt yok.');
+  if (!ayar.uyku) {
+    satirlar.add('Uyku ve stres paylaşımı kapalı: sorma, görüntüsünü isteme.');
+  } else if (!secim.any((s) => s.gun == bugun && s.uyku != null)) {
+    satirlar.add('Bu sabah biten gecenin uykusu kayıtlı değil.');
+  }
+  return satirlar.join('\n');
+}
+
+/// Kaynaktan okunan ham uyku kaydı.
+class HamUyku {
+  const HamUyku({required this.bas, required this.bit, required this.dk, required this.paket});
+  final DateTime bas;
+  final DateTime bit;
+
+  /// Uyunan dakika (uyanık evreler hariç).
+  final int dk;
+  final String paket;
+}
+
+class HamEgzersiz {
+  const HamEgzersiz({required this.bas, required this.bit, required this.tur});
+  final DateTime bas;
+  final DateTime bit;
+  final String tur;
+  int get dk => bit.difference(bas).inMinutes;
+}
+
+bool huaweiPaketi(String paket) => paket.startsWith('com.huawei.') || paket.startsWith('com.hihonor.');
+
+/// Ham kayıtlardan gün satırları (kaynak: Health Connect). Aynı geceyi iki uygulama yazmışsa tek
+/// uygulamanınki alınır: Huawei varsa o, yoksa toplamı en uzun olan.
+List<SaglikGunu> saglikGunleri({List<HamUyku> uyku = const [], List<(String gun, int adim)> adim = const [], List<HamEgzersiz> egzersiz = const []}) {
+  final uykular = <String, Map<String, List<HamUyku>>>{};
+  for (final u in uyku) {
+    if (u.dk < enAzUykuDk || u.dk > enCokUykuDk || !u.bit.isAfter(u.bas)) continue;
+    ((uykular[saglikGunAnahtari(u.bit)] ??= {})[u.paket] ??= []).add(u);
+  }
+  final gunUyku = <String, ({int dk, DateTime bas, DateTime bit})>{};
+  for (final e in uykular.entries) {
+    ({int dk, DateTime bas, DateTime bit})? secilen;
+    var huawei = false;
+    for (final p in e.value.entries) {
+      // Aynı uygulamanın üst üste binen kayıtlarından uzunu sayılır.
+      final l = p.value.toList()..sort((a, b) => b.dk.compareTo(a.dk));
+      final alinan = <HamUyku>[];
+      for (final u in l) {
+        if (!alinan.any((x) => u.bas.isBefore(x.bit) && x.bas.isBefore(u.bit))) alinan.add(u);
+      }
+      final toplam = alinan.fold<int>(0, (t, u) => t + u.dk);
+      final h = huaweiPaketi(p.key);
+      if (secilen == null || (h && !huawei) || (h == huawei && toplam > secilen.dk)) {
+        secilen = (dk: toplam, bas: alinan.first.bas, bit: alinan.first.bit);
+        huawei = h;
+      }
+    }
+    if (secilen != null) gunUyku[e.key] = secilen;
+  }
+
+  final gunAdim = {for (final (g, n) in adim) g: n};
+
+  final gunEgz = <String, List<HamEgzersiz>>{};
+  for (final x in egzersiz.toList()..sort((a, b) => b.dk.compareTo(a.dk))) {
+    if (x.dk < 1 || x.dk > 24 * 60) continue;
+    final l = gunEgz[saglikGunAnahtari(x.bas)] ??= [];
+    // Saat ve telefon aynı antrenmanı ayrı ayrı yazabilir: çakışanın uzunu kalır.
+    if (!l.any((y) => x.bas.isBefore(y.bit) && y.bas.isBefore(x.bit))) l.add(x);
+  }
+
+  final gunler = {...gunUyku.keys, ...gunAdim.keys, ...gunEgz.keys}.toList()..sort();
+  return [
+    for (final g in gunler)
+      SaglikGunu(
+        gun: g,
+        kaynak: healthSourceConnect,
+        uykuDk: gunUyku[g]?.dk,
+        uykuBas: gunUyku[g]?.bas,
+        uykuBit: gunUyku[g]?.bit,
+        adim: gunAdim[g],
+        egzersizDk: gunEgz[g]?.fold<int>(0, (t, x) => t + x.dk),
+        egzersiz: _egzersizDokumu(gunEgz[g]),
+      ),
+  ];
+}
+
+String? _egzersizDokumu(List<HamEgzersiz>? l) {
+  if (l == null || l.isEmpty) return null;
+  final tur = <String, int>{};
+  for (final x in l) {
+    tur[x.tur] = (tur[x.tur] ?? 0) + x.dk;
+  }
+  final s = tur.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  return s.take(3).map((e) => '${e.key} ${sureMetni(e.value)}').join(', ');
+}

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../ekran/presentation/ekran_suresi_karti.dart';
 
+import '../../saglik/presentation/saglik_karti.dart';
 import '../../koc/presentation/koc_ayarlar_karti.dart';
 import '../../koc/presentation/koc_mesaj_ayarlari_karti.dart';
 import '../../../app/palette.dart';
@@ -85,6 +86,7 @@ class _SettingsBody extends ConsumerWidget {
         // Koçtan gelen yerel bildirimler yalnızca Android'de (masaüstünde yok).
         if (isAndroid) const KocMesajAyarlariKarti(),
         if (isAndroid) const EkranSuresiKarti(),
+        if (isAndroid) const SaglikKarti(),
         _Section('Hatırlatıcılar'),
         Card(
           child: Column(

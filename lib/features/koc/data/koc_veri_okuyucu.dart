@@ -1,11 +1,12 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/database/health_tables.dart';
 import '../domain/koc_veri.dart';
 
 /// Veritabanından [KocVeri] okur. SABİT parametreli SQL; gizli kayıtlar (`koc_gizli`)
 /// SQL'de süzülür, yani koç tarafına hiç gelmez. Sağlık tabloları YALNIZ [uyku] true
-/// verilirse okunur (uygulama `saglik.rapora_dahil` ayarına bakar; CLI/MCP hiç vermez).
+/// verilirse okunur (uygulama `saglik.koc` ayarına bakar; CLI/MCP hiç vermez).
 class KocVeriOkuyucu {
   KocVeriOkuyucu(this._db);
   final AppDatabase _db;
@@ -78,7 +79,7 @@ class KocVeriOkuyucu {
       final basGun = gunAnahtari(simdi.subtract(Duration(days: gun)));
       uykuListe = [
         for (final r in await _q(
-          'SELECT gun, MAX(uyku_toplam_dk) AS dk FROM saglik_gunluk WHERE uyku_toplam_dk IS NOT NULL AND uyku_toplam_dk > 0 AND gun >= ? GROUP BY gun ORDER BY gun',
+          'SELECT gun, uyku_toplam_dk AS dk, MIN($saglikKaynakSirasiSql) FROM saglik_gunluk WHERE uyku_toplam_dk > 0 AND gun >= ? GROUP BY gun ORDER BY gun',
           [Variable.withString(basGun)],
         ))
           UykuGecesi(gun: DateTime.parse(r.data['gun'] as String), dakika: _i(r.data['dk'])),

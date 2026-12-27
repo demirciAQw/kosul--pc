@@ -8,6 +8,7 @@
 //  - Sabit imza: android/key.properties varsa release APK onunla imzalanır
 //    (yoksa eskisi gibi hata ayıklama anahtarı kullanılır)
 //  - MainActivity tabanı ve güvenli anahtar deposu (tool/main_activity_patch.dart)
+//  - Uyku ve hareket: Health Connect salt okuma kanalı (tool/health_patch.dart)
 //  - Eski eklentileri yeni Android SDK ile derleme
 //  - Release derlemede lintVital kapalı (tool/lint_patch.dart)
 //
@@ -19,6 +20,7 @@ import 'camera_patch.dart';
 import 'cevap_servisi_patch.dart';
 import 'ekran_suresi_patch.dart';
 import 'gece_patch.dart';
+import 'health_patch.dart';
 import 'lint_patch.dart';
 import 'main_activity_patch.dart';
 import 'network_patch.dart';
@@ -53,6 +55,7 @@ void main() {
   _patchSecureStore();
   _patchEkranSuresi();
   _patchCevapServisi();
+  _patchHealth(kts, groovy, manifest);
   _patchR8(kts, groovy);
   _patchGece(kts, groovy);
   _patchAbi(kts, groovy);
@@ -143,6 +146,24 @@ void _patchCevapServisi() {
   activity.writeAsStringSync(patchCevapMainActivity(activity.readAsStringSync()));
 }
 
+/// Health Connect (salt okuma): bağımlılık, izinler, Kotlin kanalı. _patchMainActivityBase'den SONRA.
+void _patchHealth(File kts, File groovy, File manifest) {
+  final activity = _mainActivity();
+  final pkg = activity == null ? null : packageOf(activity.readAsStringSync());
+  if (activity == null || pkg == null) {
+    stderr.writeln('Uyarı: MainActivity.kt bulunamadı; sağlık kanalı eklenmedi.');
+    return;
+  }
+  if (kts.existsSync()) {
+    kts.writeAsStringSync(patchHealthKts(kts.readAsStringSync()));
+  } else if (groovy.existsSync()) {
+    groovy.writeAsStringSync(patchHealthGroovy(groovy.readAsStringSync()));
+  }
+  manifest.writeAsStringSync(patchHealthManifest(manifest.readAsStringSync()));
+  File('${activity.parent.path}/KocumHealth.kt').writeAsStringSync(healthKotlin(pkg));
+  activity.writeAsStringSync(patchHealthMainActivity(activity.readAsStringSync()));
+}
+
 /// Claude API anahtarı için Keystore korumalı depo (kanal kocum/secure).
 /// _patchMainActivityBase'den SONRA çalışmalı.
 void _patchSecureStore() {
@@ -222,7 +243,7 @@ void _patchManifest(File file) {
   // İnternet: koç Claude API'ye doğrudan bağlanır.
   s = addInternetPermission(s);
   // Ekran süresi: kullanıcı Ayarlar > Kullanım erişimi'nden açar.
-  s = addUsageStatsPermission(s);
+  s = addLauncherQuery(addUsageStatsPermission(s));
   // Koç cevap yazarken uygulamadan çıkılınca kısa servis.
   s = addCevapServisi(s);
   file.writeAsStringSync(s);

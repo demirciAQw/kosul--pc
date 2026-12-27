@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/di/core_providers.dart';
 import '../features/ekran/ekran_providers.dart';
+import '../features/saglik/saglik_providers.dart';
 import '../features/koc/koc_bildirim_servisi.dart';
 import '../features/koc/koc_providers.dart';
 import 'routes.dart';
@@ -53,6 +54,7 @@ class _KocumAppState extends ConsumerState<KocumApp> {
         _kocYenidenPlanla();
         unawaited(ref.read(kocSohbetDenetleyiciProvider.notifier).oneGeldi());
         unawaited(ref.read(ekranSuresiniOlcProvider)());
+        unawaited(ref.read(saglikEsitleProvider)());
       },
       // Hâlâ görünürken (onPause): Android servis başlatmaya burada izin verir.
       onInactive: () => ref.read(kocSohbetDenetleyiciProvider.notifier).arkayaGidiyor(),
@@ -122,6 +124,7 @@ class _KocumAppState extends ConsumerState<KocumApp> {
     });
     _kocYenidenPlanla();
     unawaited(ref.read(ekranSuresiniOlcProvider)());
+    unawaited(ref.read(saglikEsitleProvider)());
   }
 
   void _kocYenidenPlanla({bool hemen = false}) {

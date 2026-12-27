@@ -18,6 +18,7 @@ abstract final class AppRoutes {
   static const takvim = '/takvim';
   static const yapilacaklar = '/yapilacaklar';
   static const hedef = '/hedef';
+  static const saglik = '/saglik';
 
   // Tam ekran sayfalar
   static const newSession = '/session/new';

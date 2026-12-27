@@ -16,7 +16,7 @@ soru düzeyi; `solved_questions`, şema 26); cihazda denenmedi, ayrıntı `docs/
   Domain saf Dart: test edilebilir, Flutter'a bağlı değil.
 - Ortak: `lib/core/` (database, media, export, text, notifications, di).
 - Önemli yerler:
-  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 26)
+  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 32)
   - `solved_questions` (şema 26): tablette çözülen soru kaydı (bölüm I girdisi). GİZLİ KURAL: koç/MCP bu tabloyu
     okursa `questionId` gizli (`koc_gizli`) bir karta aitse satırın metni ve konusu çıkmaz. Şimdilik koç/MCP okumuyor.
   - `core/ledger/` değişiklik defteri: HLC, SQLite tetikleyicileri, uygulama/çakışma/geri alma
@@ -27,9 +27,6 @@ soru düzeyi; `solved_questions`, şema 26); cihazda denenmedi, ayrıntı `docs/
     Domain: satır gruplama (`line_grouping.dart`), tanıyıcı arayüzü, sayfa metni, `strokeSignature`.
     Metin `ink_page_text` tablosunda TÜREV veridir (id = sayfa kimliği); çizgilere dokunulmaz.
     Drift akış tuzağı: önbellek anahtarı yalnız SQL metni; düz `SELECT 1` akışları çakışır
-  - `features/health/` sağlık verisi (şema 22; ayrıntı aşağıda "Sağlık verisi"): uyku/nabız/stres,
-    Health Connect (Kotlin kanalı) + Huawei ZIP içe aktarma + elle stres. HASSAS: deftere ve
-    kablosuz eşitlemeye girmez
   - `features/notes/` (v23, şema 23): defter klasörleri (`ink_folders`, defterde `folderId`), sayfa
     başlığı/`konuId` (MEB konu eşleme)/`parentPageId` (alt sayfa)/Pano konumu (`boardX|Y|W|H`),
     sayfa bağlantıları (`ink_page_links`: link|child|konu), sayfa öğeleri (`ink_page_items`: metin
@@ -174,26 +171,21 @@ flutter build linux --release      # build/linux/x64/release/bundle/kocum
   geri döngü yalnızca `allowLoopback: true` ile açılır.
 - Android'de INTERNET izni `tool/network_patch.dart` ile eklenir.
 
-### Sağlık verisi (v9.20, şema 22)
+### Uyku, stres, hareket (v10.4, şema 32)
 
-- Tablolar `saglik_gunluk` (gün+kaynak tekil), `saglik_stres` (kaynak+zaman tekil),
-  `saglik_uyku_oturum` (kaynak+başlangıç tekil). Kümesi `core/database/health_tables.dart`
-  (`healthTables`): `ledgerExcludedTables` (defter/senkron/tetikleyici yok) ve masaüstü
-  `skippedTables` içinde (bilgisayara birleştirmede alınmaz). Yedek ZIP tüm veritabanı olduğundan
-  sağlık verisi YEDEĞE girer (Ayarlar kartı bunu yazar). "Sağlık verisini sil" üç tabloyu + çakışma
-  tercihlerini siler. Claude raporuna yalnız `saglik.rapora_dahil` (app_meta, varsayılan KAPALI) açıksa
-  `healthSection` girer.
-- Health Connect: `health` paketi KULLANILMADI (compileSdk 37 + AGP 9.1+ + FlutterFragmentActivity ister;
-  burada yalnız android-36). Bunun yerine `tool/health_patch.dart` (saf, idempotent, testli) Kotlin kanalı
-  `kocum/health` ekler (`androidx.health.connect:connect-client:1.1.0`, Apache-2.0; salt OKUMA izinleri,
-  `<queries>`, rationale + `activity-alias`; `FlutterPlugin+ActivityAware`, MainActivity'ye tek satır).
-  Dart tarafı soyut `HealthSource` (`HealthConnectSource`, `UnsupportedHealthSource` masaüstü,
-  `FakeHealthSource` test). Health Connect'te STRES veri türü YOK.
-- Huawei ZIP: şema BİLİNMİYOR. `domain/huawei_zip_parser.dart` önce yapı raporu (yalnız ad), sonra
-  tahmine dayalı ayrıştırma; sentetik testlerle denendi, gerçek dosyayla DENENMEDİ. ZIP okuma
-  `core/export/zip_reader.dart` (yeni paket yok); şifreli ZIP desteklenmez.
-- Elle uyku ile saat uyku çakışırsa kullanıcıya sorulur (`saglik.uyku_tercih.<gün>`); hiçbir kayıt
-  otomatik silinmez/üzerine yazılmaz.
+- `features/saglik/`: `saglik_gunluk` (gün + kaynak tekil; YEREL: deftere ve eşitlemeye girmez, yedeğe girer). Eski `saglik_stres` ve
+  `saglik_uyku_oturum` tabloları durur ama yazılmaz. Kaynaklar birbirinin üstüne yazmaz; geçerli olan: `manuel` > `ekran_goruntusu` >
+  `health_connect` (`saglikKaynakSirasi` ve SQL karşılığı `saglikKaynakSirasiSql`, ikisi aynı kalmalı).
+- **Paylaşım kapalı başlar.** `app_meta` `saglik.koc` (`uyku`, `hareket`). Kapalı tür okunmaz ve isteğe girmez; kapatılınca yarım istek de bırakılır.
+- Health Connect: `tool/health_patch.dart` (Kotlin kanalı `kocum/health`, salt okuma; uyku, adım, egzersiz). Android 14+ izni `requestPermissions`
+  ile istenir: connect-client sözleşmesi FlutterActivity ile orada ÇALIŞMAZ. Health Connect'te STRES türü yoktur.
+- Huawei Sağlık bazı sürüm ve bölgelerde Health Connect'e uyku yazabiliyor (Ben > Gizlilik yönetimi); yazmıyorsa yol ekran görüntüsüdür:
+  koç aracı `uyku_stres_yaz` okur, sohbette "Düzelt" ile `SaglikScreen` açılır (defterde olmadığından "Geri al" yoktur).
+
+### Ekran süresi (v10.4)
+
+`ekran_suresi.baglam`: `gun` (son günlerin toplamı, uygulama uygulama), `etut`, `oturum`. `gun` satırı çizelgeye girmez. Koç mesajından hemen önce
+ölçülür (`kocEkranOzeti`); izin kapalıysa bağlam bunu söyler. Android ayrıntılı kaydı birkaç gün tutar: geçmişten en çok `olculenGecmisGun` gün okunur.
 
 ## Koç (v9.25, şema 24)
 

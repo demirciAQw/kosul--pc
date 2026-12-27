@@ -104,11 +104,12 @@ class AppDatabase extends _$AppDatabase {
   /// v29: koçun bilgi deposu (koc_bilgiler, senkron).
   /// v30: kayıt etiketlerinde kişi adı kalmaz (`ogrenci`, `ogrenci_dedi`); veri aynı kalır.
   /// v31: koç projeleri (koc_projeler, senkron); sohbetlerde proje ve sabitleme.
+  /// v32: günlük sağlık özetinde egzersiz (yerel; defter dışı).
   @override
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 31;
+  static const kSchemaVersion = 32;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -328,6 +329,11 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(kocProjeler);
             if (!await _hasColumn('koc_kanallar', 'proje_id')) await m.addColumn(kocKanallar, kocKanallar.projeId);
             if (!await _hasColumn('koc_kanallar', 'sabit')) await m.addColumn(kocKanallar, kocKanallar.sabit);
+          }
+          // v32: egzersiz sütunları (22'den önce gelende tablo yukarıda güncel tanımla kuruldu).
+          if (from < 32) {
+            if (!await _hasColumn('saglik_gunluk', 'egzersiz_dk')) await m.addColumn(saglikGunluk, saglikGunluk.egzersizDk);
+            if (!await _hasColumn('saglik_gunluk', 'egzersiz_ozet')) await m.addColumn(saglikGunluk, saglikGunluk.egzersizOzet);
           }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);

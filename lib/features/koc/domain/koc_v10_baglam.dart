@@ -24,6 +24,7 @@ String kocV10Baglami({
   required List<KocKitapSatiri> kitaplar,
   required KocHedef hedef,
   String? ekranSuresi,
+  String? saglik,
   String? cizelge,
   String? okul,
   String? takipler,
@@ -85,6 +86,12 @@ String kocV10Baglami({
       ..writeln()
       ..writeln('## Ekran süresi (telefonun kendi ölçümü)')
       ..writeln(ekranSuresi);
+  }
+  if (saglik != null && saglik.isNotEmpty) {
+    buf
+      ..writeln()
+      ..writeln('## Uyku, stres ve hareket (son 7 gün; kaynağı köşeli parantezde)')
+      ..writeln(saglik);
   }
   return buf.toString().trimRight();
 }

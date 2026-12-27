@@ -235,6 +235,14 @@ void main() {
             uygulamalar: const Value('[{"ad":"YouTube","dk":20},{"ad":"WhatsApp","dk":5}]'),
             baglam: const Value('etut'),
           ));
+      // Gün toplamı bir zaman bloğu değildir: çizelgeye girmez.
+      await d.into(d.ekranSuresi).insert(EkranSuresiCompanion.insert(
+            id: 'gun:1',
+            baslangic: DateTime(2026, 12, 22).millisecondsSinceEpoch ~/ 1000,
+            bitis: simdi.millisecondsSinceEpoch ~/ 1000,
+            toplamDk: 180,
+            baglam: const Value('gun'),
+          ));
       final bas = simdi.subtract(const Duration(hours: 48));
       expect(await y.cizelge.kayitlardanDoldur(bas: bas), 2);
       await y.cizelge.kayitlardanDoldur(bas: bas);

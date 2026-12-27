@@ -10,6 +10,7 @@ import '../../../app/routes.dart';
 import '../../../core/di/core_providers.dart';
 import '../../../core/ledger/ledger_service.dart';
 import '../../claude_api/claude_providers.dart';
+import '../../saglik/domain/saglik.dart' show saglikIslemOneki;
 import '../../study_session/presentation/screens/session_setup_screen.dart';
 import '../data/koc_arac_yurutucu.dart' show HazirOturum;
 import '../data/koc_kanal_deposu.dart';
@@ -464,7 +465,16 @@ class _KocScreenState extends ConsumerState<KocScreen> {
         break;
     }
     final m = o.mesaj!;
-    if (m.kaynak == kocIslemKaynagi) return KocIslemKarti(key: Key('koc-islem-${m.id}'), metin: m.metin, onGeriAl: () => _islemGeriAl(m));
+    if (m.kaynak == kocIslemKaynagi) {
+      final isler = m.metin.split('\n');
+      final okunan = isler.where((s) => s.startsWith('• $saglikIslemOneki')).length;
+      return KocIslemKarti(
+        key: Key('koc-islem-${m.id}'),
+        metin: m.metin,
+        onGeriAl: okunan == isler.length ? null : () => _islemGeriAl(m),
+        onDuzelt: okunan == 0 ? null : () => context.push(AppRoutes.saglik),
+      );
+    }
     final gizli = gizliler?.gizliMi('koc_sohbet', m.id) ?? false;
     final yenidenOlur = !gonderiyor && KocSohbetDenetleyici.sonTurYenidenOlur(mesajlar);
     final sonOgrenci = yenidenOlur ? mesajlar.lastWhere((x) => x.rol == 'ogrenci') : null;

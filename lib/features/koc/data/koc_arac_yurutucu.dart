@@ -16,6 +16,9 @@ import '../../notes/domain/notes.dart';
 import '../../question_bank/data/question_card_repository_impl.dart';
 import '../../question_bank/domain/question_bank.dart';
 import '../../question_bank/domain/question_card.dart';
+import '../../../core/database/health_tables.dart';
+import '../../saglik/data/saglik_deposu.dart';
+import '../../saglik/domain/saglik.dart';
 import '../../study_session/domain/study_session.dart';
 import '../../takvim/data/takvim_deposu.dart';
 import '../../takvim/domain/takvim.dart';
@@ -64,6 +67,7 @@ class KocAracYurutucu {
     KocDosyaDeposu? dosyalar,
     KocBilgiDeposu? bilgi,
     KocProjeDeposu? projeler,
+    SaglikDeposu? saglik,
     this.medya,
     DateTime Function()? clock,
     IdGenerator ids = const UuidV7Generator(),
@@ -77,6 +81,7 @@ class KocAracYurutucu {
         dosyalar = dosyalar ?? KocDosyaDeposu(db, clock: clock),
         bilgi = bilgi ?? KocBilgiDeposu(db, clock: clock, ids: ids),
         projeler = projeler ?? KocProjeDeposu(db, clock: clock, ids: ids),
+        saglik = saglik ?? SaglikDeposu(db, clock: clock, ids: ids),
         sohbet = KocSohbetDeposu(db, clock: clock),
         kanallar = KocKanalDeposu(db, clock: clock),
         bildirimler = KocBildirimDeposu(db, clock: clock);
@@ -95,6 +100,7 @@ class KocAracYurutucu {
   final KocDosyaDeposu dosyalar;
   final KocBilgiDeposu bilgi;
   final KocProjeDeposu projeler;
+  final SaglikDeposu saglik;
   final KocSohbetDeposu sohbet;
   final KocKanalDeposu kanallar;
   final KocBildirimDeposu bildirimler;
@@ -128,6 +134,7 @@ class KocAracYurutucu {
     'not_duzenle',
     'bilgi_yaz',
     'bilgi_isaretle',
+    'uyku_stres_yaz',
   };
 
   /// Claude'un görsel başına sınırı 5 MB (base64). Ham dosya bunun altında kalmalı.
@@ -671,6 +678,56 @@ class KocAracYurutucu {
     return KocAracCevabi(n == 0 ? 'Zaten ${durum.ad}.' : 'İşaretlendi: ${durum.ad}.');
   }
 
+  /// Ekran görüntüsünden okunan uyku ve stres. Sağlık tablosu defterde değildir: "geri al" yerine
+  /// öğrenci sohbetteki "Düzelt" ile açılan ekranda düzeltir ya da siler.
+  Future<KocAracCevabi> _uykuStresYaz(Map<String, Object?> g) async {
+    if (!(await saglik.ayarOku()).uyku) {
+      return const KocAracCevabi('Uyku ve stres paylaşımı kapalı, kaydedilmedi. Öğrenci isterse Ayarlar > Uyku, stres ve hareket\'ten açar, '
+          'sonra görüntüyü yeniden gönderir.', hata: true);
+    }
+    final ek = _s(g, 'ek', zorunlu: true);
+    if (sohbetEkTuru(ek) == null) throw ArgumentError('ek bir ekran görüntüsü olmalı.');
+    await _ek(ek);
+    final gun = tarihCoz(_s(g, 'gun', zorunlu: true));
+    if (gun == null) throw ArgumentError('gun YYYY-AA-GG olmalı.');
+    final yas = gunFarki(gun, _clock());
+    if (yas < 0) throw ArgumentError('gun gelecekte olamaz; görüntüdeki tarihe yeniden bak.');
+    if (yas > 60) throw ArgumentError('gun 60 günden eski; tarihi öğrenciye sor.');
+
+    final uykuM = _sOrNull(g, 'uyku');
+    final uyku = uykuM == null ? null : sureCoz(uykuM);
+    if (uykuM != null && (uyku == null || uyku < enAzUykuDk || uyku > enCokUykuDk)) throw ArgumentError('uyku süresi SS:DD olmalı ve bir gecelik olmalı.');
+    int? saatAl(String k) {
+      final m = _sOrNull(g, k);
+      if (m == null) return null;
+      return saatCoz(m) ?? (throw ArgumentError('$k SS:DD olmalı.'));
+    }
+
+    final yatti = saatAl('yatti'), kalkti = saatAl('kalkti');
+    DateTime? bas, bit;
+    if (uyku != null && yatti != null && kalkti != null) {
+      bit = DateTime(gun.year, gun.month, gun.day, kalkti ~/ 60, kalkti % 60);
+      bas = DateTime(gun.year, gun.month, gun.day - (yatti >= kalkti ? 1 : 0), yatti ~/ 60, yatti % 60);
+      if (uyku > bit.difference(bas).inMinutes + 5) throw ArgumentError('uyku süresi yatma ile kalkma arasından uzun; görüntüyü yeniden oku.');
+    }
+    double? puan(String k) {
+      final v = g[k];
+      if (v == null) return null;
+      if (v is! num || v < 1 || v > 100) throw ArgumentError('$k 1-100 olmalı.');
+      return v.toDouble();
+    }
+
+    final ort = puan('stres_ortalama'), maks = puan('stres_en_yuksek');
+    if (ort != null && maks != null && maks < ort) throw ArgumentError('stres_en_yuksek ortalamadan küçük olamaz; yeniden oku.');
+    if (uyku == null && ort == null && maks == null) throw ArgumentError('Kaydedilecek uyku ya da stres değeri yok.');
+    final k = SaglikGunu(gun: gunMetni(gun), kaynak: healthSourceScreenshot, uykuDk: uyku, uykuBas: bas, uykuBit: bit, stresOrt: ort, stresMaks: maks);
+    await saglik.ekrandanYaz(k);
+    final okunan = [if (k.uykuVar) 'uyku ${uykuMetni(k)}', if (k.stresVar) 'stres ${stresMetni(k)}'].join(', ');
+    final elle = (await saglik.son(gun: 62)).any((x) => x.gun == k.gun && x.kaynak == healthSourceManual);
+    return KocAracCevabi('Kaydedildi: ${k.gun} $okunan.${elle ? ' Bu günü öğrenci elle düzeltmişti; onun değeri geçerli kalır.' : ''}',
+        ozet: '$saglikIslemOneki${saglikGunAdi(k.gun)}, $okunan');
+  }
+
   /// Sohbet eki: yalnız gizli olmayan bir mesajın eki ya da bir projenin dosyası kabul edilir
   /// (koç rastgele bir dosyayı içeri alamaz).
   Future<File> _ek(String ek) async {
@@ -700,6 +757,8 @@ class KocAracYurutucu {
         return _bilgiYaz(g, mesajId);
       case 'bilgi_isaretle':
         return _bilgiIsaretle(g);
+      case 'uyku_stres_yaz':
+        return _uykuStresYaz(g);
       case 'kitap_ekle':
         final baslik = _s(g, 'baslik', zorunlu: true);
         final sinav = _s(g, 'sinav', zorunlu: true).toUpperCase();

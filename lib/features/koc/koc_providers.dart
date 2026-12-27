@@ -16,6 +16,8 @@ import '../ekran/ekran_providers.dart';
 import '../library/library_providers.dart';
 import '../notes/notes_providers.dart';
 import '../question_bank/question_bank_providers.dart';
+import '../saglik/domain/saglik.dart';
+import '../saglik/saglik_providers.dart';
 import '../takvim/takvim_providers.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
 import 'data/koc_arac_yurutucu.dart';
@@ -73,7 +75,7 @@ final kocKullanimDeposuProvider = Provider((ref) => KocKullanimDeposu(ref.watch(
 final kocAyarDeposuProvider = Provider((ref) => KocAyarDeposu(ref.watch(appDatabaseProvider)));
 
 /// Koçun veriye tek kapısı, kanal 'uygulama'. Parametre: uyku verisi dahil mi
-/// (`saglik.rapora_dahil` açıksa true).
+/// (Ayarlar > Uyku, stres ve hareket'te uyku açıksa true).
 final kocAraclariProvider = Provider.family<KocAraclari, bool>(
   (ref, uyku) => KocAraclari(ref.watch(appDatabaseProvider), kanal: 'uygulama', uyku: uyku, clock: ref.watch(clockProvider)),
 );
@@ -178,6 +180,7 @@ final kocAracYurutucuProvider = Provider<KocAracYurutucu>((ref) => KocAracYurutu
       notlar: ref.watch(noteRepositoryProvider),
       bilgi: ref.watch(kocBilgiDeposuProvider),
       projeler: ref.watch(kocProjeDeposuProvider),
+      saglik: ref.watch(saglikDeposuProvider),
       medya: _medyaVarsa(ref),
       clock: ref.watch(clockProvider),
       ids: ref.watch(idGeneratorProvider),
@@ -441,8 +444,26 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   @override
   KocSohbetDurumu build() => const KocSohbetDurumu();
 
-  /// Saat (Huawei) verisi bu sürümde yok; uyku yalnız elle tutulan kayıttan gelir.
-  Future<bool> _uykuIzni() async => false;
+  /// Öğrenci uyku ve stresini koçla paylaşıyor mu (varsayılan kapalı).
+  Future<bool> _uykuIzni() async => (await ref.read(saglikDeposuProvider).ayarOku()).uyku;
+
+  /// Paylaşım kapatıldı: içinde o veriler olabilecek yarım istek yeniden GİTMEZ.
+  Future<void> paylasimDegisti() async {
+    if (state.gonderiyor) return;
+    _bekleyen = null;
+    if (state.yenidenDenenir) state = state.copyWith(yenidenDenenir: false, hata: () => null);
+    await _bekleyeniBirak();
+  }
+
+  Future<String> _saglikBaglami(DateTime simdi) async {
+    final depo = ref.read(saglikDeposuProvider);
+    final ayar = await depo.ayarOku();
+    if (!ayar.uyku && !ayar.hareket) return '';
+    final gunler = await depo.son();
+    await ref.read(kocAraclariProvider(false)).gunlugeYaz('saglik',
+        turler: [if (ayar.uyku) 'uyku', if (ayar.hareket) 'hareket'], adet: {'gun': {for (final g in gunler) g.gun}.length});
+    return saglikOzeti(gunler, simdi: simdi, ayar: ayar);
+  }
 
   /// Uyku saati geçmişse koça "kısa kes, yatmasını söyle" bağlamı (yatma saati ayarlıysa).
   Future<String?> _gecSaatBaglami() async {
@@ -489,6 +510,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final simdi = ref.read(clockProvider)();
     final cizelgeDeposu = ref.read(kocCizelgeDeposuProvider);
     final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
+    // Ölçüm çizelgeden önce: az önceki etüt de çizelgeye girsin.
+    final ekran = await kocEkranOzeti(ref);
     // Oturumlar ve ekran süresi çizelgeye kendiliğinden girer (tekrar okununca kopya olmaz).
     await cizelgeDeposu.kayitlardanDoldur(bas: simdi.subtract(const Duration(hours: 48)));
     final takvim = await ref.read(takvimDeposuProvider).hepsi();
@@ -502,7 +525,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
         for (final k in kitaplar) KocKitapSatiri(id: k.id, ad: k.title, ders: '${k.examType} ${k.subject}', sayfa: k.pageCount),
       ],
       hedef: await ref.read(kocHedefDeposuProvider).oku(),
-      ekranSuresi: await kocEkranOzeti(ref),
+      ekranSuresi: ekran,
+      saglik: await _saglikBaglami(simdi),
       cizelge: cizelgeOzeti(await cizelgeDeposu.cizelge(simdi.subtract(const Duration(hours: 24)), simdi), simdi),
       okul: okulOzeti([
         // Gizli ders notunun varlığı da koça söylenmez.
