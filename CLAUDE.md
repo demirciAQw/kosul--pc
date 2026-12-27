@@ -16,7 +16,7 @@ soru düzeyi; `solved_questions`, şema 26); cihazda denenmedi, ayrıntı `docs/
   Domain saf Dart: test edilebilir, Flutter'a bağlı değil.
 - Ortak: `lib/core/` (database, media, export, text, notifications, di).
 - Önemli yerler:
-  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 32)
+  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 33)
   - `solved_questions` (şema 26): tablette çözülen soru kaydı (bölüm I girdisi). GİZLİ KURAL: koç/MCP bu tabloyu
     okursa `questionId` gizli (`koc_gizli`) bir karta aitse satırın metni ve konusu çıkmaz. Şimdilik koç/MCP okumuyor.
   - `core/ledger/` değişiklik defteri: HLC, SQLite tetikleyicileri, uygulama/çakışma/geri alma
@@ -186,6 +186,23 @@ flutter build linux --release      # build/linux/x64/release/bundle/kocum
 
 `ekran_suresi.baglam`: `gun` (son günlerin toplamı, uygulama uygulama), `etut`, `oturum`. `gun` satırı çizelgeye girmez. Koç mesajından hemen önce
 ölçülür (`kocEkranOzeti`); izin kapalıysa bağlam bunu söyler. Android ayrıntılı kaydı birkaç gün tutar: geçmişten en çok `olculenGecmisGun` gün okunur.
+
+## Bildirim, alarm, koçun kendi işleri (v10.5, şema 33)
+
+Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android denemesi `tool/emulator/dene.py`.
+- **İzin** hoş geldin ekranından sonra bir kez istenir; kapalıyken Bugün'de kırmızı kart durur. `BildirimAlarmScreen` telefonun neyi kapattığını gösterir.
+- **Alarm** eklentiyle değil kendi Kotlin servisimizle çalar (`tool/alarm_patch.dart`, kanal `kocum/alarm`). Koçun ve planın alarmı `bekliyor` durur;
+  telefondaki Evet açar, Hayır siler, Claude'a istek gitmez. Süren oturum alarmı en çok 4 saat susturur (unutulan oturum).
+- **Planlama tek sıradan** geçer (`IsSirasi`): `kocYenidenPlanla`, `alarmlariKur`, `hatirlatmalariKur` üst üste binmez.
+- **Koçun soruları** saatten değil olaydan doğar (`koc_sorular.dart`), metin telefonda yazılır. Bekleyen soru varken ve son sorudan sonraki 20 dk
+  yeni olay sorulmaz; tek istisna az önce biten oturum.
+- **`<kayit>`:** koçun yazan işleri API aracı DEĞİLDİR; yanıtın SONUNDAKİ satır satır JSON'dur (`koc_kayit.dart`), telefon çalıştırır, ikinci istek
+  gitmez. Yanıtın ortasındaki bölüm çalışmaz (dosyadan alıntı kayıt olamaz); öğrenci metni ve dosya içeriği `zamanTaklitsiz`den geçer.
+  Yeni kayıt türü `kocKayitTanimlari`na eklenir, sözdizimi yönergeye kendiliğinden girer. API'ye yalnız `kocOkumaAraclari` gider.
+- **İstek:** kurallar (sabit, İngilizce), `yavas` (takvim, kitaplar, bilgi; 55 dk dondurulur, eklenen satır ayrıca gider, silinen ya da gizlenen her şey
+  baştan gönderir), konuşma, `degisken`. Kimlikler son 6 karaktere kısalır (`kisa_kimlik.dart`). Ölçüm: `test/olcum`.
+- `koc_gunluk` (koçun takvimi, defterde), `oturum_planlari`, `alarmlar`, `soru_ozetleri` (yalnız koçun gördüğü soru tarifi, ek ve kutu). Mesaj koçtan
+  gizlenince ondan çıkan soru kartları da gizlenir, notları koça gitmez.
 
 ## Koç (v9.25, şema 24)
 

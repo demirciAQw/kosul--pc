@@ -77,7 +77,7 @@ class _BildirimAlarmScreenState extends ConsumerState<BildirimAlarmScreen> {
     final takvim = ref.watch(takvimProvider).value ?? const <TakvimKalemi>[];
     final planlar = ref.watch(oturumPlanlariProvider).value ?? const <OturumPlani>[];
     final simdi = ref.watch(clockProvider)();
-    final kurulu = [for (final x in alarmlar) if (x.durum != AlarmDurumu.bekliyor) x];
+    final kurulu = [for (final x in alarmlar) if (x.durum != AlarmDurumu.bekliyor && (x.zaman == null || x.zaman!.isAfter(simdi))) x];
     final servis = ref.read(alarmServisiProvider);
     Future<void> yaz(AlarmAyarlari y) => ref.read(alarmAyarlariProvider.notifier).guncelle(y);
     final etutsuz = [

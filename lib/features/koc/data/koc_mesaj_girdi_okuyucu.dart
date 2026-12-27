@@ -73,7 +73,7 @@ class KocMesajGirdiOkuyucu {
     final calisilan = await oturumAraliklari(_db, simdi);
     for (final c in calismaSaatleri(takvim, await _planlar.hepsi(bas: gunAnahtariYaz(dun)), dun, gunSayisi: 4)) {
       // O saatte oturum varsa oturumun sorusu yeter.
-      if (c.durum == PlanDurumu.planli && !calisilan.any((o) => o.$1.isBefore(c.bit) && c.bas.isBefore(o.$2))) ekle(c.bit.add(calismaGecikmesi), calismaSorusu(c));
+      if (c.bit.isAfter(gun) && c.durum == PlanDurumu.planli && !calisilan.any((o) => o.$1.isBefore(c.bit) && c.bas.isBefore(o.$2))) ekle(c.bit.add(calismaGecikmesi), calismaSorusu(c));
     }
     for (final r in await _q(
       "SELECT id, soru, sorulacak, durum, olay, anahtar, sayac FROM koc_takipler WHERE (durum = 'acik' AND sorulacak > ?) OR (durum = 'soruldu' AND sorulacak > ?) ORDER BY sorulacak LIMIT 20",

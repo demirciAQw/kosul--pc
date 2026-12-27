@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kocum/features/koc/domain/koc_gizli.dart';
 import 'package:kocum/features/koc/domain/koc_hakkimda_oneri.dart';
 import 'package:kocum/features/koc/domain/koc_istek.dart';
-import 'package:kocum/features/koc/domain/koc_sistem_istemi.dart';
 import 'package:kocum/features/koc/domain/koc_sohbet_baglami.dart';
 import 'package:kocum/features/koc/domain/koc_sohbet_ozeti.dart';
 import 'package:kocum/features/koc/domain/koc_zaman.dart';

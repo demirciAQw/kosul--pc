@@ -54,15 +54,25 @@ class _KocKesifScreenState extends ConsumerState<KocKesifScreen> {
     super.dispose();
   }
 
-  void _git(int i) {
-    if (_sayfa.hasClients && _sayfa.page?.round() != i) unawaited(_sayfa.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut));
+  static const _acilis = 0.42, _enKucuk = 0.34;
+
+  /// Kodla gidilen sayfa; kayma bitince null.
+  int? _hedef;
+
+  Future<void> _git(int i) async {
+    if (!_sayfa.hasClients || _sayfa.page?.round() == i) return;
+    _hedef = i;
+    await _sayfa.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    if (_hedef == i) _hedef = null;
   }
 
   @override
   Widget build(BuildContext context) {
     final k = ref.watch(kocKesifProvider);
     ref.listen(kocKesifProvider, (_, y) {
-      if (y != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _git(_yer(y)) : null);
+      if (y != null) WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_git(_yer(y)));
+      });
     });
     if (k == null) {
       return Scaffold(appBar: AppBar(title: const Text('Koçla keşif')), body: const Center(child: Text('Açık soru yok.')));
@@ -82,16 +92,21 @@ class _KocKesifScreenState extends ConsumerState<KocKesifScreen> {
       ),
       body: LayoutBuilder(
         builder: (context, sinir) => Stack(children: [
-          // Panel kapalıyken bile soru okunur: alan, panelin küçük hâline göre ayrılır.
-          Positioned.fill(
-            bottom: sinir.maxHeight * 0.34,
+          // Soru ve küçük resimler panelin altında kalmaz: panel küçülünce alan büyür, panel
+          // büyüyünce soru yerinde durur, panel üstüne gelir.
+          ListenableBuilder(
+            listenable: _panel,
+            builder: (_, cocuk) => Positioned.fill(bottom: sinir.maxHeight * (_panel.isAttached ? _panel.size : _acilis).clamp(_enKucuk, _acilis), child: cocuk!),
             child: Column(children: [
               Expanded(
                 child: PageView.builder(
                   key: const Key('kesif-sayfalar'),
                   controller: _sayfa,
                   itemCount: k.idler.length,
-                  onPageChanged: (i) => _kesif.sec(k.idler[i]),
+                  onPageChanged: (i) {
+                    // Uzaktaki soruya kayarken aradan geçilen sayfalar seçilmiş sayılmaz.
+                    if (_hedef == null) _kesif.sec(k.idler[i]);
+                  },
                   itemBuilder: (_, i) => _Soru(id: k.idler[i]),
                 ),
               ),
@@ -100,11 +115,11 @@ class _KocKesifScreenState extends ConsumerState<KocKesifScreen> {
           ),
           DraggableScrollableSheet(
             controller: _panel,
-            initialChildSize: 0.42,
-            minChildSize: 0.34,
+            initialChildSize: _acilis,
+            minChildSize: _enKucuk,
             maxChildSize: 0.94,
             snap: true,
-            snapSizes: const [0.42, 0.7],
+            snapSizes: const [_acilis, 0.7],
             builder: (context, kaydir) => _Panel(kaydir: kaydir, yazma: _yazma),
           ),
         ]),

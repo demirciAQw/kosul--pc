@@ -166,9 +166,11 @@ def yeni(apk):
     sonuc('alarm telefona kuruldu', bool(a), str(a[:2])[:300])
     print(sh('dumpsys alarm | grep -i -A3 "next alarm clock" | head -8'))
     sh('input keyevent KEYCODE_HOME')
-    sh(f'am kill {P}')
+    # Süreç gerçekten ölür (son uygulamalardan atılmış gibi); alarmı telefon kendisi çaldırmalı.
+    sh(f'kill -9 $(pidof {P})')
     time.sleep(1)
-    print('süreç (boş olmalı):', sh(f'pidof {P}').strip())
+    kalan = sh(f'pidof {P}').strip()
+    sonuc('uygulamanın süreci öldü', not kalan, kalan)
     sh('input keyevent KEYCODE_SLEEP')
     calan = False
     for _ in range(50):
@@ -189,12 +191,30 @@ def yeni(apk):
     time.sleep(2)
     s = sh(f'dumpsys activity services {P}')
     sonuc('tek dokunuşla kapandı', d and 'KocumAlarmServisi' not in s)
-    # Yeniden başlatmadan sonra kurulu kalıyor mu: alıcıyı doğrudan dene.
     sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
     time.sleep(1)
     ac()
     resim('yeni-son')
     print('EKRAN', [t for t, _ in ekran()][:40])
+    # İleri saatli bir alarm telefon yeniden başlayınca yeniden kuruluyor mu.
+    dokun('^Alarm$')
+    time.sleep(1)
+    resim('yeni-alarm-ekle')
+    dokun('^Kur$')
+    time.sleep(2)
+    once = [s for s in alarmlar() if s.startswith('RTC')]
+    resim('yeni-alarm-listesi')
+    adb('reboot')
+    adb('wait-for-device', sure=180)
+    for _ in range(60):
+        if sh('getprop sys.boot_completed').strip() == '1':
+            break
+        time.sleep(3)
+    time.sleep(25)
+    sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
+    sonra = [s for s in alarmlar() if s.startswith('RTC')]
+    sonuc('telefon yeniden başlayınca alarm yeniden kuruldu', bool(once) and bool(sonra), f'önce={len(once)} sonra={len(sonra)}')
+    ac()
     olum = sh(f'logcat -d -b crash | grep -A12 "{P}" | head -40')
     sonuc('çökme yok', not olum.strip(), olum[:1500])
     # Soğuk açılış süresi (üç denemenin ortası).
@@ -209,6 +229,9 @@ def yeni(apk):
     print('SONUC: BİLGİ soğuk açılış ms', sorted(t))
 
 
+adb('wait-for-device')
+adb('root')
+time.sleep(3)
 adb('wait-for-device')
 sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0')
 eski(sys.argv[1])

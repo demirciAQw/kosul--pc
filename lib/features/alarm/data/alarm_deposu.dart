@@ -110,7 +110,7 @@ class AlarmDeposu {
     final simdi = _clock();
     await sil([
       for (final a in await hepsi())
-        if (a.anahtar != null ? !gecerli.contains(a.anahtar) : a.zaman != null && a.zaman!.isBefore(simdi.subtract(const Duration(days: 1)))) a.id,
+        if (a.anahtar != null ? !gecerli.contains(a.anahtar) : a.zaman != null && a.zaman!.isBefore(simdi.subtract(const Duration(minutes: 10)))) a.id,
     ]);
   }
 }
