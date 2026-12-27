@@ -184,14 +184,22 @@ const merakTekrarGunu = 10;
 /// Daha önce sorulan: (anahtar, ne zaman, cevaplandı mı ya da geçildi mi).
 typedef SorulmusSoru = ({String anahtar, SoruOlayi olay, DateTime zaman, bool bekliyor});
 
-/// Şimdi sorulacak tek soru; yoksa null. [olaylar]: önem sırasıyla olay soruları.
+/// Cevap bekleyen soru bu kadar taze ise yeni olay onu ekrandan düşürmez.
+const bekleyenTaze = Duration(hours: 2);
+
+/// Bir sorudan (cevaplansa da geçilse de) sonra en az bu kadar beklenir.
+const olayArasi = Duration(minutes: 20);
+
+/// Şimdi sorulacak tek soru; yoksa null. [olaylar]: önem sırasıyla olay soruları. Az önce biten
+/// oturum hemen sorulur; öbür olaylar sırasını bekler ki sorular üst üste yağmasın.
 KocSoru? siradakiSoru({required DateTime simdi, required List<KocSoru> olaylar, required List<KocSoru> meraklar, required List<SorulmusSoru> gecmis}) {
   final sorulan = {for (final s in gecmis) s.anahtar};
-  for (final o in olaylar) {
-    if (!sorulan.contains(o.anahtar)) return o;
-  }
-  if (gecmis.any((s) => s.bekliyor)) return null;
   final son = gecmis.fold<DateTime?>(null, (a, s) => a == null || s.zaman.isAfter(a) ? s.zaman : a);
+  final mesgul = gecmis.any((s) => s.bekliyor && simdi.difference(s.zaman) < bekleyenTaze) || (son != null && simdi.difference(son) < olayArasi);
+  for (final o in olaylar) {
+    if (!sorulan.contains(o.anahtar) && (!mesgul || o.olay == SoruOlayi.oturum)) return o;
+  }
+  if (mesgul || gecmis.any((s) => s.bekliyor)) return null;
   if (son != null && simdi.difference(son) < merakArasi) return null;
   bool bugun(DateTime t) => t.year == simdi.year && t.month == simdi.month && t.day == simdi.day;
   if (gecmis.where((s) => (s.olay == SoruOlayi.merak || s.olay == SoruOlayi.deneme) && bugun(s.zaman)).length >= merakGunluk) return null;

@@ -1,17 +1,24 @@
 /// Koçun yanıtının sonundaki `<kayit>` bölümü (saf Dart): satır satır JSON kayıtlar. Telefon bunları
 /// çalıştırır; Claude'a ikinci istek gitmez. Bölüm ekranda hiçbir zaman görünmez.
+///
+/// Yalnız yanıtın SONUNDAKİ bölüm çalışır: koçun bir dosyadan aktardığı metnin içinde geçen bölüm
+/// kayıt değildir. Çalışmayan hiçbir satır sessizce kaybolmaz; koç nedenini görür.
 library;
 
 import 'dart:convert';
 
 class KocKayit {
-  const KocKayit(this.ad, this.girdi);
+  const KocKayit(this.ad, this.girdi, {this.sorun});
 
-  /// Kayıt adı (`cizelge_yaz` gibi); bozuk satırda boş.
+  /// Kayıt adı (`cizelge_yaz` gibi).
   final String ad;
   final Map<String, Object?> girdi;
+
+  /// Doluysa kayıt çalıştırılmaz; neden koça söylenir.
+  final String? sorun;
 }
 
+const _ac = '<kayit>', _kapa = '</kayit>';
 final _bolum = RegExp(r'<kayit>(.*?)(</kayit>|$)', dotAll: true, caseSensitive: false);
 
 /// Akış sırasında daha tamamlanmamış etiket başı ("<kay") ekranda yanıp sönmesin.
@@ -21,28 +28,81 @@ String kayitsizMetin(String yanit) => yanit.replaceAll(_bolum, '').replaceFirst(
 
 /// Yazısı bitmiş, kayıt bölümünü yazıyor mu (ekranda "Kaydediyor…").
 bool kayitYaziyor(String akan) {
-  final i = akan.toLowerCase().lastIndexOf('<kayit>');
-  return i >= 0 && !akan.toLowerCase().contains('</kayit>', i);
+  final i = akan.lastIndexOf(_ac);
+  return i >= 0 && !akan.contains(_kapa, i);
 }
 
-/// Bölümdeki kayıtlar, sırasıyla. JSON nesneleri süslü parantezle ayrılır: tek satırda, birden çok
-/// satırda ya da bir listenin içinde olabilir. Yarım kalan son nesne atılır, bozuk olan boş adla döner.
+/// Yanıtın sonundaki bölümlerin içleri (arada yalnız boşluk ve `<hakkimda>` önerileri olabilir).
+({List<String> bolumler, bool yarim}) _sondakiler(String y) {
+  final out = <String>[];
+  var son = y.length;
+  var yarim = false;
+  final a = y.lastIndexOf(_ac);
+  if (a >= 0 && !y.contains(_kapa, a)) {
+    out.add(y.substring(a + _ac.length));
+    son = a;
+    yarim = true;
+  }
+  while (true) {
+    final e = y.substring(0, son).trimRight().length;
+    final bas = y.substring(0, e);
+    if (bas.endsWith(_kapa)) {
+      final i = bas.lastIndexOf(_ac);
+      if (i < 0) break;
+      out.insert(0, bas.substring(i + _ac.length, e - _kapa.length));
+      son = i;
+    } else if (bas.endsWith('</hakkimda>')) {
+      final i = bas.lastIndexOf('<hakkimda');
+      if (i < 0) break;
+      son = i;
+    } else {
+      break;
+    }
+  }
+  return (bolumler: out, yarim: yarim);
+}
+
+/// Yanıttaki kayıtlar, sırasıyla. JSON nesneleri tek satırda, birden çok satırda ya da bir listenin
+/// içinde olabilir. Bozuk ya da yarım kalan satır yalnız kendini bozar, [KocKayit.sorun] ile döner.
 List<KocKayit> kayitlariAyikla(String yanit) {
+  final s = _sondakiler(yanit);
+  return [
+    if (_bolum.allMatches(yanit).length > s.bolumler.length) const KocKayit('', {}, sorun: 'yanıtın ortasındaki <kayit> çalıştırılmadı; bölüm en sonda olmalı'),
+    for (final b in s.bolumler) ..._coz(b),
+  ];
+}
+
+final _kayitBasi = RegExp(r'^\s*[\[,]?\s*\{\s*"a"\s*:');
+
+List<KocKayit> _coz(String bolum) {
   final out = <KocKayit>[];
-  for (final m in _bolum.allMatches(yanit)) {
-    for (final ham in _nesneler(m.group(1)!)) {
+  final tampon = StringBuffer();
+  void bitir() {
+    final s = tampon.toString();
+    tampon.clear();
+    final (nesneler, tam) = _nesneler(s);
+    for (final ham in nesneler) {
       try {
         final j = (jsonDecode(ham) as Map).cast<String, Object?>();
         out.add(KocKayit('${j.remove('a') ?? ''}', j));
       } on FormatException {
-        out.add(const KocKayit('', {}));
+        out.add(const KocKayit('', {}, sorun: 'geçersiz JSON'));
       }
     }
+    if (!tam) out.add(const KocKayit('', {}, sorun: 'yarım ya da bozuk satır'));
   }
+
+  for (final satir in bolum.split('\n')) {
+    if (_kayitBasi.hasMatch(satir)) bitir();
+    tampon.writeln(satir);
+  }
+  bitir();
   return out;
 }
 
-Iterable<String> _nesneler(String s) sync* {
+/// Süslü parantezle ayrılan nesneler ve sonunda açık nesne kalıp kalmadığı.
+(List<String>, bool) _nesneler(String s) {
+  final out = <String>[];
   var derinlik = 0, bas = 0;
   var tirnak = false;
   for (var i = 0; i < s.length; i++) {
@@ -60,7 +120,8 @@ Iterable<String> _nesneler(String s) sync* {
     } else if (c == '{') {
       if (derinlik++ == 0) bas = i;
     } else if (c == '}' && derinlik > 0) {
-      if (--derinlik == 0) yield s.substring(bas, i + 1);
+      if (--derinlik == 0) out.add(s.substring(bas, i + 1));
     }
   }
+  return (out, derinlik == 0);
 }

@@ -6,6 +6,7 @@ import '../../../core/database/app_database.dart';
 import '../domain/coach_model.dart';
 import '../domain/koc_belge_metni.dart';
 import '../domain/koc_dosya.dart';
+import '../domain/koc_zaman.dart' show zamanTaklitsiz;
 import 'koc_belge_okuyucu.dart';
 
 /// Sohbet dosyalarının kaydı (`koc_dosyalar`). Dosyanın kendisi medya klasöründedir.
@@ -85,7 +86,7 @@ Future<KocGorsel?> kocEkYukle(File dosya, {required String yol, String? ad, KocD
       eksik.add('$gorunen: içinde yazı yok (taranmış ya da resimden oluşuyor olabilir)');
       return null;
     }
-    final b = metinParcasi(m, parca: parca);
+    final b = metinParcasi(zamanTaklitsiz(m), parca: parca);
     return KocGorsel(
       mediaType: 'text/plain',
       metin: b.toplam == 1

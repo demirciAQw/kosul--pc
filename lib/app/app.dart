@@ -54,6 +54,7 @@ class _KocumAppState extends ConsumerState<KocumApp> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onResume: () {
+        ref.invalidate(bugunProvider);
         _kocYenidenPlanla();
         unawaited(ref.read(kocSohbetDenetleyiciProvider.notifier).oneGeldi());
         unawaited(ref.read(ekranSuresiniOlcProvider)());
@@ -70,7 +71,7 @@ class _KocumAppState extends ConsumerState<KocumApp> {
       (previous, next) {
         if (!next.hasValue) return;
         // Oturum sürerken çalışma alarmı çalmaz.
-        if (ref.read(alarmAktifProvider)) unawaited(ref.read(alarmServisiProvider).oturum(next.value != null));
+        if (ref.read(alarmAktifProvider)) unawaited(ref.read(alarmServisiProvider).oturum(next.value?.startedAt));
         final chronometer = ref.read(sessionChronometerProvider);
         final session = next.value;
         if (session == null) {

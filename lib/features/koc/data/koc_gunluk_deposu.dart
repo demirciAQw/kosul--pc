@@ -39,7 +39,7 @@ class KocGunlukDeposu {
     for (final r in await (_db.select(_db.kocGunluk)..where((x) => x.gun.equals(gun))).get()) {
       final ayni = r.tur == tur.anahtar && dersKoku(r.ders ?? '') == dersKoku(ders ?? '') && (r.konu ?? '').toLowerCase() == (konu ?? '').toLowerCase();
       if (!ayni) continue;
-      await (_db.update(_db.kocGunluk)..where((x) => x.id.equals(r.id))).write(KocGunlukCompanion(metin: Value(kisa), kaynak: Value(kaynak.anahtar), updatedAt: Value(t)));
+      await (_db.update(_db.kocGunluk)..where((x) => x.id.equals(r.id))).write(KocGunlukCompanion(metin: Value(kisa), kaynak: Value(kaynak.anahtar), bagli: bagli == null ? const Value.absent() : Value(bagli), updatedAt: Value(t)));
       return false;
     }
     await _db.into(_db.kocGunluk).insert(KocGunlukCompanion.insert(
@@ -64,21 +64,26 @@ class KocGunlukDeposu {
   /// Yalnız öğrenci siler.
   Future<void> sil(String id) => (_db.delete(_db.kocGunluk)..where((x) => x.id.equals(id))).go();
 
-  /// [bas] ve sonrası, yeniden eskiye.
-  Future<List<GunlukNotu>> son({required String bas}) async => [
+  /// [bas] ve sonrası, yeniden eskiye. [kocIcin]: koçtan gizlenen mesajdan çıkan notlar gelmez.
+  Future<List<GunlukNotu>> son({required String bas, bool kocIcin = false}) async {
+    final gizli = !kocIcin
+        ? const <String>{}
+        : {for (final r in await _q("SELECT satir_id FROM koc_gizli WHERE tablo = 'koc_sohbet'")) 'mesaj:${r.data['satir_id']}'};
+    return [
         for (final r in await (_db.select(_db.kocGunluk)
               ..where((x) => x.gun.isBiggerOrEqualValue(bas))
               ..orderBy([(x) => OrderingTerm.desc(x.gun), (x) => OrderingTerm.asc(x.createdAt)]))
             .get())
-          _n(r),
+          if (!gizli.contains(r.bagli)) _n(r),
       ];
+  }
 
   Future<List<QueryRow>> _q(String sql, [List<Variable> v = const []]) => _db.customSelect(sql, variables: v).get();
 
   static const _gizliDegil = "NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'question_cards:' || c.id)";
 
   /// [bas]–[son] günlerinin satırları: koçun notları, okulda işlenenler, oturumlar.
-  Future<Map<String, List<GunlukSatiri>>> aralik(DateTime bas, DateTime son) async {
+  Future<Map<String, List<GunlukSatiri>>> aralik(DateTime bas, DateTime son, {bool kocIcin = false}) async {
     final out = <String, List<GunlukSatiri>>{};
     void ekle(String gun, GunlukSatiri s) => out.putIfAbsent(gun, () => []).add(s);
     final b = Variable.withInt(bas.millisecondsSinceEpoch ~/ 1000), e = Variable.withInt(son.millisecondsSinceEpoch ~/ 1000);
@@ -95,7 +100,7 @@ class KocGunlukDeposu {
       ekle(gunMetni(_t(r.data['started_at'])), GunlukSatiri(ders: r.data['subject'] as String? ?? '', baslik: '${r.data['label']}', metin: 'oturum $dk dk$sayi', kaynak: GunlukKaynagi.olculdu));
     }
     final ilk = gunMetni(bas), bitis = gunMetni(son);
-    for (final n in (await this.son(bas: ilk)).reversed) {
+    for (final n in (await this.son(bas: ilk, kocIcin: kocIcin)).reversed) {
       if (n.gun.compareTo(bitis) >= 0) continue;
       ekle(n.gun, GunlukSatiri(ders: n.ders ?? '', baslik: '${n.tur == GunlukTuru.gun ? 'Günün notu' : n.tur.ad}${n.konu == null ? '' : ': ${n.konu}'}', metin: n.metin, kaynak: n.kaynak, notId: n.id));
     }
@@ -135,7 +140,7 @@ class KocGunlukDeposu {
         [b],
       ))
         KonuOlayi(ders: r.data['subject'] as String, konu: (r.data['konu'] as String).split('›').last, tur: KonuOlayTuru.calisti, zaman: _t(r.data['started_at'])),
-      for (final n in await son(bas: gunMetni(basT)))
+      for (final n in await son(bas: gunMetni(basT), kocIcin: true))
         if (n.ders != null && n.konu != null)
           if (tur(n.tur.anahtar) case final t?) KonuOlayi(ders: n.ders!, konu: n.konu!, tur: t, zaman: DateTime.parse(n.gun).add(const Duration(hours: 12))),
     ];

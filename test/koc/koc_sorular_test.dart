@@ -51,6 +51,16 @@ void main() {
       expect(siradakiSoru(simdi: _simdi, olaylar: o, meraklar: const [], gecmis: [e('oturum:1', _simdi, o: SoruOlayi.oturum)]), isNull);
     });
 
+    test('olaylar üst üste yağmaz: bekleyen ya da az önceki sorunun ardından beklenir, biten oturum hariç', () {
+      final o = [s('calisma:1', SoruOlayi.calisma)];
+      KocSoru? m(List<SorulmusSoru> g, [List<KocSoru>? l]) => siradakiSoru(simdi: _simdi, olaylar: l ?? o, meraklar: const [], gecmis: g);
+      expect(m([e('x', _simdi.subtract(const Duration(minutes: 1)))]), isNull);
+      expect(m([e('x', _simdi.subtract(const Duration(hours: 1)), bekliyor: true)]), isNull);
+      expect(m([e('x', _simdi.subtract(const Duration(minutes: 1)), bekliyor: true)], [s('oturum:1', SoruOlayi.oturum)])!.anahtar, 'oturum:1');
+      expect(m([e('x', _simdi.subtract(const Duration(minutes: 21)))])!.anahtar, 'calisma:1');
+      expect(m([e('x', _simdi.subtract(const Duration(hours: 3)), bekliyor: true)])!.anahtar, 'calisma:1');
+    });
+
     test('merak: bekleyen soru varken, 3 saat dolmadan ve günde ikiden çok sorulmaz', () {
       KocSoru? m(List<SorulmusSoru> g) => siradakiSoru(simdi: _simdi, olaylar: const [], meraklar: [s('m1'), s('m2')], gecmis: g);
       expect(m(const [])!.anahtar, 'm1');
@@ -117,6 +127,27 @@ void main() {
       await b.kalem('e', 'etut', 'Akşam etüdü', 19 * 60, 20 * 60);
       await b.oturum('o', DateTime(2026, 11, 30, 19, 5), DateTime(2026, 11, 30, 20));
       expect((await b.servis.guncelle())!.anahtar, 'oturum:o');
+    });
+
+    test('birkaç etüt birden bittiyse yalnız sonuncusu; gece yarısını geçen çalışma da sorulur', () async {
+      final k = await _kur();
+      await k.kalem('a', 'etut', 'Etüt 1', 17 * 60, 18 * 60);
+      await k.kalem('b', 'etut', 'Etüt 2', 18 * 60, 19 * 60);
+      expect((await k.servis.guncelle())!.anahtar, 'calisma:etut:b:2026-11-30');
+      await k.servis.cevaplandi();
+      k.simdi = _simdi.add(const Duration(minutes: 30));
+      expect((await k.servis.guncelle())?.olay, isNot(SoruOlayi.calisma));
+      final g = await _kur()..simdi = DateTime(2026, 12, 1, 1);
+      await g.kalem('c', 'etut', 'Gece', 23 * 60, 30);
+      expect((await g.servis.guncelle())!.anahtar, 'calisma:etut:c:2026-11-30');
+    });
+
+    test('oturum sürerken "etüt bitti" diye sorulmaz', () async {
+      final k = await _kur();
+      await k.kalem('d', 'ders', 'Fizik', 8 * 60, 15 * 60);
+      await k.kalem('e', 'etut', 'Akşam etüdü', 19 * 60, 20 * 60);
+      await k.db.into(k.db.studySessions).insert(StudySessionsCompanion.insert(id: 's', status: 'running', startedAt: DateTime(2026, 11, 30, 19, 5)));
+      expect((await k.servis.guncelle())?.olay, isNot(SoruOlayi.calisma));
     });
 
     test('okul çıkışından sonra sorar; kayıt varsa sormaz', () async {

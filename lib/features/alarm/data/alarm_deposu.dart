@@ -97,13 +97,13 @@ class AlarmDeposu {
       });
 
   /// Yeni çalışma saatlerinin alarmını hazırlar (açmaz). Hazırlanan sayısı döner.
-  Future<int> hazirla(List<CalismaSaati> saatler) async {
+  Future<int> hazirla(List<CalismaSaati> saatler) => _db.transaction(() async {
     final yeni = alarmsizSaatler(saatler, await hepsi(), await hayirlar(), _clock());
     for (final k in yeni) {
       await ekle(anahtar: k, durum: AlarmDurumu.bekliyor, kaynak: 'plan');
     }
     return yeni.length;
-  }
+  });
 
   /// Saati geçmiş tek seferlik alarmlar ve takvimden silinmiş çalışma saatlerinin alarmları gider.
   Future<void> temizle({required Set<String> gecerli}) async {

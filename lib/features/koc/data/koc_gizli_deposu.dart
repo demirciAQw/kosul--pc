@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
 import '../domain/koc_gizli.dart';
+import 'koc_soru_defteri.dart' show yaziliSoruAnahtari, yaziliSoruOneki;
 
 /// "Koçtan gizle" kayıtları (`koc_gizli`, senkron). CLI/MCP yalnız [ekle]'yi kullanır;
 /// [kaldir] yalnız uygulamada (kullanıcı eylemi) çağrılır.
@@ -18,6 +19,26 @@ class KocGizliDeposu {
           KocGizliCompanion.insert(id: gizliId(tablo, satirId), tablo: tablo, satirId: satirId, createdAt: _clock()),
           mode: InsertMode.insertOrIgnore,
         );
+    if (tablo == 'koc_sohbet') await _sorulariniGizle(satirId);
+  }
+
+  /// Gizlenen mesajdaki fotoğraftan ya da yazıdan çıkan soru kartları da koçtan gizlenir (aynı ek
+  /// görünen başka bir mesajda da varsa kart kalır).
+  Future<void> _sorulariniGizle(String mesajId) async {
+    final satirlar = await _db
+        .customSelect(
+          'SELECT o.id, o.ek, m.metin FROM soru_ozetleri o, koc_sohbet m WHERE m.id = ?1 AND o.ek IS NOT NULL '
+          "AND (instr(m.ekler, '\"' || o.ek || '\"') > 0 OR o.ek LIKE 'metin:%') "
+          "AND NOT EXISTS (SELECT 1 FROM koc_sohbet x WHERE x.id != ?1 AND instr(x.ekler, '\"' || o.ek || '\"') > 0 "
+          "AND NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'koc_sohbet:' || x.id))",
+          variables: [Variable.withString(mesajId)],
+        )
+        .get();
+    for (final r in satirlar) {
+      final ek = r.read<String>('ek');
+      if (ek.startsWith(yaziliSoruOneki) && !yaziliSoruAnahtari(r.read<String>('metin')).contains(ek.substring(yaziliSoruOneki.length))) continue;
+      await ekle('question_cards', r.read<String>('id'));
+    }
   }
 
   Future<void> kaldir(String tablo, String satirId) =>

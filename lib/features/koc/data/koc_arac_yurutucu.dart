@@ -190,7 +190,7 @@ class KocAracYurutucu {
       final c = yazanAraclar.contains(ad)
           ? await _ledger.withSource('claude', session: oturum, body: () => _yaz(ad, g, oturum, mesajId))
           : await _oku(ad, g, kanal);
-      return KocAracCevabi(kimlikleriKisalt(c.metin), hata: c.hata, ozet: c.ozet, gorseller: c.gorseller);
+      return KocAracCevabi(zamanTaklitsiz(kimlikleriKisalt(c.metin)), hata: c.hata, ozet: c.ozet, gorseller: c.gorseller);
     } on ArgumentError catch (e) {
       return KocAracCevabi('Geçersiz girdi: ${e.message}', hata: true);
     } on FormatException catch (e) {
@@ -221,11 +221,13 @@ class KocAracYurutucu {
   };
   static const _tabloAdlari = {'takvim_kalemleri', 'yapilacaklar', 'anlik_notes', 'question_cards', 'books', 'study_notes'};
 
+  static final _kimlikSonu = RegExp(r'^[0-9a-f-]+$');
+
   /// Bağlamda kısa yazılan kimlikleri ([kisaKimlik]) tama çevirir. Bulunamayan olduğu gibi kalır
   /// (aracın kendisi "bulunamadı" der).
   Future<Map<String, Object?>> _kimlikleriAc(String ad, Map<String, Object?> g) async {
     Future<String> ac(String v, List<String> tablolar) async {
-      if (v.length != kisaKimlikBoyu) return v;
+      if (v.length < kisaKimlikBoyu || v.length >= 36 || !_kimlikSonu.hasMatch(v)) return v;
       final bulunan = <String>{};
       for (final t in tablolar) {
         for (final r in await _db.customSelect('SELECT id FROM $t WHERE id = ?1 OR id LIKE ?2 LIMIT 3', variables: [Variable.withString(v), Variable.withString('%$v')]).get()) {
@@ -234,7 +236,9 @@ class KocAracYurutucu {
           bulunan.add(id);
         }
       }
-      if (bulunan.length > 1) throw ArgumentError('"$v" birden çok kayda uyuyor.');
+      if (bulunan.length > 1) {
+        throw ArgumentError('"$v" birden çok kayda uyuyor; uzun yaz: ${bulunan.map((id) => id.length > 12 ? id.substring(id.length - 12) : id).join(' ya da ')}');
+      }
       return bulunan.firstOrNull ?? v;
     }
 
@@ -256,8 +260,10 @@ class KocAracYurutucu {
     final l = await kutuphane.watchLibrary().first;
     final n = normalizeTr(v);
     for (final k in l) {
-      if (k.id == v || (v.length == kisaKimlikBoyu && k.id.endsWith(v)) || normalizeTr(k.title) == n) return k;
+      if (k.id == v || normalizeTr(k.title) == n) return k;
     }
+    final sonuyla = [for (final k in l) if (v.length >= kisaKimlikBoyu && k.id.endsWith(v)) k];
+    if (sonuyla.length == 1) return sonuyla.single;
     final icinde = [for (final k in l) if (normalizeTr(k.title).contains(n) || n.contains(normalizeTr(k.title))) k];
     if (icinde.length == 1) return icinde.single;
     throw ArgumentError('Kitap bulunamadı: $v. Önce kitap_ekle.');
@@ -583,7 +589,7 @@ class KocAracYurutucu {
     if (bit.isBefore(bas) || gunFarki(bas, bit) > 31) throw ArgumentError('Aralık en çok 31 gün olabilir.');
     final son = DateTime(bit.year, bit.month, bit.day + 1);
     final ders = _sOrNull(g, 'ders');
-    final gunler = await gunluk.aralik(bas, son);
+    final gunler = await gunluk.aralik(bas, son, kocIcin: true);
     final satirlar = <String>[
       for (final a in gunler.keys.toList()..sort()) ...[
         if ([for (final x in gunler[a]!) if (ders == null || dersKoku(x.ders) == dersKoku(ders)) x] case final l when l.isNotEmpty) ...[
@@ -967,7 +973,7 @@ class KocAracYurutucu {
     if (m == null) return const KocAracCevabi('Fotoğraf deposu yok.', hata: true);
     final yazili = _sOrNull(g, 'ek') == null ? _s(g, 'metin', zorunlu: true) : null;
     // Yazılarak sorulan soru metniyle kaydedilir; aynı metin ikinci kez yazılmaz.
-    final ek = yazili == null ? _s(g, 'ek', zorunlu: true) : 'metin:${normalizeTr(yazili).replaceAll(RegExp(r'\s+'), ' ').trim()}';
+    final ek = yazili == null ? _s(g, 'ek', zorunlu: true) : '$yaziliSoruOneki${yaziliSoruAnahtari(yazili)}';
     final dosya = yazili == null ? await _ek(ek) : null;
     final durum = _durumlar[_s(g, 'durum', zorunlu: true)] ?? (throw ArgumentError('durum geçersiz.'));
     final denemeId = _sOrNull(g, 'deneme_id');
@@ -978,17 +984,16 @@ class KocAracYurutucu {
     final pdf = yazili == null && sohbetEkTuru(ek) == null;
     final sayfa = pdf ? (g['sayfa'] is num ? (g['sayfa'] as num).toInt() : 1) : null;
     final kutu = yazili == null ? kutuCoz(g['kutu']) : null;
-    final vardi = await defter.kayitli(ek, kutu, sayfa);
-    if (vardi != null) {
-      await defter.yaz(vardi, konu: _sOrNull(g, 'konu'), beceri: _sOrNull(g, 'beceri'), hata: _sOrNull(g, 'hata'), ozet: _sOrNull(g, 'ozet'));
-      return KocAracCevabi('Bu soru zaten defterde: $vardi');
-    }
+    final noHam = g['soru_no'];
+    final soruNo = noHam is num ? noHam.toInt() : null;
+    final (id: vardi, :belirsiz) = await defter.kayitli(ek, kutu, sayfa, soruNo: soruNo, ozet: _sOrNull(g, 'ozet'));
+    if (vardi != null) return KocAracCevabi('Bu soru zaten defterde: $vardi');
+    if (belirsiz) return const KocAracCevabi('Bu ekten kayıtlı soru var; bu sorunun kutu değerini de yaz.', hata: true);
     final kesik = dosya != null && (pdf || kutu != null) ? await kirp?.call(dosya.path, kutu, sayfa: sayfa) : null;
     if (pdf && kesik == null) return const KocAracCevabi('PDF sayfası bu cihazda açılamadı; sorunun fotoğrafını iste.', hata: true);
     final origin = _kaynaklar[_s(g, 'kaynak')] ?? (denemeId != null ? QuestionOrigin.mockExam : QuestionOrigin.independent);
     final neden = durum == QuestionStatus.correct ? null : _neden(_sOrNull(g, 'neden'));
     final ters = _sOrNull(g, 'ne_ters_gitti');
-    final noHam = g['soru_no'];
     final kart = await SaveQuestionCard(repository: sorular, media: m, ids: _ids, clock: _clock).call(QuestionDraft(
       status: durum,
       origin: origin,
@@ -999,7 +1004,7 @@ class KocAracYurutucu {
       reasonNote: neden == MistakeReason.other ? ters : null,
       topicText: _sOrNull(g, 'konu'),
       note: [if (yazili != null) 'Soru: $yazili', if (neden != MistakeReason.other && ters != null) 'Ne ters gitti: $ters'].join('\n\n'),
-      questionNo: noHam is num ? noHam.toInt() : null,
+      questionNo: soruNo,
       mockExamId: denemeId,
       correctAnswer: _sOrNull(g, 'dogru_cevap'),
       givenAnswer: _sOrNull(g, 'verilen_cevap'),
@@ -1186,6 +1191,11 @@ class KocAracYurutucu {
       case 'silme_oner':
         final tablo = _s(g, 'tablo', zorunlu: true);
         final id = _s(g, 'id', zorunlu: true);
+        if (!_tabloAdlari.contains(tablo)) throw ArgumentError('tablo geçersiz.');
+        if ((await gizli.hepsi()).gizliMi(tablo, id)) return const KocAracCevabi('Bu kayıt koçtan gizli.', hata: true);
+        if ((await _db.customSelect('SELECT 1 FROM $tablo WHERE id = ?', variables: [Variable.withString(id)]).get()).isEmpty) {
+          return KocAracCevabi('Kayıt bulunamadı: $id', hata: true);
+        }
         await _db.into(_db.silmeOnerileri).insert(SilmeOnerileriCompanion.insert(
               id: _ids.next(),
               tablo: tablo,

@@ -63,6 +63,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final pending = ref.watch(pendingSessionsProvider).value ?? const <StudySession>[];
     final due = ref.watch(dueCountProvider).value ?? 0;
     final incomplete = ref.watch(incompleteCountProvider);
+    ref.watch(bugunProvider);
     final now = ref.watch(clockProvider)();
     final plans = ref.watch(plansProvider).value ?? const <StudyPlan>[];
     final activePlans = [for (final p in plans) if (!p.isCompleted && !p.isExpired(now)) p];
@@ -511,6 +512,7 @@ class _YapilacaklarKarti extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    ref.watch(bugunProvider);
     final simdi = ref.watch(clockProvider)();
     final hepsi = ref.watch(bugununIsleriProvider);
     final acik = [for (final y in hepsi) if (!y.isaretli(simdi)) y];

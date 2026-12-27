@@ -212,7 +212,7 @@ void main() {
     }
   });
 
-  test('koç isteği: kurallar ve son soru önbellekte; yalnız okuma araçları gider', () async {
+  test('koç isteği: kurallar ve son soru önbellekte; araçlar gider', () async {
     kur([Tam(sonYanit)]);
     await model.yanitla(istek());
     final j = tr.istekler.single;
@@ -220,7 +220,6 @@ void main() {
     expect(j['max_tokens'], 16000);
     final araclar = [for (final t in j['tools'] as List) t['name']];
     expect(araclar, contains('veri_ara'));
-    expect(araclar, isNot(contains('takvim_toplu_ekle')));
   });
 
   test('adım etiketleri gizli kayıtları ele vermez', () {

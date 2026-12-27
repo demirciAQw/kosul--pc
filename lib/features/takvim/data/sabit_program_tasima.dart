@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../../../core/database/app_database.dart';
 import '../domain/sabit_program.dart';
+import '../domain/takvim.dart';
 import 'takvim_deposu.dart';
 
 const _ayarAnahtari = 'app.settings';
@@ -27,17 +28,19 @@ Future<int> sabitProgramiTasi(AppDatabase db, TakvimDeposu takvim) => db.transac
       final p = sabitProgramCoz(metin);
       final mevcut = await takvim.hepsi();
       var eklenen = 0;
+      final kalanlar = [...p.okunamayan];
       for (final k in p.kalemler) {
         // Metnin kendi satırları birbirini elemesin diye yalnız önceden var olan kalemlere bakılır.
-        final x = cakismayanGunler(k, mevcut);
+        final (eklenecek: x, :kalan) = cakismaAyir(k, mevcut);
+        if (kalan != null) kalanlar.add('${gunlerMetni(kalan.gunler)} ${saatMetni(kalan.bas)}-${saatMetni(kalan.bit)} ${kalan.baslik}');
         if (x == null) continue;
         await takvim.ekle(tur: x.tur, baslik: x.baslik, gunler: x.gunler, baslangicDk: x.bas, bitisDk: x.bit);
         eklenen++;
       }
-      if (p.okunamayan.isNotEmpty) {
+      if (kalanlar.isNotEmpty) {
         final eski = await sabitProgramKalani(db);
         await db.into(db.appMeta).insertOnConflictUpdate(
-            AppMetaCompanion.insert(metaKey: sabitProgramKalanAnahtari, metaValue: {...eski, ...p.okunamayan}.join('\n')));
+            AppMetaCompanion.insert(metaKey: sabitProgramKalanAnahtari, metaValue: {...eski, ...kalanlar}.join('\n')));
       }
       j.remove(_alan);
       await db.into(db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: _ayarAnahtari, metaValue: jsonEncode(j)));

@@ -94,6 +94,9 @@ void main() {
     // İstek: değişmeyen kurallar üstte ve önbellekli, değişen bağlam son sorudan sonra, geçmiş var.
     final j = tr.istekler.last;
     expect((j['system'] as List).first['cache_control'], {'type': 'ephemeral', 'ttl': '1h'});
+    final araclar = [for (final a in j['tools'] as List) (a as Map)['name']];
+    expect(araclar, contains('veri_ara'));
+    expect(araclar, isNot(contains('yapilacak_ekle')), reason: 'yazan işler yanıttaki kayıtla gelir');
     expect(sonSoru(j), 'Bir daha');
     expect([for (final m in mesajlari(j)) m['role']], ['user', 'assistant', 'user', 'system']);
     expect(c.read(kocSohbetDenetleyiciProvider).gonderiyor, isFalse);

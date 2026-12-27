@@ -28,7 +28,8 @@ const _gunler = <String, int>{
 };
 
 final _kelime = RegExp(r'[a-zçğıöşü]+');
-final _saatler = RegExp(r"(\d{1,2})(?:[:.](\d{2}))?\s*(?:'|’)?\s*(?:den|dan|ten|tan)?\s*(?:-|ile|arası|→)?\s*(\d{1,2})(?:[:.](\d{2}))?(?:\s*(?:'|’)?\s*(?:e|a|ye|ya)\b)?(?:\s*(?:kadar|arası))?");
+/// İki saat ayrı ayrı yazılmış olmalı: tek saat ("23:00") ikiye bölünüp uydurma aralık olmaz.
+final _saatler = RegExp(r"(?<!\d[:.]?)(\d{1,2})(?:[:.](\d{2}))?\s*(?:'|’)?\s*(?:den|dan|ten|tan)?\s*(?:-|ile|arası|→)?\s*(?<!\d[:.]?)(\d{1,2})(?:[:.](\d{2}))?(?!\d|[:.]\d)(?:\s*(?:'|’)?\s*(?:e|a|ye|ya)\b)?(?:\s*(?:kadar|arası))?");
 
 /// Satırdaki günler; yoksa 0. "pzt-cum" aralık, "salı ve perşembe" liste.
 int _satirGunleri(String s, void Function(int bas, int son) kullan) {
@@ -80,6 +81,7 @@ SabitProgram sabitProgramCoz(String metin) {
     var gunler = _satirGunleri(s, (b, e) => silinen.add((b, e)));
     final araliklar = <(int, int)>[];
     var bozuk = false;
+    int? oncekiSon;
     for (final m in _saatler.allMatches(s)) {
       // İki çıplak sayı ("2 3") saat değildir: en az birinde dakika ya da arada tire olmalı.
       if (m[2] == null && m[4] == null && !m[0]!.contains('-')) {
@@ -91,6 +93,11 @@ SabitProgram sabitProgramCoz(String metin) {
         bozuk = true;
         continue;
       }
+      // "Pzt 2-3" gece ikiyi mi öğleden sonrayı mı anlatıyor belli değil.
+      if (m[2] == null && m[4] == null && b < 6 * 60) bozuk = true;
+      // Aralıkların arasında başka söz varsa ("08:30-15:10 okul 17:00-19:00 etüt") satır iki ayrı iştir.
+      if (oncekiSon != null && !RegExp(r'^[\s,.&+/]*(?:ve)?[\s,.&+/]*$').hasMatch(s.substring(oncekiSon, m.start))) bozuk = true;
+      oncekiSon = m.end;
       araliklar.add((b, e));
       silinen.add((m.start, m.end));
     }
@@ -130,19 +137,24 @@ SabitProgram sabitProgramCoz(String metin) {
 }
 
 /// Takvimde o gün aynı türden, saati çakışan bir kalem varsa o gün düşer (takvim daha ayrıntılı ve
-/// daha yeni). Bütün günleri düşen kalem null.
-SabitProgramKalemi? cakismayanGunler(SabitProgramKalemi k, List<TakvimKalemi> takvim) {
-  var gunler = 0;
+/// daha yeni). [eklenecek] null: bütün günleri düştü. [kalan]: çakıştığı için eklenmeyen ama
+/// takvimde AYNISI da olmayan günler; bunlar öğrenciye gösterilir.
+({SabitProgramKalemi? eklenecek, SabitProgramKalemi? kalan}) cakismaAyir(SabitProgramKalemi k, List<TakvimKalemi> takvim) {
+  var gunler = 0, kalan = 0;
   final son = k.bit <= k.bas ? k.bit + 1440 : k.bit;
   for (final g in maskeGunleri(k.gunler)) {
-    final var1 = takvim.any((t) {
-      if (t.tur != k.tur || !t.gunde(g)) return false;
-      final tSon = t.geceyiGecer ? t.bitisDk + 1440 : t.bitisDk;
-      return t.baslangicDk < son && k.bas < tSon;
-    });
-    if (!var1) gunler |= 1 << (g - 1);
+    int tSon(TakvimKalemi t) => t.geceyiGecer ? t.bitisDk + 1440 : t.bitisDk;
+    final cakisan = [for (final t in takvim) if (t.tur == k.tur && t.gunde(g) && t.baslangicDk < son && k.bas < tSon(t)) t];
+    if (cakisan.isEmpty) {
+      gunler |= 1 << (g - 1);
+    } else if (k.tur != TakvimTuru.ders &&
+        !cakisan.any((t) => t.baslangicDk <= k.bas && tSon(t) >= son && (k.tur != TakvimTuru.diger || _kucuk(t.baslik) == _kucuk(k.baslik)))) {
+      // Okul bloğu takvimdeki tek tek derslerin özetidir; öbür türlerde fark kaybolmasın.
+      kalan |= 1 << (g - 1);
+    }
   }
-  return gunler == 0 ? null : SabitProgramKalemi(tur: k.tur, baslik: k.baslik, gunler: gunler, bas: k.bas, bit: k.bit);
+  SabitProgramKalemi? kalem(int m) => m == 0 ? null : SabitProgramKalemi(tur: k.tur, baslik: k.baslik, gunler: m, bas: k.bas, bit: k.bit);
+  return (eklenecek: kalem(gunler), kalan: kalem(kalan));
 }
 
 /// Yapay zekâ raporuna giren haftalık program: takvimden, her zaman güncel.

@@ -137,6 +137,25 @@ void main() {
       expect(p.okunamayan, ['Arada spor yapıyorum']);
     });
 
+    test('tek saat uydurma aralık olmaz; iki işli ve belirsiz satır öğrenciye kalır', () {
+      const kalanlar = ['Her gün 23:00 uyku', "Pazartesi 17:00'den sonra etüt", 'Salı 06:30 kalkış', 'Cuma 14.30 kurs', 'Hafta içi 08:30-15:10 okul 17:00-19:00 etüt', 'Pzt 2-3 matematik'];
+      final p = sabitProgramCoz(kalanlar.join('\n'));
+      expect(p.kalemler, isEmpty);
+      expect(p.okunamayan, kalanlar);
+      final iyi = sabitProgramCoz("Salı 17:00'den 19:00'a kadar kurs\nPzt 08:30-12:00 ve 13:00-15:00 okul\nHer gün 23-7 uyku\nCuma 18.30 20.00 etüt");
+      expect(iyi.okunamayan, isEmpty);
+      expect([for (final k in iyi.kalemler) (k.bas, k.bit)], [(1020, 1140), (510, 720), (780, 900), (1380, 420), (1110, 1200)]);
+    });
+
+    test('takvimdekiyle çakışıp aynısı olmayan satır kaybolmaz', () async {
+      final db = await _ac();
+      final takvim = TakvimDeposu(db, clock: () => _simdi);
+      await takvim.ekle(tur: TakvimTuru.diger, baslik: 'Gitar', gunler: gunMaskesi([1]), baslangicDk: 1140, bitisDk: 1200);
+      await db.into(db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: 'app.settings', metaValue: jsonEncode({'fixedSchedule': 'Pzt, Sal 18:00-20:00 spor'})));
+      expect(await sabitProgramiTasi(db, takvim), 1);
+      expect(await sabitProgramKalani(db), ['Pzt 18:00-20:00 Spor']);
+    });
+
     test('takvime bir kez geçer, var olanla çiftlenmez, öbür ayarlara dokunmaz; eski yedekten dönünce yeniden çalışır', () async {
       final db = await _ac();
       final takvim = TakvimDeposu(db, clock: () => _simdi);

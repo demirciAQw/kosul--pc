@@ -152,11 +152,16 @@ object KocumAlarmlar {
         depo(c).edit().putString("liste", liste.toString()).putString("ayar", ayar.toString()).apply()
     }
 
-    fun oturum(c: Context, acik: Boolean) {
-        depo(c).edit().putBoolean("oturum", acik).apply()
+    /// Süren oturumun başlangıcı (0: oturum yok).
+    fun oturum(c: Context, bas: Long) {
+        depo(c).edit().putLong("oturumBas", bas).apply()
     }
 
-    fun oturumAcik(c: Context): Boolean = depo(c).getBoolean("oturum", false)
+    /// Kapatılması unutulmuş oturum alarmları susturmasın: en çok dört saat sayılır.
+    fun oturumAcik(c: Context): Boolean {
+        val gecen = System.currentTimeMillis() - depo(c).getLong("oturumBas", 0L)
+        return gecen >= 0 && gecen < 4 * 60 * 60 * 1000L
+    }
 
     fun susBitis(c: Context): Long = depo(c).getLong("sus", 0L)
 
@@ -616,7 +621,7 @@ class KocumAlarmPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     result.success(null)
                 }
                 "oturum" -> {
-                    KocumAlarmlar.oturum(c, call.argument<Boolean>("acik") == true)
+                    KocumAlarmlar.oturum(c, call.argument<Number>("bas")?.toLong() ?: 0L)
                     result.success(null)
                 }
                 "sus" -> {

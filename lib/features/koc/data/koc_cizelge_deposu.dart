@@ -33,6 +33,12 @@ class KocCizelgeDeposu {
     int guven = 2,
   }) async {
     if (bitis != null && bitis.isBefore(baslangic)) throw ArgumentError('bitis baslangictan önce olamaz.');
+    // Yeniden yazılan cevap aynı bloğu ikinci kez eklemez (eskisi aynen durur).
+    final ayni = await (_db.select(_db.kocCizelge)
+          ..where((c) => c.baslangic.equals(_sn(baslangic)) & c.tur.equals(tur.anahtar) & c.kaynak.equals(kaynak.anahtar) & (bitis == null ? c.bitis.isNull() : c.bitis.equals(_sn(bitis))))
+          ..limit(1))
+        .getSingleOrNull();
+    if (ayni != null) return ayni.id;
     final id = _ids.next();
     await _db.into(_db.kocCizelge).insert(KocCizelgeCompanion.insert(
           id: id,
@@ -197,6 +203,9 @@ class KocCizelgeDeposu {
   // --- Takipler ---
 
   Future<String> takipEkle({required String soru, required DateTime sorulacak, String neden = ''}) async {
+    // Aynı açık soru ikinci kez konmaz.
+    final ayni = await (_db.select(_db.kocTakipler)..where((t) => t.durum.equals('acik') & t.soru.equals(soru))..limit(1)).getSingleOrNull();
+    if (ayni != null) return ayni.id;
     final id = _ids.next();
     await _db.into(_db.kocTakipler).insert(KocTakiplerCompanion.insert(
           id: id,

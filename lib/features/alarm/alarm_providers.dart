@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/platform.dart';
 import '../../core/database/app_database.dart';
 import '../../core/di/core_providers.dart';
+import '../../core/utils/is_sirasi.dart';
 import '../koc/koc_providers.dart';
 import '../takvim/domain/calisma_saatleri.dart';
 import '../takvim/domain/takvim.dart';
@@ -44,7 +45,9 @@ Future<List<CalismaSaati>> _saatler(Ref ref, List<TakvimKalemi> takvim) async {
 
 /// Yeni çalışma saatlerinin alarmını HAZIRLAR (Evet'e kadar çalmaz), geçmişleri siler ve açık
 /// alarmları telefona kurar.
-final alarmlariKurProvider = Provider<Future<void> Function()>((ref) => () async {
+final alarmlariKurProvider = Provider<Future<void> Function()>((ref) {
+    final sira = IsSirasi();
+    return () => sira.ekle(() async {
       if (!ref.read(alarmAktifProvider)) return;
       final depo = ref.read(alarmDeposuProvider);
       final simdi = ref.read(clockProvider)();
@@ -58,6 +61,7 @@ final alarmlariKurProvider = Provider<Future<void> Function()>((ref) => () async
       await depo.hazirla(saatler);
       final ayar = await depo.ayarOku();
       await ref.read(alarmServisiProvider).kur(alarmCalislari(alarmlar: await depo.hepsi(), takvim: takvim, planlar: planlar, simdi: simdi, ayar: ayar), ayar);
+    });
     });
 
 /// Evet/Hayır bekleyen alarmlar ve kısa tarifleri.

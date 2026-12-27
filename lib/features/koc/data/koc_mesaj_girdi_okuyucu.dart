@@ -68,8 +68,12 @@ class KocMesajGirdiOkuyucu {
       if (cikis == null || (i == 0 && okulYazildi)) continue;
       ekle(cikis.add(okulGecikmesi), okulSorusu(gunAnahtariYaz(g), okulDersleri(takvim, g)));
     }
-    for (final c in calismaSaatleri(takvim, await _planlar.hepsi(bas: gunAnahtariYaz(gun)), gun, gunSayisi: 3)) {
-      if (c.durum == PlanDurumu.planli) ekle(c.bit.add(calismaGecikmesi), calismaSorusu(c));
+    // Dünden başlar: gece yarısını geçen çalışmanın bildirimi 00:00'dan sonra da kurulu kalır.
+    final dun = DateTime(gun.year, gun.month, gun.day - 1);
+    final calisilan = await oturumAraliklari(_db, simdi);
+    for (final c in calismaSaatleri(takvim, await _planlar.hepsi(bas: gunAnahtariYaz(dun)), dun, gunSayisi: 4)) {
+      // O saatte oturum varsa oturumun sorusu yeter.
+      if (c.durum == PlanDurumu.planli && !calisilan.any((o) => o.$1.isBefore(c.bit) && c.bas.isBefore(o.$2))) ekle(c.bit.add(calismaGecikmesi), calismaSorusu(c));
     }
     for (final r in await _q(
       "SELECT id, soru, sorulacak, durum, olay, anahtar, sayac FROM koc_takipler WHERE (durum = 'acik' AND sorulacak > ?) OR (durum = 'soruldu' AND sorulacak > ?) ORDER BY sorulacak LIMIT 20",
@@ -93,6 +97,15 @@ class KocMesajGirdiOkuyucu {
     );
   }
 }
+
+/// Son bir günün çalışma oturumları; süren oturum en çok dört saat sürecek sayılır (unutulmuş olabilir).
+Future<List<(DateTime, DateTime)>> oturumAraliklari(AppDatabase db, DateTime simdi) async => [
+      for (final r in await db.customSelect(
+        'SELECT started_at, ended_at FROM study_sessions WHERE started_at >= ?',
+        variables: [Variable.withInt(_sn(simdi.subtract(const Duration(days: 1))))],
+      ).get())
+        (_t(r.data['started_at']), r.data['ended_at'] == null ? _t(r.data['started_at']).add(const Duration(hours: 4)) : _t(r.data['ended_at'])),
+    ];
 
 /// O gün için okulda işlenen kaydı var mı.
 Future<bool> okulKaydiVar(AppDatabase db, DateTime gun) async => (await db.customSelect(

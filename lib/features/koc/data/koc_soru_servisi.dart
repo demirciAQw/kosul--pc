@@ -11,7 +11,7 @@ import '../domain/koc_mesaj_ayarlari.dart';
 import '../domain/koc_mesaj_kurallari.dart' show sessizMi;
 import '../domain/koc_sorular.dart';
 import 'koc_gunluk_deposu.dart';
-import 'koc_mesaj_girdi_okuyucu.dart' show okulKaydiVar;
+import 'koc_mesaj_girdi_okuyucu.dart' show okulKaydiVar, oturumAraliklari;
 import 'koc_sohbet_deposu.dart';
 
 /// Koçun koyduğu takibin anahtarı; ertelenince değişir ki yeniden sorulabilsin.
@@ -103,18 +103,18 @@ class KocSoruServisi {
           bos: (r.data['bos'] as num?)?.toInt(),
         ),
     ];
-    final saatler = calismaSaatleri(takvim, await _planlar.hepsi(bas: gunAnahtariYaz(gun)), gun);
+    // Dünden başlar: gece yarısını geçen çalışma da sorulur.
+    final dun = DateTime(gun.year, gun.month, gun.day - 1);
+    final saatler = calismaSaatleri(takvim, await _planlar.hepsi(bas: gunAnahtariYaz(dun)), dun, gunSayisi: 2);
+    final calisilan = await oturumAraliklari(_db, simdi);
+    // Yalnız en sonuncusu: öncekilerin sonucunu koç sohbette sorar.
+    final biten = saatler.reversed.where((c) => !c.bit.isAfter(simdi) && simdi.difference(c.bit) < const Duration(hours: 6)).firstOrNull;
     final cikis = okulCikisi(takvim, gun);
     return [
       // Yalnız sonuncusu: eski oturumlar için geriye dönük soru yağmaz.
       if (oturumlar.isNotEmpty && oturumlar.first.bit.difference(oturumlar.first.bas).inMinutes >= 5) oturumSorusu(oturumlar.first),
-      for (final c in saatler.reversed)
-        if (!c.bit.isAfter(simdi) &&
-            simdi.difference(c.bit) < const Duration(hours: 6) &&
-            c.durum == PlanDurumu.planli &&
-            // O saatte oturum varsa oturumun sorusu yeter.
-            !oturumlar.any((o) => o.bas.isBefore(c.bit) && c.bas.isBefore(o.bit)))
-          calismaSorusu(c),
+      // O saatte oturum varsa oturumun sorusu yeter.
+      if (biten != null && biten.durum == PlanDurumu.planli && !calisilan.any((o) => o.$1.isBefore(biten.bit) && biten.bas.isBefore(o.$2))) calismaSorusu(biten),
       for (final r in await (_db.select(_db.kocTakipler)
             ..where((t) => t.durum.equals('acik') & t.sorulacak.isSmallerOrEqualValue(_sn(simdi)))
             ..orderBy([(t) => OrderingTerm.asc(t.sorulacak)]))

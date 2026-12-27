@@ -21,3 +21,10 @@ final ledgerServiceProvider = Provider<LedgerService>((ref) => LedgerService(ref
 final idGeneratorProvider = Provider<IdGenerator>((ref) => const UuidV7Generator());
 final clockProvider = Provider<Clock>((ref) => DateTime.now);
 final photoCaptureProvider = Provider<PhotoCaptureService>((ref) => PhotoCaptureService());
+
+/// Bugünün tarihi. Uygulama gece açık kalırsa listeler dünde kalmasın diye öne her gelişte
+/// yenilenir (`app.dart`); gün aynıysa kimseyi yeniden çizdirmez.
+final bugunProvider = Provider<DateTime>((ref) {
+  final t = ref.watch(clockProvider)();
+  return DateTime(t.year, t.month, t.day);
+});

@@ -10,6 +10,7 @@ import '../../../core/di/core_providers.dart';
 import '../../../core/media/media_storage.dart';
 import '../data/koc_dosya_deposu.dart' show KocDosyaDeposu, kocGorselEnBuyukBayt;
 import '../domain/coach_model.dart' show sohbetEkTuru;
+import '../domain/exif_yonu.dart';
 import '../domain/koc_belge_metni.dart' show metneBenziyor;
 import '../domain/koc_dosya.dart';
 import '../koc_providers.dart';
@@ -129,8 +130,19 @@ Future<void> _sil(String? yol) async {
   } catch (_) {}
 }
 
+/// JPEG'in EXIF yönü 1'den farklı mı (yan çekilmiş): piksel düzeni ile görünen düzen ayrıdır.
+Future<bool> _yanCekilmis(String yol) async {
+  final f = await File(yol).open();
+  try {
+    return exifYonu(await f.read(64 * 1024)) > 1;
+  } finally {
+    await f.close();
+  }
+}
+
 Future<String?> _fotografAl(MediaStorage medya, String yol) async {
-  if (sohbetEkTuru(yol) != null) return medya.importFile(yol, bucket: 'koc');
+  // Yan çekilen fotoğraf düzeltilip saklanır: koçun verdiği kutu ile telefonun kestiği yer tutsun.
+  if (sohbetEkTuru(yol) != null && !await _yanCekilmis(yol)) return medya.importFile(yol, bucket: 'koc');
   final j = await _jpegYap(yol);
   if (j == null) return null;
   final sonuc = await medya.importFile(j, bucket: 'koc');
@@ -143,7 +155,7 @@ Future<String?> _fotografAl(MediaStorage medya, String yol) async {
 Future<String> _dosyaAl(MediaStorage medya, KocDosyaDeposu depo, String yol, String ad, int boyut) async {
   final u = uzantisi(ad);
   String? gecici;
-  if (_cevrilen.contains(u) || (dosyaTuru(ad) == KocDosyaTuru.gorsel && u != 'gif' && boyut > kocGorselEnBuyukBayt)) gecici = await _jpegYap(yol);
+  if (_cevrilen.contains(u) || ((u == 'jpg' || u == 'jpeg') && await _yanCekilmis(yol)) || (dosyaTuru(ad) == KocDosyaTuru.gorsel && u != 'gif' && boyut > kocGorselEnBuyukBayt)) gecici = await _jpegYap(yol);
   final saklanan = await medya.importFile(gecici ?? yol, bucket: 'koc');
   await _sil(gecici);
   final dosya = medya.resolve(saklanan);

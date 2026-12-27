@@ -137,7 +137,7 @@ class AlarmServisi {
   Future<void> durdur() => _cagir<void>('durdur');
 
   /// Oturum sürerken çalışma alarmı çalmaz.
-  Future<void> oturum(bool acik) => _cagir<void>('oturum', {'acik': acik});
+  Future<void> oturum(DateTime? bas) => _cagir<void>('oturum', {'bas': bas?.millisecondsSinceEpoch ?? 0});
   Future<void> bugunSus(bool sus) => _cagir<void>('sus', {'bugun': sus});
   Future<BildirimSagligi?> durum() async {
     final m = await _cagir<Map<Object?, Object?>>('durum');

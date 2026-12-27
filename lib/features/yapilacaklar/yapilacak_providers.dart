@@ -15,6 +15,7 @@ final acikYapilacaklarProvider = Provider<List<Yapilacak>>(
 
 /// Bugün kartı: başlamış açık işler ve bugün bitirilenler (mavi tikli kalır), açıklar önce.
 final bugununIsleriProvider = Provider<List<Yapilacak>>((ref) {
+  ref.watch(bugunProvider);
   final simdi = ref.watch(clockProvider)();
   bool bugun(DateTime? t) => t != null && t.year == simdi.year && t.month == simdi.month && t.day == simdi.day;
   final hepsi = [

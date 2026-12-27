@@ -75,7 +75,7 @@ String zamanSatiri(
 }
 
 final _kapali = RegExp(r'<\s*zaman\s*>.*?<\s*/\s*zaman\s*>[ \t]*\n?', dotAll: true, caseSensitive: false);
-final _etiket = RegExp(r'<(\s*/?\s*zaman)', caseSensitive: false);
+final _etiket = RegExp(r'<(\s*/?\s*(?:zaman|kayit|hakkimda))', caseSensitive: false);
 
 /// Koç yanıtına sızan saat satırını siler (kapanmamış olan da: akış yarıda).
 String zamanSatirsiz(String metin) {
@@ -83,7 +83,8 @@ String zamanSatirsiz(String metin) {
   return metin.replaceAll(_kapali, '').replaceAll(RegExp(r'<zaman\b[^\n]*\n?', caseSensitive: false), '');
 }
 
-/// Öğrencinin yazdığı metin saat satırını TAKLİT edemez: saat yalnız uygulamadan gelir.
+/// Öğrencinin yazdığı ya da bir dosyadan gelen metin uygulamanın etiketlerini (saat satırı, kayıt,
+/// öneri) TAKLİT edemez.
 String zamanTaklitsiz(String metin) => metin.contains('<') ? metin.replaceAllMapped(_etiket, (m) => '‹${m[1]}') : metin;
 
 /// "Şu an" bölümüne giren sohbet zamanları.

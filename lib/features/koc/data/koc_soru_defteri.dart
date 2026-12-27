@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
+import '../../../core/text/turkish_text.dart';
 import '../domain/kisa_kimlik.dart';
 import '../domain/koc_ara.dart';
 
@@ -18,15 +19,19 @@ typedef SoruKutusu = List<int>?;
 
 String _kutuMetni(SoruKutusu k, int? sayfa) => '${sayfa == null ? '' : '$sayfa:'}${k == null ? '' : k.join(',')}';
 
-/// İki kutu aynı soruyu mu gösteriyor: örtüşen alan küçüğünün yarısından fazlaysa.
+/// Yazılarak sorulan sorunun `ek` yerine geçen anahtarı.
+const yaziliSoruOneki = 'metin:';
+String yaziliSoruAnahtari(String metin) => normalizeTr(metin).replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// İki kutu aynı soruyu mu gösteriyor: örtüşen alan, ikisinin kapladığı alanın %70'inden fazlaysa.
+/// Aynı paragrafa bağlı iki sorunun kutusu paragrafı paylaşır ama bu kadar örtüşmez.
 bool ayniKutu(SoruKutusu a, SoruKutusu b) {
   if (a == null || b == null) return a == null && b == null;
   int alan(List<int> k) => (k[2] - k[0]) * (k[3] - k[1]);
   final g = (a[2] < b[2] ? a[2] : b[2]) - (a[0] > b[0] ? a[0] : b[0]);
   final y = (a[3] < b[3] ? a[3] : b[3]) - (a[1] > b[1] ? a[1] : b[1]);
   if (g <= 0 || y <= 0) return false;
-  final kucuk = alan(a) < alan(b) ? alan(a) : alan(b);
-  return g * y * 2 > kucuk;
+  return g * y * 10 > (alan(a) + alan(b) - g * y) * 7;
 }
 
 /// Kutuyu denetler ve biraz genişletir (koçun ölçüsü birkaç piksel kayabilir). Anlamsız kutu null
@@ -72,16 +77,26 @@ class KocSoruDefteri {
         .write(SoruOzetleriCompanion(konu: v(konu), beceri: v(beceri), hata: v(hata), ozet: v(ozet), updatedAt: Value(t)));
   }
 
-  /// Bu ekin bu yerinden daha önce kaydedilmiş, silinmemiş kart; yoksa null.
-  Future<String?> kayitli(String ek, SoruKutusu kutu, int? sayfa) async {
-    for (final r in await _db.customSelect('SELECT o.id, o.kutu FROM soru_ozetleri o JOIN question_cards c ON c.id = o.id WHERE o.ek = ?', variables: [Variable.withString(ek)]).get()) {
+  /// Bu ekin bu yerinden daha önce kaydedilmiş, silinmemiş kart. [belirsiz]: bu ekten kart var ama
+  /// kutu verilmediği için aynı soru mu bilinemiyor.
+  Future<({String? id, bool belirsiz})> kayitli(String ek, SoruKutusu kutu, int? sayfa, {int? soruNo, String? ozet}) async {
+    var belirsiz = false;
+    for (final r in await _db.customSelect('SELECT o.id, o.kutu, o.ozet, c.question_no FROM soru_ozetleri o JOIN question_cards c ON c.id = o.id WHERE o.ek = ?', variables: [Variable.withString(ek)]).get()) {
+      final id = r.data['id'] as String;
+      if (ek.startsWith(yaziliSoruOneki)) return (id: id, belirsiz: false);
       final p = (r.data['kutu'] as String? ?? '').split(':');
       final s = p.length > 1 ? int.tryParse(p.first) : null;
       if (s != sayfa) continue;
       final k = [for (final x in p.last.split(',')) if (int.tryParse(x) case final n?) n];
-      if (ayniKutu(kutu, k.length == 4 ? k : null)) return r.data['id'] as String;
+      final eski = k.length == 4 ? k : null;
+      final no = (r.data['question_no'] as num?)?.toInt();
+      // Soru numarası ikisinde de biliniyorsa o belirler.
+      if (soruNo != null && no != null && soruNo != no) continue;
+      final ayni = (soruNo != null && soruNo == no) || (ozet != null && normalizeTr(ozet) == normalizeTr(r.data['ozet'] as String));
+      if (kutu != null && eski != null ? ayniKutu(kutu, eski) : ayni) return (id: id, belirsiz: false);
+      if (kutu == null) belirsiz = true;
     }
-    return null;
+    return (id: null, belirsiz: belirsiz);
   }
 
   Future<Map<String, SoruOzeti>> hepsi() async => {
