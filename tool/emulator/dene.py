@@ -4,7 +4,8 @@
   python3 tool/emulator/dene.py eski.apk yeni.apk
 
 1. eski sürüm: kurulup açılınca bildirim izni isteniyor mu, telefona bir şey kuruluyor mu
-2. yeni sürüm: izin sorusu, deneme bildirimi, uygulama kapalıyken 1 dakikalık alarm, Kapat
+2. yeni sürüm: izin sorusu, deneme bildirimi ve simgesi, uygulama kapalıyken sessiz (titreşim, flaş)
+   ve kendi ses dosyasıyla alarm, Kapat, uzun vadeli görev, günün raporu, koçun yönergesi
 Ekran görüntüleri RESIM: satırlarında, sonuçlar SONUC: satırlarında yazar.
 """
 import base64, re, subprocess, sys, time
@@ -29,10 +30,11 @@ def sonuc(ad, tamam, ek=''):
         hatalar.append(ad)
 
 
-def resim(ad):
+def resim(ad, kes=None):
+    """[kes]: '1080x500+0+0' gibi tam boy parça (küçük ayrıntı için)."""
     try:
         open('/tmp/r.png', 'wb').write(adb('exec-out', 'screencap', '-p', ikili=True))
-        subprocess.run(['convert', '/tmp/r.png', '-resize', '360x', '-colors', '64', '/tmp/r2.png'], check=True)
+        subprocess.run(['convert', '/tmp/r.png', *(['-crop', kes, '+repage'] if kes else ['-resize', '360x']), '-colors', '64', '/tmp/r2.png'], check=True)
         b = base64.b64encode(open('/tmp/r2.png', 'rb').read()).decode()
         for i in range(0, len(b), 3000):
             print(f'RESIM:{ad}:{b[i:i + 3000]}')
@@ -191,10 +193,82 @@ def akis():
     resim('odev-tik')
     print('EKRAN', [t for t, _ in ekran()][:30])
     sonuc('işaretleyince koç o işi soruyor', bul('Kimya foyu.*(tamam|bitmiş)', 8) is not None)
+    dokun('Şimdi değil', 3)
+    sonuc('uzun vadeli görev ekleme açılıyor', dokun('Uzun vadeli görev ekle', 5, kaydir=4))
+    sh('input text TYT%smatematigi%sbitir')
+    time.sleep(1)
+    resim('uzun-ekle')
+    sh('input keyevent KEYCODE_BACK')  # klavye
+    time.sleep(1)
+    dokun('^Kaydet$')
+    time.sleep(2)
+    sonuc('uzun vadeli görev listede', bul('TYT matematigi bitir', 8, kaydir=2) is not None)
+    resim('uzun-listede')
+    dokun('TYT matematigi bitir')
+    time.sleep(2)
+    resim('uzun-sayfa')
+    sh('input keyevent KEYCODE_BACK')
+    sh(f'am force-stop {P}')
+    ac()
+    resim('bugun-rapor')
+    sonuc('günün raporu Bugün\'ün başında', bul('Günün raporu|Okul bitti', 8) is not None)
+    dokun('^Ayarlar')
+    sonuc('koçun yönergesi açılıyor', dokun('Koçun yönergesi', 5, kaydir=8))
+    time.sleep(2)
+    resim('yonerge')
+    print('EKRAN', [t[:200] for t, _ in ekran()][:12])
+    sonuc('yönerge ekranda Türkçe', bul('Nasıl düşünürsün', 5) is not None and bul('Sıfırla', 3) is not None)
+    sh('input keyevent KEYCODE_BACK')
+    time.sleep(1)
+    sh('input keyevent KEYCODE_BACK')
+    time.sleep(1)
     for ad in ['Koç', 'Defter', 'Kitaplar', 'Deneme']:
         dokun(f'^{ad}( /|$)', 4)
         time.sleep(1.5)
         resim(f'sekme-{ad.lower().replace("ç", "c")}')
+
+
+def alarm_ekrani():
+    sonuc('alarmlar ekranı açılıyor', dokun('^Alarmlar( /|$)', 10, kaydir=4))
+    time.sleep(2)
+
+
+def alarm_cal(ad, sesli):
+    """Bir dakika sonraki alarmı uygulama ölü ve ekran kilitliyken çaldırır, sesine, titreşimine, flaşına bakar."""
+    dokun('1 dakika sonra', 10, kaydir=4)
+    time.sleep(2)
+    a = alarmlar()
+    sonuc(f'{ad}: alarm telefona kuruldu', bool(a), str(a[:2])[:300])
+    sh('logcat -c')
+    sh('input keyevent KEYCODE_HOME')
+    sh(f'kill -9 $(pidof {P})')
+    time.sleep(1)
+    kalan = sh(f'pidof {P}').strip()
+    sonuc(f'{ad}: uygulamanın süreci öldü', not kalan, kalan)
+    sh('input keyevent KEYCODE_SLEEP')
+    calan = False
+    for _ in range(50):
+        time.sleep(2)
+        s = sh(f'dumpsys activity services {P}')
+        if 'KocumAlarmServisi' in s and 'isForeground=true' in s:
+            calan = True
+            break
+    sonuc(f'{ad}: uygulama kapalıyken alarm çaldı', calan)
+    ses = [x for x in sh('dumpsys audio').splitlines() if 'USAGE_ALARM' in x and 'state:started' in x]
+    tit = sh('dumpsys vibrator_manager')
+    time.sleep(3)
+    flas = [x.strip() for x in sh('dumpsys media.camera').splitlines() if 'orch' in x]
+    resim(f'alarm-{ad}')
+    print('SES', ses[:3])
+    print('FLAŞ', flas[-6:], [x[-160:] for x in sh('logcat -d | grep -i torch | tail -4').splitlines()])
+    sonuc(f'{ad}: ses {"çalıyor" if sesli else "çalmıyor"}', bool(ses) == sesli, str(ses[:1])[:200])
+    sonuc(f'{ad}: telefon titriyor', P in tit, str([x.strip()[:160] for x in tit.splitlines() if P in x][:2]))
+    sonuc(f'{ad}: flaş yandı', any('turned on' in x or 'on for' in x for x in flas), str(flas[-2:])[:300])
+    d = dokun('^Kapat$', 15)
+    time.sleep(2)
+    sonuc(f'{ad}: tek dokunuşla kapandı', d and 'KocumAlarmServisi' not in sh(f'dumpsys activity services {P}'))
+    sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
+    time.sleep(1)
 
 
 def yeni(apk):
@@ -210,62 +284,62 @@ def yeni(apk):
         time.sleep(4)
     sonuc('yeni: izin verildi', izin())
     resim('yeni-bugun')
-    # Bugün -> Ayarlar -> Bildirimler ve alarmlar
     sonuc('ayarlar açılıyor', dokun('^Ayarlar'))
-    sonuc('bildirimler ekranı açılıyor', dokun('Bildirimler ve alarmlar', 10, kaydir=4))
+    sonuc('bildirimler ekranı açılıyor', dokun('^Bildirimler( /|$)', 10, kaydir=4))
     time.sleep(3)
     resim('yeni-bildirimler')
-    print('EKRAN', [t for t, _ in ekran()][:40])
     dokun('Bildirim dene')
     time.sleep(3)
     kayit, ham = bildirimler()
     sonuc('deneme bildirimi telefona düştü', bool(kayit), str(kayit[:2])[:300])
+    print('SİMGE', [x.strip()[:160] for x in ham.splitlines() if 'icon=' in x and P in x][:4])
+    resim('simge-ust-cubuk', '1080x140+0+0')
     sh('cmd statusbar expand-notifications')
     time.sleep(2)
     resim('yeni-bildirim-perdesi')
+    b = bul('Koçum', 3)
+    if b:
+        resim('simge-perde', f'1080x260+0+{max(0, b[1][1] - 120)}')
     sh('cmd statusbar collapse')
     time.sleep(1)
-    # Gerçek yol: bir dakika sonra, uygulama kapalı ve ekran kilitliyken.
-    dokun('1 dakika sonra')
-    time.sleep(2)
-    a = alarmlar()
-    sonuc('alarm telefona kuruldu', bool(a), str(a[:2])[:300])
-    print(sh('dumpsys alarm | grep -i -A3 "next alarm clock" | head -8'))
-    sh('input keyevent KEYCODE_HOME')
-    # Süreç gerçekten ölür (son uygulamalardan atılmış gibi); alarmı telefon kendisi çaldırmalı.
-    sh(f'kill -9 $(pidof {P})')
+    sh('input keyevent KEYCODE_BACK')
     time.sleep(1)
-    kalan = sh(f'pidof {P}').strip()
-    sonuc('uygulamanın süreci öldü', not kalan, kalan)
-    sh('input keyevent KEYCODE_SLEEP')
-    calan = False
-    for _ in range(50):
-        time.sleep(2)
-        s = sh(f'dumpsys activity services {P}')
-        if 'KocumAlarmServisi' in s and 'isForeground=true' in s:
-            calan = True
-            break
-    ses = sh('dumpsys audio | grep -i "USAGE_ALARM" | head -5')
-    tit = sh('dumpsys vibrator_manager | grep -i -A6 "current" | head -20')
-    time.sleep(2)
-    resim('yeni-alarm-kilit')
-    sonuc('uygulama kapalıyken alarm çaldı', calan)
-    print('SES', ses)
-    print('TITRESIM', tit)
-    sonuc('alarm sesi çalıyor', P in ses or 'started' in ses, ses.strip()[:200])
-    d = dokun('^Kapat$', 15)
-    time.sleep(2)
-    s = sh(f'dumpsys activity services {P}')
-    sonuc('tek dokunuşla kapandı', d and 'KocumAlarmServisi' not in s)
-    sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
+    alarm_ekrani()
+    print('EKRAN', [t for t, _ in ekran()][:30])
+    resim('alarmlar')
+    sonuc('baştan iki alarm var, sesleri yok', bul('^Ders alarmı', 3) is not None and bul('Uyanma alarmı', 3) is not None and sum('Ses yok' in t for t, _ in ekran()) >= 2)
+    # Sessiz alarm: titreşim ve flaş. Uygulama kapalı, ekran kilitli.
+    alarm_cal('sessiz', False)
+    # Kendi ses dosyası.
+    adb('push', 'tool/android_ses/res/raw/kocum_gong.ogg', '/sdcard/Download/zilim.ogg')
+    sh('content call --uri content://media --method scan_volume --arg external_primary')
+    ac()
+    dokun('^Ayarlar')
+    alarm_ekrani()
+    dokun('^Ders alarmı')
+    dokun('^Ses( /|$)')
     time.sleep(1)
+    resim('ses-listesi')
+    dokun('Telefondan ses dosyası ekle')
+    time.sleep(4)
+    resim('dosya-secici')
+    print('EKRAN', [t for t, _ in ekran()][:30])
+    if not dokun('zilim', 6):
+        dokun('Show roots|Kökleri göster')
+        dokun('^Downloads|^İndirilenler|^Audio$')
+        dokun('zilim', 6)
+    time.sleep(3)
+    sonuc('kendi ses dosyası eklendi ve seçildi', bul('zilim.ogg', 8) is not None)
+    resim('ders-alarmi')
+    sh('input keyevent KEYCODE_BACK')
+    time.sleep(1)
+    alarm_cal('sesli', True)
     ac()
     resim('yeni-son')
-    print('EKRAN', [t for t, _ in ekran()][:40])
     # İleri saatli bir alarm telefon yeniden başlayınca yeniden kuruluyor mu.
     dokun('^Ayarlar')
-    dokun('Bildirimler ve alarmlar', 10, kaydir=4)
-    dokun('^Alarm$')
+    alarm_ekrani()
+    dokun('^Alarm ekle$')
     time.sleep(2)
     resim('yeni-alarm-ekle')
     dokun('^Kur$')
@@ -294,6 +368,9 @@ adb('root')
 time.sleep(3)
 adb('wait-for-device')
 sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0')
+# Rapor gece verilmez: saat gündüze alınır.
+sh('settings put global auto_time 0; settings put system screen_off_timeout 600000; setprop persist.sys.timezone Europe/Istanbul; date 122809002026.00')
+print('SAAT', sh('date'))
 eski(sys.argv[1])
 yeni(sys.argv[2])
 print('SONUC: HATALAR', hatalar)
