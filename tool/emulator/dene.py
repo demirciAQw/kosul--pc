@@ -119,6 +119,20 @@ def hosgeldin():
     time.sleep(3)
 
 
+def acilis(ad):
+    """Soğuk açılış süresi (Android'in ölçtüğü ilk çizim), yedi deneme."""
+    t = []
+    for _ in range(7):
+        sh(f'am force-stop {P}')
+        time.sleep(1.5)
+        m = re.search(r'TotalTime: (\d+)', sh(f'am start -W -n {P}/.MainActivity'))
+        if m:
+            t.append(int(m[1]))
+        time.sleep(3)
+    t.sort()
+    print(f'SONUC: BİLGİ {ad} soğuk açılış ms, orta {t[len(t) // 2] if t else None}', t, flush=True)
+
+
 def eski(apk):
     print('==== ESKI SURUM')
     kur(apk)
@@ -129,6 +143,7 @@ def eski(apk):
     resim('eski-bugun')
     sonuc('eski: açılışta bildirim izni istenmiyor (hatanın nedeni)', izin_penceresi is None and not izin(), f'pencere={izin_penceresi} izin={izin()}')
     print('eski kurulu alarmlar:', alarmlar())
+    acilis('eski')
 
 
 def akis():
@@ -260,16 +275,7 @@ def yeni(apk):
     ac()
     olum = sh(f'logcat -d -b crash | grep -A12 "{P}" | head -40')
     sonuc('çökme yok', not olum.strip(), olum[:1500])
-    # Soğuk açılış süresi (üç denemenin ortası).
-    t = []
-    for _ in range(5):
-        sh(f'am force-stop {P}')
-        time.sleep(1)
-        m = re.search(r'TotalTime: (\d+)', sh(f'am start -W -n {P}/.MainActivity'))
-        if m:
-            t.append(int(m[1]))
-        time.sleep(3)
-    print('SONUC: BİLGİ soğuk açılış ms', sorted(t))
+    acilis('yeni')
 
 
 adb('wait-for-device')
