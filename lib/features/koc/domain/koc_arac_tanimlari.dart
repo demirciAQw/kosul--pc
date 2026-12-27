@@ -209,11 +209,12 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   ),
   ClaudeToolDef(
     name: 'soru_kaydet',
-    description: 'one question from a photo or PDF into the question notebook. kutu = where that question alone sits, [left, top, right, bottom] in thousandths of the image '
+    description: 'one question into the question notebook: ek for a photo or PDF, or metin (the whole question with its options) if they typed it. kutu = where that question alone sits, [left, top, right, bottom] in thousandths of the image '
         'width and height, including its figure and options; the phone cuts it out. durum bos if they could not solve it or did not say. '
         'beceri, hata, ozet are your own index: skill tested, kind of slip, what it asks, a few words each',
     inputSchema: _obj({
       'ek': _s('attachment path'),
+      'metin': _s('only without ek'),
       'sayfa': _i(1, null, 'PDF page'),
       'kutu': _l(_i(0, 1000), min: 4, max: 4),
       'ders': _str,
@@ -230,7 +231,7 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
       'kaynak': _e(['kitap', 'bagimsiz', 'deneme']),
       'deneme_id': _str,
       'soru_no': _i(1),
-    }, ['ek', 'ders', 'durum', 'konu', 'ozet']),
+    }, ['ders', 'durum', 'konu', 'ozet']),
   ),
   ClaudeToolDef(
     name: 'soru_guncelle',

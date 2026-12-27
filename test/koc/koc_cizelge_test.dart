@@ -181,7 +181,7 @@ void main() {
       await KocGizliDeposu(d).ekle('question_cards', gizli);
 
       final liste = (await calistir('soru_listele', {'bas_tarih': '2026-12-22', 'bit_tarih': '2026-12-22', 'durum': 'yanlis'})).metin.split('\n');
-      expect(liste.single, allOf(contains(acik), contains('yanlış'), contains('foto')));
+      expect(liste.single, allOf(contains(acik), contains('yanlış'), isNot(contains('fotoğrafsız'))));
 
       final ac = await calistir('soru_ac', {'idler': [acik, gizli]});
       expect(ac.metin, contains('Bu kayıt koçtan gizli.'));

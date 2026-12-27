@@ -49,6 +49,13 @@ jobs:
           flutter-version: 3.50.0
           channel: stable
           cache: true
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-3.50.0-${{ github.run_id }}
+          restore-keys: gradle-3.50.0-
       - name: Kotlin ve manifest derleniyor mu
         run: |
           flutter create --org com.kocum --project-name kocum --platforms android "$RUNNER_TEMP/scaffold" > /dev/null
@@ -56,7 +63,12 @@ jobs:
           flutter pub get > /dev/null
           dart tool/patch_android.dart
           dart run build_runner build --delete-conflicting-outputs > /dev/null
-          flutter build apk --release --target-platform android-arm64 2>&1 | tail -60
+          set -o pipefail
+          # Depo sunucusu ara sira "cok istek" der (429): beklenip yeniden denenir.
+          for i in 1 2 3; do
+            flutter build apk --release --target-platform android-arm64 2>&1 | tail -60 && break
+            rm -rf build/app/outputs; [ $i = 3 ] || sleep 60
+          done
           test -f build/app/outputs/flutter-apk/app-release.apk
           ls -l build/app/outputs/flutter-apk/app-release.apk
           AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"

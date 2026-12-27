@@ -30,6 +30,13 @@ jobs:
           flutter-version: 3.50.0
           channel: stable
           cache: true
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-3.50.0-${{ github.run_id }}
+          restore-keys: gradle-3.50.0-
       - name: x86_64 APK
         run: |
           flutter create --org com.kocum --project-name kocum --platforms android "$RUNNER_TEMP/scaffold" > /dev/null
@@ -38,7 +45,12 @@ jobs:
           dart tool/patch_android.dart
           sed -i 's/arm64-v8a/x86_64/' android/app/build.gradle* 
           dart run build_runner build --delete-conflicting-outputs > /dev/null
-          flutter build apk --release --target-platform android-x64 2>&1 | tail -40
+          set -o pipefail
+          # Depo sunucusu ara sira "cok istek" der (429): beklenip yeniden denenir.
+          for i in 1 2 3; do
+            flutter build apk --release --target-platform android-x64 2>&1 | tail -40 && break
+            rm -rf build/app/outputs; [ $i = 3 ] || sleep 60
+          done
           cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/${{ matrix.ad }}.apk"
       - uses: actions/upload-artifact@v4
         with:

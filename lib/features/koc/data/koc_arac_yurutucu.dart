@@ -965,23 +965,25 @@ class KocAracYurutucu {
   Future<KocAracCevabi> _soruKaydet(Map<String, Object?> g) async {
     final m = medya;
     if (m == null) return const KocAracCevabi('Fotoğraf deposu yok.', hata: true);
-    final ek = _s(g, 'ek', zorunlu: true);
-    final dosya = await _ek(ek);
+    final yazili = _sOrNull(g, 'ek') == null ? _s(g, 'metin', zorunlu: true) : null;
+    // Yazılarak sorulan soru metniyle kaydedilir; aynı metin ikinci kez yazılmaz.
+    final ek = yazili == null ? _s(g, 'ek', zorunlu: true) : 'metin:${normalizeTr(yazili).replaceAll(RegExp(r'\s+'), ' ').trim()}';
+    final dosya = yazili == null ? await _ek(ek) : null;
     final durum = _durumlar[_s(g, 'durum', zorunlu: true)] ?? (throw ArgumentError('durum geçersiz.'));
     final denemeId = _sOrNull(g, 'deneme_id');
     if (denemeId != null) {
       final denemeVar = await _db.customSelect('SELECT 1 FROM mock_exams WHERE id = ?', variables: [Variable<String>(denemeId)]).get();
       if (denemeVar.isEmpty) return KocAracCevabi('Deneme bulunamadı: $denemeId', hata: true);
     }
-    final pdf = sohbetEkTuru(ek) == null;
+    final pdf = yazili == null && sohbetEkTuru(ek) == null;
     final sayfa = pdf ? (g['sayfa'] is num ? (g['sayfa'] as num).toInt() : 1) : null;
-    final kutu = kutuCoz(g['kutu']);
+    final kutu = yazili == null ? kutuCoz(g['kutu']) : null;
     final vardi = await defter.kayitli(ek, kutu, sayfa);
     if (vardi != null) {
       await defter.yaz(vardi, konu: _sOrNull(g, 'konu'), beceri: _sOrNull(g, 'beceri'), hata: _sOrNull(g, 'hata'), ozet: _sOrNull(g, 'ozet'));
       return KocAracCevabi('Bu soru zaten defterde: $vardi');
     }
-    final kesik = (pdf || kutu != null) ? await kirp?.call(dosya.path, kutu, sayfa: sayfa) : null;
+    final kesik = dosya != null && (pdf || kutu != null) ? await kirp?.call(dosya.path, kutu, sayfa: sayfa) : null;
     if (pdf && kesik == null) return const KocAracCevabi('PDF sayfası bu cihazda açılamadı; sorunun fotoğrafını iste.', hata: true);
     final origin = _kaynaklar[_s(g, 'kaynak')] ?? (denemeId != null ? QuestionOrigin.mockExam : QuestionOrigin.independent);
     final neden = durum == QuestionStatus.correct ? null : _neden(_sOrNull(g, 'neden'));
@@ -991,12 +993,12 @@ class KocAracYurutucu {
       status: durum,
       origin: origin,
       sourceName: _sOrNull(g, 'kaynak_adi') ?? unknownSourceName,
-      questionImagePath: kesik ?? dosya.path,
+      questionImagePath: kesik ?? dosya?.path,
       subject: _s(g, 'ders', zorunlu: true),
       reason: neden,
       reasonNote: neden == MistakeReason.other ? ters : null,
       topicText: _sOrNull(g, 'konu'),
-      note: neden != MistakeReason.other && ters != null ? 'Ne ters gitti: $ters' : null,
+      note: [if (yazili != null) 'Soru: $yazili', if (neden != MistakeReason.other && ters != null) 'Ne ters gitti: $ters'].join('\n\n'),
       questionNo: noHam is num ? noHam.toInt() : null,
       mockExamId: denemeId,
       correctAnswer: _sOrNull(g, 'dogru_cevap'),

@@ -233,6 +233,15 @@ void main() {
       expect((await kirpicisiz.calistir('soru_kaydet', {...g, 'sayfa': 4}, oturum: 't')).hata, isTrue);
     });
 
+    test('yazılarak sorulan soru metniyle ve bir kez kaydedilir', () async {
+      const g = {'metin': 'f(x)=x² ise f(3) kaçtır? A) 6 B) 9', 'ders': 'TYT Matematik', 'durum': 'yanlis', 'konu': 'Fonksiyonlar', 'ozet': 'Değer bulma', 'verilen_cevap': 'A', 'dogru_cevap': 'B'};
+      await calistir('soru_kaydet', g);
+      await calistir('soru_kaydet', {...g, 'metin': 'F(x)=x²  ise f(3) kaçtır? A) 6 B) 9'});
+      final k = (await d.select(d.questionCards).get()).single;
+      expect((k.note, k.questionImage, k.correctAnswer), ('Soru: f(x)=x² ise f(3) kaçtır? A) 6 B) 9', null, 'B'));
+      await calistir('soru_kaydet', {'ders': 'TYT Matematik', 'durum': 'yanlis', 'konu': 'x', 'ozet': 'y'}, hata: true);
+    });
+
     test('soru güncelle: yalnız koçun tarifi yazılırsa öğrenciye satır yok; durum değişir', () async {
       await d.into(d.questionCards).insert(QuestionCardsCompanion.insert(searchText: '', 
           id: '01a2b7d1-8f2f-7a3f-8aa1-82a70dcabd9e', status: 'blank', origin: 'independent', sourceName: 'x', subject: 'TYT Matematik', difficulty: 5, createdAt: _simdi, questionImage: const Value('questions/a.webp')));
