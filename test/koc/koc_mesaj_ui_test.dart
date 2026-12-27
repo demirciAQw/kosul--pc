@@ -130,17 +130,12 @@ void main() {
       expect(find.byKey(const Key('koc-mesaj-sus')), findsOneWidget);
     });
 
-    uiTest('sıklık, yatma ve hedef değişimi yazılır ve her seferinde yeniden planlar', (t) async {
+    uiTest('sıklık ve yatma değişimi yazılır ve her seferinde yeniden planlar', (t) async {
       await pumpKart(t);
-      await t.tap(find.text('Sık'));
+      await t.tap(find.text('Sık (10)'));
       await settle(t);
       expect((await t.runAsync(kayitli))!.siklik, MesajSikligi.sik);
-      await t.tap(find.byKey(const Key('koc-mesaj-hedef')));
-      await t.pumpAndSettle();
-      await t.tap(find.text('180').last);
-      await settle(t);
-      expect((await t.runAsync(kayitli))!.gunlukHedefDk, 180);
-      expect(planlama, 2);
+      expect(planlama, 1);
       // Yatma saati yokken temizleme düğmesi yok; sessiz saat varsayılanı gösterilir.
       expect(find.byKey(const Key('koc-mesaj-yatma-temizle')), findsNothing);
       expect(find.text('23:30'), findsOneWidget);
@@ -198,12 +193,11 @@ void main() {
     });
 
     uiTest('planlanan mesajlar önizlemesi saat ve şablonu gösterir; hiçbir metin baskı dili taşımaz', (t) async {
-      await db.into(db.anlikNotes).insert(AnlikNotesCompanion.insert(id: 'a', createdAt: _simdi.subtract(const Duration(hours: 72)), updatedAt: _simdi, body: 'x'));
+      await db.into(db.anlikNotes).insert(AnlikNotesCompanion.insert(id: 'a', createdAt: DateTime(2026, 11, 28, 16), updatedAt: _simdi, body: 'x'));
       await pumpKart(t, ek: [kocBildirimServisiProvider.overrideWith((ref) => _servis(ref, db, plugin, () => simdi))]);
       final onizleme = find.byKey(const Key('koc-mesaj-onizleme'));
-      expect(find.descendant(of: onizleme, matching: find.text('Bugün 13:00')), findsOneWidget);
-      expect(find.descendant(of: onizleme, matching: find.text('Yarın 13:00')), findsOneWidget);
-      expect(find.descendant(of: onizleme, matching: find.text('3 gündür konuşmadık; bu günlerde neler yaptın?')), findsOneWidget);
+      expect(find.descendant(of: onizleme, matching: find.text('Bugün 16:00')), findsOneWidget);
+      expect(find.descendant(of: onizleme, matching: find.text('2 gündür konuşmadık; bu günlerde neler yaptın?')), findsOneWidget);
       expect(plugin.zamanli, isEmpty); // önizleme kurmaz
       final yazilar = [for (final w in t.widgetList<Text>(find.byType(Text))) (w.data ?? '').toLowerCase()].join(' | ');
       for (final y in yasakSozcukler) {
@@ -226,8 +220,8 @@ void main() {
       final c = kap([]);
       await c.read(kocMesajAyarlariProvider.future);
       final b = c.read(kocBildirimDeposuProvider);
-      await b.planliEkle(no: 5200, mesaj: PlanlananMesaj(zaman: DateTime(2026, 11, 30, 7), sablon: MesajSablonu.planEngel, metin: 'x', neden: 'plan_engel'));
-      await b.planliEkle(no: 5201, mesaj: PlanlananMesaj(zaman: DateTime(2026, 11, 30, 13), sablon: MesajSablonu.planEngel, metin: 'y', neden: 'plan_engel'));
+      await b.planliEkle(no: 5200, mesaj: PlanlananMesaj(zaman: DateTime(2026, 11, 30, 7), sablon: MesajSablonu.takip, metin: 'x', neden: 'takip'));
+      await b.planliEkle(no: 5201, mesaj: PlanlananMesaj(zaman: DateTime(2026, 11, 30, 13), sablon: MesajSablonu.takip, metin: 'y', neden: 'takip'));
       await c.read(kocSohbetDenetleyiciProvider.notifier).gonder('Selam');
       final s = await b.sonGunler();
       expect(s.first.durum, 'gonderildi');
@@ -269,10 +263,10 @@ void main() {
     }
 
     test('şablon metni sayı içermez; dokununca sohbete yalnız sabit metin yazılır', () async {
-      expect(RegExp(r'\d').hasMatch(uykuKisaMetni), isFalse);
+      expect(RegExp(r'\d').hasMatch(sabitSablonMetni('uyku_kisa')!), isFalse);
       final (c, _) = await kur(izin: false);
       final m = (await c.read(kocSohbetDeposuProvider).hepsi()).last;
-      expect(m.metin, uykuKisaMetni);
+      expect(m.metin, sabitSablonMetni('uyku_kisa')!);
       expect(RegExp(r'\d').hasMatch(m.metin), isFalse);
     });
 
@@ -300,7 +294,7 @@ void main() {
   group('Koç ekranı', () {
     uiTest('bildirim=<id> ile açılınca metin sohbete düşer, LLM isteği GİTMEZ', (t) async {
       final b = KocBildirimDeposu(db, clock: () => simdi);
-      final id = await t.runAsync(() => b.planliEkle(no: 5200, mesaj: PlanlananMesaj(zaman: DateTime(2026, 11, 30, 7), sablon: MesajSablonu.planEngel, metin: 'Bugünkü planda ne engelledi?', neden: 'plan_engel')));
+      final id = await t.runAsync(() => b.planliEkle(no: 5200, mesaj: PlanlananMesaj(zaman: DateTime(2026, 11, 30, 7), sablon: MesajSablonu.takip, metin: 'Bugünkü planda ne engelledi?', neden: 'takip')));
       t.view.physicalSize = const Size(400, 900);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);

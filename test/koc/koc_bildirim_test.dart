@@ -11,9 +11,11 @@ import 'package:kocum/features/koc/data/koc_bildirim_deposu.dart';
 import 'package:kocum/features/koc/data/koc_gizli_deposu.dart';
 import 'package:kocum/features/koc/data/koc_mesaj_girdi_okuyucu.dart';
 import 'package:kocum/features/koc/data/koc_sohbet_deposu.dart';
+import 'package:kocum/features/koc/data/koc_soru_servisi.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_ayarlari.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_kurallari.dart';
 import 'package:kocum/features/koc/koc_bildirim_servisi.dart';
+import 'package:kocum/features/takvim/domain/takvim.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'sahte_bildirim_eklentisi.dart';
@@ -32,6 +34,9 @@ Future<void> _anlik(AppDatabase d, String id, DateTime t, {String kind = 'anlik'
     .into(d.anlikNotes)
     .insert(AnlikNotesCompanion.insert(id: id, createdAt: t, updatedAt: t, body: 'x', kind: Value(kind), searchText: const Value('x')));
 
+Future<void> _takip(AppDatabase d, String id, DateTime t, String soru, {String durum = 'acik', String olay = 'koc', String? anahtar}) => d.into(d.kocTakipler).insert(KocTakiplerCompanion.insert(
+    id: id, soru: soru, sorulacak: t.millisecondsSinceEpoch ~/ 1000, createdAt: 0, durum: Value(durum), olay: Value(olay), anahtar: Value(anahtar)));
+
 class _Kurulum {
   _Kurulum(this.db, this.plugin, this.ayar);
   final AppDatabase db;
@@ -48,13 +53,15 @@ class _Kurulum {
     sohbet: sohbet,
     ayarOku: () async => ayar,
     clock: () => simdi,
+    sorular: KocSoruServisi(db, sohbet: sohbet, ayarOku: () async => ayar, clock: () => simdi),
   );
 }
 
 Future<_Kurulum> _kur({KocMesajAyarlari ayar = const KocMesajAyarlari(), bool izin = true}) async {
   final db = await _open();
-  // 3 gündür Anlık yok: normal sıklıkta yarın ve bugün 13:00 mesajı çıkar.
-  await _anlik(db, 'a0', _simdi.subtract(const Duration(hours: 72)));
+  // Son temas 28 Kasım 16:00: 48 saat sonra (bugün 16:00) bir kez sorulur. Yarın 13:00'te koçun takibi var.
+  await _anlik(db, 'a0', DateTime(2026, 11, 28, 16));
+  await _takip(db, 't0', DateTime(2026, 12, 1, 13), 'Fizik denemesini konuşalım mı?');
   return _Kurulum(db, SahteBildirimEklentisi(izin: izin), ayar);
 }
 
@@ -109,19 +116,38 @@ void main() {
     test('önce 5200–5209 iptal, sonra inexactAllowWhileIdle ve koc:<id> yükü ile kurulur', () async {
       final k = await _kur();
       final plan = await k.servis.yenidenPlanla();
-      expect(plan.map((m) => m.zaman), [DateTime(2026, 11, 30, 13), DateTime(2026, 12, 1, 13)]);
+      expect(plan.map((m) => m.zaman), [DateTime(2026, 11, 30, 16), DateTime(2026, 12, 1, 13)]);
       final olaylar = k.plugin.olaylar.where((o) => o != 'init').toList();
       expect(olaylar, ['zoned:5200', 'zoned:5201']); // bekleyen yok: iptal yok
       final satirlar = await k.bildirimler.sonGunler();
-      expect(satirlar.map((s) => (s.no, s.durum, s.sablon)), [(5200, 'planli', 'anlik_yok'), (5201, 'planli', 'anlik_yok')]);
+      expect(satirlar.map((s) => (s.no, s.durum, s.sablon)), [(5200, 'planli', 'anlik_yok'), (5201, 'planli', 'takip')]);
       for (var i = 0; i < 2; i++) {
         final z = k.plugin.zamanli[i];
         expect(z.mod, AndroidScheduleMode.inexactAllowWhileIdle);
-        expect(z.kanal, 'kocum_koc');
+        expect(z.kanal, 'kocum_koc_soru');
         expect(z.yuk, 'koc:${satirlar[i].id}');
-        expect(z.body, '${3 + i} gündür konuşmadık; bu günlerde neler yaptın?');
+        expect(z.body, ['2 gündür konuşmadık; bu günlerde neler yaptın?', 'Fizik denemesini konuşalım mı?'][i]);
         expect(z.zaman, tz.TZDateTime.from(plan[i].zaman, tz.UTC));
       }
+    });
+
+    test('tam zaman izni varsa dakikasında kurulur', () async {
+      final k = await _kur();
+      k.plugin.android.tamZaman = true;
+      await k.servis.yenidenPlanla();
+      expect(k.plugin.zamanli.every((z) => z.mod == AndroidScheduleMode.exactAllowWhileIdle), isTrue);
+    });
+
+    test('ders saatine düşen soru dersin bitişine kayar', () async {
+      final d = await _open();
+      final b = KocBildirimDeposu(d, clock: () => _simdi);
+      final p = SahteBildirimEklentisi();
+      await _takip(d, 't', DateTime(2026, 11, 30, 10), 'Soru?');
+      final servis = KocBildirimServisi(
+        plugin: p, bildirimler: b, girdiOkuyucu: KocMesajGirdiOkuyucu(d, b), sohbet: KocSohbetDeposu(d), ayarOku: () async => const KocMesajAyarlari(), clock: () => _simdi,
+        takvimOku: () async => const [TakvimKalemi(id: 'd', tur: TakvimTuru.ders, baslik: 'Fizik', gunler: 127, baslangicDk: 590, bitisDk: 640)],
+      );
+      expect([for (final m in await servis.yenidenPlanla()) m.zaman], [DateTime(2026, 11, 30, 10, 45)]);
     });
 
     test('yatma mesajı ayrı, sessiz kanalda', () async {
@@ -130,7 +156,7 @@ void main() {
       final yatma = k.plugin.zamanli.where((z) => z.body == yatmaMetni).toList();
       expect(yatma, isNotEmpty);
       expect(yatma.every((z) => z.kanal == 'kocum_koc_yatma'), isTrue);
-      expect(k.plugin.zamanli.where((z) => z.body != yatmaMetni).every((z) => z.kanal == 'kocum_koc'), isTrue);
+      expect(k.plugin.zamanli.where((z) => z.body != yatmaMetni).every((z) => z.kanal == 'kocum_koc_soru'), isTrue);
     });
 
     test('yeniden planlamada eski plan iptal olur, çift kayıt kalmaz', () async {
@@ -169,12 +195,12 @@ void main() {
 
     test('zamanı geçmiş planlı satır gönderilmiş sayılır ve sonraki planı kısıtlar (cevapsız)', () async {
       final k = await _kur();
-      await k.servis.yenidenPlanla(); // bugün 13:00 ve yarın 13:00
-      k.simdi = DateTime(2026, 11, 30, 14);
+      await k.servis.yenidenPlanla(); // bugün 16:00 ve yarın 13:00
+      k.simdi = DateTime(2026, 11, 30, 17);
       final plan = await k.servis.yenidenPlanla();
       final satirlar = await k.bildirimler.sonGunler();
-      expect(satirlar.where((s) => s.durum == 'gonderildi' && s.zaman == DateTime(2026, 11, 30, 13)), hasLength(1));
-      // Bugün 13:00 cevapsız → bugün yeni soru yok; yarın 13:00 var.
+      expect(satirlar.where((s) => s.durum == 'gonderildi' && s.zaman == DateTime(2026, 11, 30, 16)), hasLength(1));
+      // Aynı soru ikinci kez planlanmaz; yarınki takip durur.
       expect(plan.first.zaman, DateTime(2026, 12, 1, 13));
       expect(plan.where((m) => m.zaman.day == 30), isEmpty);
     });
@@ -199,8 +225,8 @@ void main() {
 
     test('zamanı gelmiş bekleyen bildirime dokunulmaz, satırı korunur; gelecektekiler iptal olur', () async {
       final k = await _kur();
-      await k.servis.yenidenPlanla(); // 5200 (bugün 13:00), 5201 (yarın 13:00)
-      k.simdi = DateTime(2026, 11, 30, 13, 5); // 5200'ün zamanı geldi, sistem henüz göstermedi
+      await k.servis.yenidenPlanla(); // 5200 (bugün 16:00), 5201 (yarın 13:00)
+      k.simdi = DateTime(2026, 11, 30, 16, 5); // 5200'ün zamanı geldi, sistem henüz göstermedi
       await k.servis.yenidenPlanla();
       expect(k.plugin.olaylar.where((o) => o == 'cancel:5200'), isEmpty);
       expect(k.plugin.olaylar.where((o) => o == 'cancel:5201'), hasLength(1));
@@ -217,7 +243,7 @@ void main() {
       final k = await _kur();
       await k.servis.yenidenPlanla();
       k.plugin.goster(5200);
-      k.simdi = DateTime(2026, 11, 30, 13, 30);
+      k.simdi = DateTime(2026, 11, 30, 16, 30);
       await k.servis.yenidenPlanla();
       final yeni = (await k.bildirimler.sonGunler()).where((s) => s.durum == 'planli').map((s) => s.no).toList();
       expect(yeni, isNotEmpty);
@@ -266,25 +292,25 @@ void main() {
     test('dokunuldu: acildi yazılır, metin sohbete koç mesajı olarak TEK kez düşer', () async {
       final k = await _kur();
       final id = await bildirimKur(k);
-      k.simdi = DateTime(2026, 11, 30, 13, 10);
+      k.simdi = DateTime(2026, 11, 30, 16, 10);
       await k.servis.dokunuldu(id);
       await k.servis.dokunuldu(id);
       final satir = (await k.bildirimler.bul(id))!;
-      expect(satir.acildi, DateTime(2026, 11, 30, 13, 10));
+      expect(satir.acildi, DateTime(2026, 11, 30, 16, 10));
       final mesajlar = await k.sohbet.hepsi();
       expect(mesajlar, hasLength(1));
       expect((mesajlar.single.id, mesajlar.single.rol, mesajlar.single.kaynak), ('b-$id', 'koc', 'bildirim'));
-      expect(mesajlar.single.metin, '3 gündür konuşmadık; bu günlerde neler yaptın?');
+      expect(mesajlar.single.metin, '2 gündür konuşmadık; bu günlerde neler yaptın?');
     });
 
     test('ikinci dokunuşta acildi ilk değerinde kalır', () async {
       final k = await _kur();
       final id = await bildirimKur(k);
-      k.simdi = DateTime(2026, 11, 30, 13, 10);
+      k.simdi = DateTime(2026, 11, 30, 16, 10);
       await k.servis.dokunuldu(id);
-      k.simdi = DateTime(2026, 11, 30, 15);
+      k.simdi = DateTime(2026, 11, 30, 18);
       await k.servis.dokunuldu(id);
-      expect((await k.bildirimler.bul(id))!.acildi, DateTime(2026, 11, 30, 13, 10));
+      expect((await k.bildirimler.bul(id))!.acildi, DateTime(2026, 11, 30, 16, 10));
     });
 
     test('bilinmeyen kimlik hiçbir şey yazmaz', () async {
@@ -296,10 +322,10 @@ void main() {
     test('cevapIsle: bugünkü cevapsızlar cevaplandı olur; dünkü, gelecek ve iptal olmaz', () async {
       final k = await _kur();
       await k.servis.yenidenPlanla();
-      k.simdi = DateTime(2026, 11, 30, 14);
+      k.simdi = DateTime(2026, 11, 30, 17);
       await k.servis.cevapIsle(k.simdi);
-      final bugun = (await k.bildirimler.sonGunler()).where((s) => s.zaman == DateTime(2026, 11, 30, 13)).single;
-      expect((bugun.durum, bugun.cevaplandi), ('gonderildi', DateTime(2026, 11, 30, 14)));
+      final bugun = (await k.bildirimler.sonGunler()).where((s) => s.zaman == DateTime(2026, 11, 30, 16)).single;
+      expect((bugun.durum, bugun.cevaplandi), ('gonderildi', DateTime(2026, 11, 30, 17)));
       final yarin = (await k.bildirimler.sonGunler()).where((s) => s.zaman == DateTime(2026, 12, 1, 13)).single;
       expect(yarin.durum, 'planli');
       expect(yarin.cevaplandi, isNull);
@@ -308,7 +334,7 @@ void main() {
     test('cevapIsle dünkü gönderilmiş mesaja dokunmaz', () async {
       final k = await _kur();
       await k.bildirimler.planliEkle(
-          no: 5200, mesaj: PlanlananMesaj(zaman: DateTime(2026, 11, 29, 19, 30), sablon: MesajSablonu.planEngel, metin: 'x', neden: 'plan_engel'));
+          no: 5200, mesaj: PlanlananMesaj(zaman: DateTime(2026, 11, 29, 19, 30), sablon: MesajSablonu.takip, metin: 'x', neden: 'koc:x:0'));
       k.simdi = DateTime(2026, 11, 30, 9);
       await k.servis.cevapIsle(k.simdi);
       final s = (await k.bildirimler.sonGunler()).single;
@@ -316,19 +342,21 @@ void main() {
       expect(s.cevaplandi, isNull);
     });
 
-    test('cevap verilince aynı gün yeniden planlama yeni soru verebilir (cevaplandı kural girdisi)', () async {
+    test('olay sorusuna dokununca soru sorulmuş sayılır, sohbete bir kez düşer ve cevap bekler', () async {
       final k = await _kur();
       await k.servis.yenidenPlanla();
-      k.simdi = DateTime(2026, 11, 30, 13, 30);
-      await k.servis.cevapIsle(k.simdi);
-      final g = await KocMesajGirdiOkuyucu(k.db, k.bildirimler).oku(simdi: k.simdi, ayar: k.ayar);
-      expect(g.gecmis.where((r) => r.zaman == DateTime(2026, 11, 30, 13)).single.cevaplandi, isNotNull);
-      expect(kocMesajKarari(g.copyWith(simdi: DateTime(2026, 11, 30, 19, 30))).varMi, isTrue);
+      final id = (await k.bildirimler.sonGunler()).last.id; // yarınki takip
+      k.simdi = DateTime(2026, 12, 1, 13, 5);
+      await k.servis.dokunuldu(id);
+      await k.servis.dokunuldu(id);
+      final t = await k.db.select(k.db.kocTakipler).getSingle();
+      expect((t.id, t.durum), ('t0', 'soruldu'));
+      expect([for (final m in await k.sohbet.hepsi()) (m.id, m.metin, m.kaynak)], [('t-t0', 'Fizik denemesini konuşalım mı?', 'bildirim')]);
     });
   });
 
   group('girdi okuyucu', () {
-    test('son Anlık: uyku kayıtları ve gizli notlar sayılmaz', () async {
+    test('son temas: uyku kayıtları ve gizli notlar sayılmaz', () async {
       final d = await _open();
       final b = KocBildirimDeposu(d);
       await _anlik(d, 'a1', DateTime(2026, 11, 25, 10));
@@ -336,53 +364,45 @@ void main() {
       await _anlik(d, 'u1', DateTime(2026, 11, 29, 23), kind: 'uyku_yattim');
       await KocGizliDeposu(d).ekle('anlik_notes', 'a2');
       final g = await KocMesajGirdiOkuyucu(d, b).oku(simdi: _simdi, ayar: const KocMesajAyarlari());
-      expect(g.sonAnlik, DateTime(2026, 11, 25, 10));
+      expect(g.sonTemas, DateTime(2026, 11, 25, 10));
       final bos = await _open();
-      expect((await KocMesajGirdiOkuyucu(bos, KocBildirimDeposu(bos)).oku(simdi: _simdi, ayar: const KocMesajAyarlari())).sonAnlik, isNull);
+      expect((await KocMesajGirdiOkuyucu(bos, KocBildirimDeposu(bos)).oku(simdi: _simdi, ayar: const KocMesajAyarlari())).sonTemas, isNull);
     });
 
-    test('bugünkü çalışma: biten + süren oturum; dünkü sayılmaz', () async {
+    Future<List<KocOlay>> olaylar(AppDatabase d, DateTime t) async => (await KocMesajGirdiOkuyucu(d, KocBildirimDeposu(d)).oku(simdi: t, ayar: const KocMesajAyarlari())).olaylar;
+
+    Future<void> kalem(AppDatabase d, String id, String tur, String baslik, int bas, int bit) => d.into(d.takvimKalemleri).insert(
+        TakvimKalemleriCompanion.insert(id: id, tur: tur, baslik: baslik, gunler: 127, baslangicDk: bas, bitisDk: bit, createdAt: _simdi, updatedAt: _simdi));
+
+    test('okul çıkışı ve çalışma saati olay olur; bugün okul kaydı varsa bugünkü düşer', () async {
       final d = await _open();
-      final b = KocBildirimDeposu(d);
-      final s = DateTime(2026, 11, 30, 19, 30);
-      await d.into(d.studySessions).insert(StudySessionsCompanion.insert(id: 'o1', status: 'completed', startedAt: DateTime(2026, 11, 30, 9), endedAt: Value(DateTime(2026, 11, 30, 9, 45))));
-      await d.into(d.studySessions).insert(StudySessionsCompanion.insert(id: 'o2', status: 'completed', startedAt: DateTime(2026, 11, 29, 9), endedAt: Value(DateTime(2026, 11, 29, 12))));
-      await d.into(d.studySessions).insert(StudySessionsCompanion.insert(id: 'o3', status: 'running', startedAt: DateTime(2026, 11, 30, 19)));
-      final g = await KocMesajGirdiOkuyucu(d, b).oku(simdi: s, ayar: const KocMesajAyarlari());
-      expect(g.bugunCalismaDk, 45 + 30);
+      await kalem(d, 'm', 'ders', 'Matematik', 8 * 60 + 30, 9 * 60 + 10);
+      await kalem(d, 'f', 'ders', 'Fizik', 14 * 60, 14 * 60 + 40);
+      await kalem(d, 'e', 'etut', 'Akşam etüdü', 19 * 60, 20 * 60);
+      await kalem(d, 'k', 'ders', 'Kimya', 10 * 60, 12 * 60 + 30);
+      final l = await olaylar(d, _simdi);
+      expect([for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first, DateTime(2026, 11, 30, 15));
+      expect([for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.metin].first, allOf(contains('Matematik'), contains('Fizik'), contains('Kimya')));
+      expect([for (final o in l) if (o.sablon == MesajSablonu.calismaSonrasi) (o.zaman, o.anahtar)].first, (DateTime(2026, 11, 30, 20, 2), 'calisma:etut:e:2026-11-30'));
+      await d.into(d.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(id: 'o', tarih: DateTime(2026, 11, 30, 12), ders: 'Fizik', konu: 'Optik', createdAt: _simdi, updatedAt: _simdi));
+      expect([for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first, DateTime(2026, 12, 1, 15));
     });
 
-    test('plan kalan görev: süren planın bitmemiş görevleri', () async {
+    test('ekranda sorulup cevapsız kalan soru 10 dk sonra bir kez bildirilir; merak bildirilmez', () async {
       final d = await _open();
-      final b = KocBildirimDeposu(d);
-      await d.into(d.studyPlans).insert(StudyPlansCompanion.insert(id: 'p1', title: 'Kasım', startsOn: DateTime(2026, 11, 1), endsOn: DateTime(2026, 12, 20), createdAt: _simdi));
-      await d.into(d.studyPlans).insert(StudyPlansCompanion.insert(id: 'p2', title: 'Eski', startsOn: DateTime(2026, 9, 1), endsOn: DateTime(2026, 10, 20), createdAt: _simdi));
-      await d.into(d.planTasks).insert(PlanTasksCompanion.insert(id: 't1', planId: 'p1', title: 'a', sortOrder: 0, isDone: const Value(true)));
-      await d.into(d.planTasks).insert(PlanTasksCompanion.insert(id: 't2', planId: 'p1', title: 'b', sortOrder: 1));
-      await d.into(d.planTasks).insert(PlanTasksCompanion.insert(id: 't3', planId: 'p1', title: 'c', sortOrder: 2));
-      await d.into(d.planTasks).insert(PlanTasksCompanion.insert(id: 't4', planId: 'p2', title: 'd', sortOrder: 0));
-      final g = await KocMesajGirdiOkuyucu(d, b).oku(simdi: _simdi, ayar: const KocMesajAyarlari());
-      expect(g.planKalan, 2);
-    });
-
-    test('dün gece uyku: sağlık günlüğü; yoksa Anlık yattım/kalktım', () async {
-      final d = await _open();
-      final b = KocBildirimDeposu(d);
-      final o = KocMesajGirdiOkuyucu(d, b);
-      expect((await o.oku(simdi: _simdi, ayar: const KocMesajAyarlari())).dunUykuDk, isNull);
-      await _anlik(d, 'y', DateTime(2026, 11, 30, 1), kind: 'uyku_yattim');
-      await _anlik(d, 'k', DateTime(2026, 11, 30, 6), kind: 'uyku_kalktim');
-      expect((await o.oku(simdi: _simdi, ayar: const KocMesajAyarlari())).dunUykuDk, 300);
-      await d.into(d.saglikGunluk).insert(SaglikGunlukCompanion.insert(id: 'sg', gun: '2026-11-30', kaynak: 'manuel', createdAt: _simdi, updatedAt: _simdi, uykuToplamDk: const Value(280)));
-      expect((await o.oku(simdi: _simdi, ayar: const KocMesajAyarlari())).dunUykuDk, 280);
+      await _takip(d, 's', _simdi.subtract(const Duration(minutes: 3)), 'Türev testi nasıl geçti?', durum: 'soruldu', olay: 'oturum', anahtar: 'oturum:1');
+      await _takip(d, 'm', _simdi.subtract(const Duration(minutes: 3)), 'Kaçta yatıyorsun?', durum: 'soruldu', olay: 'merak', anahtar: 'merak:uyku');
+      await _takip(d, 'g', _simdi, 'Eski', durum: 'gecti', olay: 'yapilacak', anahtar: 'yapilacak:1');
+      final l = await olaylar(d, _simdi);
+      expect([for (final o in l) (o.zaman, o.anahtar)], [(_simdi.add(const Duration(minutes: 7)), 'oturum:1')]);
     });
 
     test('bildirim geçmişi okunur', () async {
       final d = await _open();
       final b = KocBildirimDeposu(d, clock: () => _simdi);
-      await b.planliEkle(no: 5200, mesaj: PlanlananMesaj(zaman: DateTime(2026, 11, 29, 19, 30), sablon: MesajSablonu.planEngel, metin: 'x', neden: 'plan_engel'));
+      await b.planliEkle(no: 5200, mesaj: PlanlananMesaj(zaman: DateTime(2026, 11, 29, 19, 30), sablon: MesajSablonu.takip, metin: 'x', neden: 'koc:x:0'));
       final g = await KocMesajGirdiOkuyucu(d, b).oku(simdi: _simdi, ayar: const KocMesajAyarlari());
-      expect(g.gecmis.single.sablon, 'plan_engel');
+      expect((g.gecmis.single.sablon, g.gecmis.single.neden), ('takip', 'koc:x:0'));
     });
   });
 }

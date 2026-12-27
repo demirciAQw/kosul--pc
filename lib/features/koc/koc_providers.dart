@@ -65,9 +65,7 @@ import 'domain/koc_istek.dart';
 import 'domain/koc_kullanim.dart';
 import 'domain/koc_mesaj_ayarlari.dart';
 import 'domain/koc_mesaj_kurallari.dart';
-import 'domain/koc_gunluk.dart';
 import 'domain/koc_sorular.dart';
-import 'domain/konu_durumu.dart';
 
 export 'domain/koc_istek.dart' show kocIslemKaynagi;
 

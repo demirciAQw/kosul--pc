@@ -15,6 +15,11 @@ class SahteAndroid implements AndroidFlutterLocalNotificationsPlugin {
   SahteAndroid(this.izin);
   bool izin;
   int istek = 0;
+
+  /// Tam zamanlı alarm izni (Android 12+).
+  bool tamZaman = false;
+  @override
+  Future<bool?> canScheduleExactNotifications() async => tamZaman;
   @override
   Future<bool?> areNotificationsEnabled() async => izin;
   @override

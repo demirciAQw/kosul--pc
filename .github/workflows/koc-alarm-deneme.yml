@@ -35,3 +35,30 @@ jobs:
             kalan) flutter test --reporter failures-only $(ls -d test/*/ test/*_test.dart | grep -v 'test/koc/\|test/olcum/\|test/claude_api/\|test/helpers/\|test/fixtures/') 2>&1 | tail -400 ;;
             olcum) flutter test --reporter expanded test/olcum && tar cz -C build olcum | base64 -w 160 | sed 's/^/OLCUM:/' ;;
           esac
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - name: Kotlin ve manifest derleniyor mu
+        run: |
+          flutter create --org com.kocum --project-name kocum --platforms android "$RUNNER_TEMP/scaffold" > /dev/null
+          cp -r "$RUNNER_TEMP/scaffold/android" ./android
+          flutter pub get > /dev/null
+          dart tool/patch_android.dart
+          dart run build_runner build --delete-conflicting-outputs > /dev/null
+          flutter build apk --release --target-platform android-arm64 2>&1 | tail -60
+          test -f build/app/outputs/flutter-apk/app-release.apk
+          ls -l build/app/outputs/flutter-apk/app-release.apk
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$AAPT2" dump permissions build/app/outputs/flutter-apk/app-release.apk
+          unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -i "\.ogg\|\.so\|assets/" | sort -k1 -n -r | head -40

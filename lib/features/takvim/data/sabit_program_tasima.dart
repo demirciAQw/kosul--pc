@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import '../../../core/database/app_database.dart';
 import '../domain/sabit_program.dart';
-import '../domain/takvim.dart';
 import 'takvim_deposu.dart';
 
 const _ayarAnahtari = 'app.settings';
