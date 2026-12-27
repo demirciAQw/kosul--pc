@@ -1,3 +1,5 @@
+import 'package:drift/drift.dart';
+
 import '../../../core/database/app_database.dart';
 import '../domain/koc_ayarlar.dart';
 import '../domain/koc_mesaj_ayarlari.dart';
