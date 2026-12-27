@@ -192,9 +192,9 @@ flutter build linux --release      # build/linux/x64/release/bundle/kocum
 ## Bildirim, alarm, koçun kendi işleri (v10.5, şema 33)
 
 Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android denemesi `tool/emulator/dene.py`.
-- **İzin** hoş geldin ekranından sonra bir kez istenir; kapalıyken Bugün'de kırmızı kart durur. `BildirimAlarmScreen` telefonun neyi kapattığını gösterir.
-- **Alarm** eklentiyle değil kendi Kotlin servisimizle çalar (`tool/alarm_patch.dart`, kanal `kocum/alarm`). Koçun ve planın alarmı `bekliyor` durur;
-  telefondaki Evet açar, Hayır siler, Claude'a istek gitmez. Süren oturum alarmı en çok 4 saat susturur (unutulan oturum).
+- **İzin** hoş geldin ekranından sonra bir kez istenir; kapalıyken Bugün'de kırmızı kart durur. `BildirimlerScreen` telefonun neyi kapattığını gösterir.
+- **Alarm** eklentiyle değil kendi Kotlin servisimizle çalar (`tool/alarm_patch.dart`, kanal `kocum/alarm`). Koçun ve planın KENDİ önerdiği alarm `bekliyor`
+  durur; telefondaki Evet açar, Hayır siler, Claude'a istek gitmez. Öğrencinin istediği alarm (`alarm_kur` `istendi`) hemen açılır. Süren oturum alarmı en çok 4 saat susturur (unutulan oturum).
 - **Planlama tek sıradan** geçer (`IsSirasi`): `kocYenidenPlanla`, `alarmlariKur`, `hatirlatmalariKur` üst üste binmez.
 - **Koçun soruları** saatten değil olaydan doğar (`koc_sorular.dart`), metin telefonda yazılır. Bekleyen soru varken ve son sorudan sonraki 20 dk
   yeni olay sorulmaz; tek istisna az önce biten oturum.
@@ -205,6 +205,21 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
   baştan gönderir), konuşma, `degisken`. Kimlikler son 6 karaktere kısalır (`kisa_kimlik.dart`). Ölçüm: `test/olcum`.
 - `koc_gunluk` (koçun takvimi, defterde), `oturum_planlari`, `alarmlar`, `soru_ozetleri` (yalnız koçun gördüğü soru tarifi, ek ve kutu). Mesaj koçtan
   gizlenince ondan çıkan soru kartları da gizlenir, notları koça gitmez.
+
+## Uzun vadeli görevler, günün raporu, Alarmlar, yönerge (v10.6, şema 34)
+
+- **`uzun_gorevler`** (senkron): adımlar ve gelişmeler JSON sütununda; sıradaki adım = ilk bitmemiş adım. Koç `uzun_gorev_yaz` ile yazar;
+  durgun görevi `merakAdaylari` telefonda sorar. Satır silinmez, durumu `iptal` olur. Son günü olanlar ödevlerin hatırlatma düzenine girer.
+- **Günün raporu** (`domain/gun_raporu.dart`) telefonda yazılır, Claude'a istek gitmez: gün ilk açılınca ve okul çıkışından 10 dk sonra ilk
+  açılınca, birer kez (`app_meta` `koc.rapor`). Rapor soru sormaz; ödevi `okulSorusu` sorar. İsteğe raporun yalnız kısa hâli girer.
+- **Alarm türleri** `ders|uyanma|diger`. Ders alarmı satır değildir (çalışma saatleri + `AlarmAyarlari.dersAcik`); varsayılan uyanma alarmı
+  `alarm-uyanma` satırıdır, silinmez. Ses metin anahtarıdır: `yok` (varsayılan), `dosya:<medya yolu>`, hazır ses. Uyanma alarmı 5 dk sürer,
+  çalarken gelen alarm sıraya girer, "Bugün sustur" onu susturmaz. Flaş saniyede bir yanar; daha hızlısı nöbet tetikleyebilir.
+  Sınır: gece kendiliğinden yeniden başlayan telefon, kilidi bir kez açılmadan alarm kurmaz (Direct Boot yok).
+- **Bildirim simgesi** tek renk ve saydam `ic_bildirim` olmalı (`tool/make_icon.py`); renkli uygulama simgesi durum çubuğunda boş kare görünür.
+- **Yönerge:** `koc_sistem_istemi.dart` ikiye ayrılır. `kocYonergeOzgun`/`kocYonergeIngilizce` (davranış) öğrencinindir: `app_meta` `koc.yonerge`,
+  güncelleme ezmez, Sıfırla siler; değişmediyse İngilizcesi gider. `kocTeknikKurallar` (kayıt, araç, zaman, veri, güvenlik) düzenlenmez.
+  Davranış metninin Türkçesi ile İngilizcesi birlikte değişir. Yeni bir kural uygulamanın çalışmasını etkiliyorsa teknik bölüme yazılır.
 
 ## Koç (v9.25, şema 24)
 
