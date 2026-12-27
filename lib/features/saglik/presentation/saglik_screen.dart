@@ -5,7 +5,7 @@ import '../../../core/database/health_tables.dart';
 import '../domain/saglik.dart';
 import '../saglik_providers.dart';
 
-/// Son 30 günün uyku, stres ve hareket kayıtları. Güne dokununca uyku ve stres elle düzeltilir;
+/// Son iki ayın uyku, stres ve hareket kayıtları. Güne dokununca uyku ve stres elle düzeltilir;
 /// düzeltilen değer koçun okuduğunun ve telefonun kaydının önüne geçer.
 class SaglikScreen extends ConsumerWidget {
   const SaglikScreen({super.key});
@@ -115,6 +115,7 @@ class _SaglikDuzeltSayfasiState extends ConsumerState<SaglikDuzeltSayfasi> {
     super.dispose();
   }
 
+  /// Yalnız değiştirilen değer elle yazılmış sayılır; boşaltılan değer o gün için kaldırılır.
   Future<void> _kaydet() async {
     int? sayi(TextEditingController c) => int.tryParse(c.text.trim());
     final uykuBos = _saat.text.trim().isEmpty && _dakika.text.trim().isEmpty;
@@ -129,11 +130,18 @@ class _SaglikDuzeltSayfasiState extends ConsumerState<SaglikDuzeltSayfasi> {
       setState(() => _hata = 'Stres 1 ile 100 arasında olmalı.');
       return;
     }
-    if (uykuBos && stresBos) {
-      setState(() => _hata = 'En az birini yaz ya da kaydı sil.');
-      return;
+    final yeniUyku = uykuBos ? 0 : dk, yeniStres = stresBos ? 0 : stres!;
+    final eskiMaks = widget.gun.stres?.stresMaks;
+    final uykuDegisti = yeniUyku != (widget.gun.uyku?.uykuDk ?? 0);
+    final stresDegisti = yeniStres != (widget.gun.stres?.stresOrt?.round() ?? 0);
+    if (uykuDegisti || stresDegisti) {
+      await ref.read(saglikDeposuProvider).duzelt(
+            widget.gun.gun,
+            uykuDk: uykuDegisti ? yeniUyku : null,
+            stresOrt: stresDegisti ? yeniStres.toDouble() : null,
+            stresMaks: yeniStres > 0 && eskiMaks != null && eskiMaks >= yeniStres ? eskiMaks : null,
+          );
     }
-    await ref.read(saglikDeposuProvider).duzelt(widget.gun.gun, uykuDk: uykuBos ? null : dk, stresOrt: stresBos ? null : stres!.toDouble());
     if (mounted) Navigator.pop(context);
   }
 
@@ -156,6 +164,10 @@ class _SaglikDuzeltSayfasiState extends ConsumerState<SaglikDuzeltSayfasi> {
           const SizedBox(width: 12),
           alan('saglik-stres', _stres, 'Stres ort.'),
         ]),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('Yanlış olanı düzelt ya da boşalt. Boşalttığın değer koça gitmez.', style: theme.textTheme.bodySmall),
+        ),
         if (_hata != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_hata!, style: TextStyle(color: theme.colorScheme.error))),
         const SizedBox(height: 16),
         Row(children: [

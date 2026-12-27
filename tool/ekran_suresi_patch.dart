@@ -166,11 +166,19 @@ class KocumEkranPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         // Arkaya gitmiş ama "durdu" olayı henüz gelmemiş ekranlar: o gecikmiş olay süre kapatmaz.
         val duracak = HashMap<String, Int>()
         val toplam = HashMap<String, Long>()
+        // Pencereden önce açılmış ve hâlâ öndeki uygulama: ilk olayı "arkaya gitti"dir.
+        val gorulen = HashSet<String>()
+        var ilkKapanma = Long.MAX_VALUE
         val e = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(e)
             val p = e.packageName ?: continue
             val ekran = e.className ?: p
+            if (e.eventType == 2 && !gorulen.contains(p)) {
+                ekle(toplam, p, bas, minOf(e.timeStamp, ilkKapanma), bas, bit)
+            }
+            if (e.eventType == 1 || e.eventType == 2) gorulen.add(p)
+            if (e.eventType == 16 || e.eventType == 26) ilkKapanma = minOf(ilkKapanma, e.timeStamp)
             when (e.eventType) {
                 1 -> {
                     ekranlar.getOrPut(p) { HashSet() }.add(ekran)

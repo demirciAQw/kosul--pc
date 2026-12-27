@@ -78,11 +78,12 @@ class KocVeriOkuyucu {
     if (uyku) {
       final basGun = gunAnahtari(simdi.subtract(Duration(days: gun)));
       uykuListe = [
+        // Elle "yok" denmiş gün (0) alttaki kaynağa düşmez, sayılmaz.
         for (final r in await _q(
-          'SELECT gun, uyku_toplam_dk AS dk, MIN($saglikKaynakSirasiSql) FROM saglik_gunluk WHERE uyku_toplam_dk > 0 AND gun >= ? GROUP BY gun ORDER BY gun',
+          'SELECT gun, uyku_toplam_dk AS dk, MIN($saglikKaynakSirasiSql) FROM saglik_gunluk WHERE uyku_toplam_dk IS NOT NULL AND gun >= ? GROUP BY gun ORDER BY gun',
           [Variable.withString(basGun)],
         ))
-          UykuGecesi(gun: DateTime.parse(r.data['gun'] as String), dakika: _i(r.data['dk'])),
+          if (_i(r.data['dk']) > 0) UykuGecesi(gun: DateTime.parse(r.data['gun'] as String), dakika: _i(r.data['dk'])),
       ];
     }
 

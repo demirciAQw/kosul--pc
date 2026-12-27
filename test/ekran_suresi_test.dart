@@ -35,11 +35,11 @@ void main() {
       uygulamalar: const [UygulamaSuresi(ad: 'Instagram', dk: 25), UygulamaSuresi(ad: 'YouTube', dk: 10), UygulamaSuresi(ad: 'WhatsApp', dk: 4), UygulamaSuresi(ad: 'Saat', dk: 1)],
       baglam: 'etut',
     );
-    final s = ekranOzeti([o]);
+    final s = ekranOzeti([o], simdi: DateTime(2026, 12, 22, 22));
     expect(s, contains('Etüt 22.12 19:00–21:00 (120 dk): telefonda 40 dk'));
     expect(s, contains('Instagram 25 dk'));
     expect(s, isNot(contains('Saat 1 dk')));
-    expect(ekranOzeti(const []), '');
+    expect(ekranOzeti(const [], simdi: DateTime(2026, 12, 22)), '');
   });
 
   test('gün toplamı: bugün şimdiye kadar, geçmişten yalnız eksik olan ölçülür', () {
@@ -61,11 +61,13 @@ void main() {
       gun(DateTime(2026, 12, 26), DateTime(2026, 12, 27), 240),
       gun(DateTime(2026, 12, 27), DateTime(2026, 12, 27, 11, 46), 112),
       EkranOlcumu(id: 'e', bas: DateTime(2026, 12, 26, 19), bit: DateTime(2026, 12, 26, 20), toplamDk: 12, uygulamalar: const [], baglam: 'etut'),
-    ]);
+      gun(DateTime(2026, 12, 22), DateTime(2026, 12, 22, 14), 60),
+    ], simdi: DateTime(2026, 12, 27, 12));
     expect(s.split('\n'), [
       'Gün toplamı ve en çok kullanılan uygulamalar (Koçum ve ana ekran hariç):',
       '- 27.12 (00:00–11:46, gün sürüyor): 1 sa 52 dk; Instagram 1 sa 15 dk, YouTube 20 dk',
       '- 26.12: 4 sa; Instagram 1 sa 15 dk, YouTube 20 dk',
+      '- 22.12 (yalnız 14:00 saatine kadar ölçüldü): 1 sa; Instagram 1 sa 15 dk, YouTube 20 dk',
       'Etüt ve oturum sırasında:',
       '- Etüt 26.12 19:00–20:00 (60 dk): telefonda 12 dk',
     ]);

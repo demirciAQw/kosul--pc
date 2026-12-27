@@ -22,6 +22,7 @@ class KocBekleyen {
     required this.devam,
     this.proje,
     this.silinecek = const {},
+    this.paylasim = const {},
   });
 
   /// Uygulama sürümü: kurallar ve araçlar sürümle değişir, eski sürümün turu sürdürülmez.
@@ -50,6 +51,9 @@ class KocBekleyen {
   /// Cevap yeniden yazılıyorsa, yenisi gelince silinecek eski cevap.
   final Set<String> silinecek;
 
+  /// İstek kurulurken paylaşımı açık olan sağlık türleri: biri sonradan kapatıldıysa istek GİTMEZ.
+  final Set<String> paylasim;
+
   Map<String, Object?> toJson() => {
         'surum': surum,
         'model': model,
@@ -65,6 +69,7 @@ class KocBekleyen {
         'devam': devam.toJson(),
         if (proje != null) 'proje': proje,
         if (silinecek.isNotEmpty) 'silinecek': [...silinecek],
+        if (paylasim.isNotEmpty) 'paylasim': [...paylasim],
       };
 
   factory KocBekleyen.fromJson(Map<String, Object?> j) => KocBekleyen(
@@ -85,6 +90,7 @@ class KocBekleyen {
         devam: KocDevam.fromJson(j['devam'] as Map<String, Object?>),
         proje: j['proje'] as String?,
         silinecek: {...(j['silinecek'] as List? ?? const []).cast<String>()},
+        paylasim: {...(j['paylasim'] as List? ?? const []).cast<String>()},
       );
 }
 

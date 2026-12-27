@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/routes.dart';
 import '../../../core/database/health_tables.dart';
-import '../../koc/koc_providers.dart';
 import '../domain/saglik.dart';
 import '../domain/saglik_kaynagi.dart';
 import '../saglik_providers.dart';
@@ -43,19 +42,17 @@ class _SaglikKartiState extends ConsumerState<SaglikKarti> with WidgetsBindingOb
 
   Future<void> _ayar(SaglikAyari yeni, SaglikAyari eski) async {
     await ref.read(saglikAyarProvider.notifier).guncelle(yeni);
-    if ((eski.uyku && !yeni.uyku) || (eski.hareket && !yeni.hareket)) {
-      await ref.read(kocSohbetDenetleyiciProvider.notifier).paylasimDegisti();
-    } else {
-      await _izinIste(yeni);
-    }
+    // Kapatınca yarım kalmış istek de sürdürülmez (KocSohbetDenetleyici paylaşımı yeniden denetler).
+    if (mounted && yeni.acik.length > eski.acik.length) await _izinIste(yeni);
   }
 
   /// Açık türlerden izni eksik olanlar için sistem ekranını açar, sonra veriyi alır.
   Future<void> _izinIste(SaglikAyari a) async {
     if (_mesgul) return;
     setState(() => _mesgul = true);
+    final kaynak = ref.read(saglikKaynagiProvider);
+    final esitle = ref.read(saglikEsitleProvider);
     try {
-      final kaynak = ref.read(saglikKaynagiProvider);
       var d = await kaynak.durum();
       if (d.hazirlik != SaglikHazirlik.hazir) return;
       final eksik = istenenTurler(a).difference(d.izinler);
@@ -63,10 +60,12 @@ class _SaglikKartiState extends ConsumerState<SaglikKarti> with WidgetsBindingOb
         d = await kaynak.izinIste(eksik);
         _izinVerilmedi = istenenTurler(a).difference(d.izinler).isNotEmpty;
       }
-      await ref.read(saglikEsitleProvider)();
+      await esitle();
     } finally {
-      ref.invalidate(saglikDurumProvider);
-      if (mounted) setState(() => _mesgul = false);
+      if (mounted) {
+        ref.invalidate(saglikDurumProvider);
+        setState(() => _mesgul = false);
+      }
     }
   }
 
@@ -107,7 +106,7 @@ class _SaglikKartiState extends ConsumerState<SaglikKarti> with WidgetsBindingOb
           leading: Icon(Icons.bedtime_outlined),
           title: Text('Uyku, stres ve hareket'),
           subtitle: Text('Açtıkların koça gider: son 7 günün özeti her mesajınla Claude\'a gönderilir. Koç bunu yalnız planını '
-              'ayarlamak için kullanır. Kayıtlar bu telefonda durur ve yedeğine girer.'),
+              'ayarlamak için kullanır. Kapatınca yeni veri gitmez; sohbette daha önce yazılanlar konuşmada kalır. Kayıtlar bu telefonda durur ve yedeğine girer.'),
           isThreeLine: true,
         ),
         SwitchListTile(

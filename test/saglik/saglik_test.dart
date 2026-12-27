@@ -30,11 +30,16 @@ void main() {
       expect(g.single.kaynak, healthSourceConnect);
     });
 
-    test('şekerleme toplanır, üst üste binen kayıt iki kez sayılmaz, saatler uzun uykununki', () {
-      final gece = DateTime(2026, 3, 11, 0);
-      final g = saglikGunleri(uyku: [uyku(gece, 420), uyku(gece.add(const Duration(hours: 1)), 60), uyku(DateTime(2026, 3, 11, 15), 30)]);
-      expect(g.single.uykuDk, 450);
-      expect((g.single.uykuBas, g.single.uykuBit), (gece, gece.add(const Duration(hours: 7))));
+    test('şekerleme ve üst üste binen kayıt sayılmaz; bölünmüş gece birleşir ve uyanılan güne yazılır', () {
+      final gece = DateTime(2026, 3, 11, 0, 20);
+      final g = saglikGunleri(uyku: [
+        uyku(DateTime(2026, 3, 10, 22, 15), 95), // 23:50'de uyandı
+        uyku(gece, 400),
+        uyku(gece.add(const Duration(hours: 1)), 60),
+        uyku(DateTime(2026, 3, 11, 15), 30),
+      ]);
+      expect((g.single.gun, g.single.uykuDk), ('2026-03-11', 495));
+      expect((g.single.uykuBas, g.single.uykuBit), (DateTime(2026, 3, 10, 22, 15), DateTime(2026, 3, 11, 7)));
     });
 
     test('egzersiz: aynı antrenmanın ikinci kaydı sayılmaz, tür dökümü yazılır', () {
@@ -111,6 +116,33 @@ void main() {
       expect(saglikSec(await depo.son()).single.uyku!.uykuDk, 480);
       expect(await depo.hepsiniSil(), 1);
       expect(await depo.son(), isEmpty);
+    });
+
+    test('elle boşaltılan yanlış değer alttaki kaynaktan geri gelmez; dokunulmayan değer elle sayılmaz', () async {
+      await depo.ekrandanYaz(const SaglikGunu(gun: '2026-03-11', kaynak: healthSourceScreenshot, uykuDk: 400, stresOrt: 90));
+      await depo.duzelt('2026-03-11', stresOrt: 0);
+      var s = saglikSec(await depo.son()).single;
+      expect((s.uyku!.uykuDk, s.uyku!.kaynak, s.stres), (400, healthSourceScreenshot, null));
+      await depo.duzelt('2026-03-11', uykuDk: 0);
+      expect(saglikSec(await depo.son()), isEmpty);
+      expect((await KocVeriOkuyucu(db).oku(simdi: simdi, uyku: true)).uyku, isEmpty);
+      // Görüntüyü yeniden atarsa okunan geçerli olur; atılmayan tür boş kalır.
+      await depo.ekrandanYaz(const SaglikGunu(gun: '2026-03-11', kaynak: healthSourceScreenshot, uykuDk: 410));
+      s = saglikSec(await depo.son()).single;
+      expect((s.uyku!.uykuDk, s.stres), (410, null));
+    });
+
+    test('ikinci görüntü ilkinde okunanı silmez', () async {
+      SaglikGunu g({int? uyku, DateTime? bas, DateTime? bit, double? ort, double? maks}) =>
+          SaglikGunu(gun: '2026-03-11', kaynak: healthSourceScreenshot, uykuDk: uyku, uykuBas: bas, uykuBit: bit, stresOrt: ort, stresMaks: maks);
+      await depo.ekrandanYaz(g(uyku: 400, bas: DateTime(2026, 3, 11), bit: DateTime(2026, 3, 11, 7), ort: 34));
+      await depo.ekrandanYaz(g(uyku: 400, maks: 80));
+      var k = (await depo.son()).single;
+      expect((k.stresOrt, k.stresMaks, k.uykuBas), (34.0, 80.0, DateTime(2026, 3, 11)));
+      // Düzelen süre eski saatlerle, düzelen ortalama küçük kalan en yüksekle durmaz.
+      await depo.ekrandanYaz(g(uyku: 300, ort: 85));
+      k = (await depo.son()).single;
+      expect((k.uykuDk, k.uykuBas, k.stresOrt, k.stresMaks), (300, null, 85.0, null));
     });
 
     test('ayar saklanır', () async {

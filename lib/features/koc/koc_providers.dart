@@ -447,14 +447,6 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   /// Öğrenci uyku ve stresini koçla paylaşıyor mu (varsayılan kapalı).
   Future<bool> _uykuIzni() async => (await ref.read(saglikDeposuProvider).ayarOku()).uyku;
 
-  /// Paylaşım kapatıldı: içinde o veriler olabilecek yarım istek yeniden GİTMEZ.
-  Future<void> paylasimDegisti() async {
-    if (state.gonderiyor) return;
-    _bekleyen = null;
-    if (state.yenidenDenenir) state = state.copyWith(yenidenDenenir: false, hata: () => null);
-    await _bekleyeniBirak();
-  }
-
   Future<String> _saglikBaglami(DateTime simdi) async {
     final depo = ref.read(saglikDeposuProvider);
     final ayar = await depo.ayarOku();
@@ -678,7 +670,9 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       await sohbet.ekle(rol: 'koc', metin: bugunlukYeterMetni, kaynak: 'yerel', kanal: k);
       return;
     }
-    final uykuIzni = await _uykuIzni();
+    // Bağlamdan ÖNCE okunur: arada kapatılırsa istek sürdürülmez.
+    final paylasim = (await ref.read(saglikDeposuProvider).ayarOku()).acik;
+    final uykuIzni = paylasim.contains('uyku');
     final araclar = ref.read(kocAraclariProvider(uykuIzni));
     final ozet = await araclar.ozet();
     final dosyalar = await ref.read(kocDosyaDeposuProvider).hepsi();
@@ -707,6 +701,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       cevapId: ref.read(idGeneratorProvider).next(),
       zaman: ref.read(clockProvider)(),
       gizli: gizli.ids,
+      paylasim: paylasim,
       yurutucu: yurutucu,
       araclar: araclar,
       silinecek: silinecek,
@@ -720,11 +715,21 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     await _calistir();
   }
 
-  /// Koça gidebilecek geçmiş: sağlıktan türeyen koç bildirimleri (uyku_kisa) ayar kapalıyken
-  /// Claude'a GİTMEZ.
+  /// Koça gidebilecek geçmiş: sağlıktan türeyen koç bildirimleri (uyku_kisa) ve ekran görüntüsünden
+  /// okunan değerlerin satırları ayar kapalıyken Claude'a GİTMEZ.
   Future<List<KocMesaj>> _gorunurGecmis(String kanal, {bool uykuIzni = false}) async {
     final saglik = uykuIzni ? const <String>{} : await ref.read(kocBildirimDeposuProvider).saglikTurevliSohbetKimlikleri(saglikTurevSablonlari);
-    return [for (final m in await ref.read(kocSohbetDeposuProvider).hepsi(kanal: kanal)) if (!saglik.contains(m.id)) m];
+    return [
+      for (final m in await ref.read(kocSohbetDeposuProvider).hepsi(kanal: kanal))
+        if (!saglik.contains(m.id))
+          if (uykuIzni ? m : _saglikIslemsiz(m) case final KocMesaj x) x,
+    ];
+  }
+
+  static KocMesaj? _saglikIslemsiz(KocMesaj m) {
+    if (m.kaynak != kocIslemKaynagi || !m.metin.contains(saglikIslemOneki)) return m;
+    final metin = m.metin.split('\n').where((s) => !s.contains(saglikIslemOneki)).join('\n');
+    return metin.isEmpty ? null : KocMesaj(id: m.id, rol: m.rol, metin: metin, zaman: m.zaman, kaynak: m.kaynak, model: m.model, kanal: m.kanal, ekler: m.ekler);
   }
 
   /// "Şu an" bölümünün sohbet satırları: önceki mesaj ne zamandı, bugün kaç mesaj yazıldı.
@@ -797,10 +802,10 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     _iptal = KocIptal();
     state = state.copyWith(gonderiyor: true, kanal: b.kanal, akan: b.devam.yazilan, hata: () => null, yenidenDenenir: false, durduruluyor: false, gizlenen: b.silinecek);
     try {
-      if (!await _sohbetAyni(kanal: b.kanal, mesajId: b.mesajId, cevapId: b.cevapId, gizli: b.gizli)) {
+      if (!await _sohbetAyni(kanal: b.kanal, mesajId: b.mesajId, cevapId: b.cevapId, gizli: b.gizli, paylasim: b.paylasim)) {
         _bekleyen = null;
         await ref.read(kocBekleyenDeposuProvider)?.sil();
-        state = state.copyWith(hata: () => 'Bu arada sohbet ya da gizli kayıtlar değişti. Mesajını yeniden yaz.');
+        state = state.copyWith(hata: () => 'Bu arada sohbet, gizli kayıtlar ya da paylaşım ayarı değişti. Mesajını yeniden yaz.');
         return;
       }
       await _calistir();
@@ -854,8 +859,10 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   }
 
   /// Saklanan istek yeniden gönderilebilir mi: mesaj silinmemiş, cevabı yazılmamış, ardından yeni
-  /// mesaj gelmemiş ve o günden beri HİÇBİR kayıt gizlenmemiş olmalı (istek gizleneni içerebilir).
-  Future<bool> _sohbetAyni({required String kanal, required String mesajId, required String cevapId, required Set<String> gizli}) async {
+  /// mesaj gelmemiş, o günden beri HİÇBİR kayıt gizlenmemiş ve sağlık paylaşımı kapatılmamış olmalı
+  /// (istek onları içerebilir).
+  Future<bool> _sohbetAyni({required String kanal, required String mesajId, required String cevapId, required Set<String> gizli, required Set<String> paylasim}) async {
+    if (!(await ref.read(saglikDeposuProvider).ayarOku()).acik.containsAll(paylasim)) return false;
     final simdiki = await ref.read(kocGizliDeposuProvider).hepsi();
     if (gizli.length != simdiki.length || !gizli.containsAll(simdiki.ids)) return false;
     final mesajlar = await ref.read(kocSohbetDeposuProvider).hepsi(kanal: kanal);
@@ -876,7 +883,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       final gecerli = k.surum == kocumAppVersion &&
           k.model == ayar.model.anahtar &&
           yas < _saklamaOmru &&
-          await _sohbetAyni(kanal: k.kanal, mesajId: k.mesajId, cevapId: k.cevapId, gizli: k.gizli);
+          await _sohbetAyni(kanal: k.kanal, mesajId: k.mesajId, cevapId: k.cevapId, gizli: k.gizli, paylasim: k.paylasim);
       if (!gecerli) {
         if (!state.gonderiyor) await _bekleyeniBirak();
         return;
@@ -894,6 +901,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
         cevapId: k.cevapId,
         zaman: k.zaman,
         gizli: k.gizli,
+        paylasim: k.paylasim,
         yurutucu: yurutucu,
         araclar: ref.read(kocAraclariProvider(false)),
         devam: k.devam,
@@ -941,6 +949,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       devam: b.devam,
       proje: b.istek.proje,
       silinecek: b.silinecek,
+      paylasim: b.paylasim,
     ));
   }
 
@@ -1099,6 +1108,7 @@ class _BekleyenTur {
     required this.cevapId,
     required this.zaman,
     required this.gizli,
+    required this.paylasim,
     required this.yurutucu,
     required this.araclar,
     this.silinecek = const {},
@@ -1118,6 +1128,9 @@ class _BekleyenTur {
   final String cevapId;
   final DateTime zaman;
   final Set<String> gizli;
+
+  /// İstek kurulurken açık olan sağlık paylaşımları ([KocBekleyen.paylasim]).
+  final Set<String> paylasim;
   final KocAracYurutucu yurutucu;
   final KocAraclari araclar;
   final KocDevam devam;

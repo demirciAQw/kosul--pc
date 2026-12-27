@@ -47,11 +47,11 @@ final saglikEsitleProvider = Provider<Future<bool> Function()>((ref) => () async
         // İlk günün uykusu bir önceki akşam başlar.
         final o = await kaynak.oku(ilk.subtract(const Duration(hours: 12)), simdi, turler);
         if (o == null) return false;
-        final bas = saglikGunAnahtari(ilk);
+        final bas = saglikGunAnahtari(ilk), bit = saglikGunAnahtari(simdi);
         await depo.connectYaz(
-          [for (final g in saglikGunleri(uyku: o.uyku, adim: o.adim, egzersiz: o.egzersiz)) if (g.gun.compareTo(bas) >= 0) g],
+          [for (final g in saglikGunleri(uyku: o.uyku, adim: o.adim, egzersiz: o.egzersiz)) if (g.gun.compareTo(bas) >= 0 && g.gun.compareTo(bit) <= 0) g],
           bas: bas,
-          bit: saglikGunAnahtari(simdi),
+          bit: bit,
           uyku: turler.contains(SaglikTuru.uyku),
           adim: turler.contains(SaglikTuru.adim),
           egzersiz: turler.contains(SaglikTuru.egzersiz),

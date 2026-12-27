@@ -189,11 +189,12 @@ class KocBildirimServisi {
     return plan;
   }
 
-  /// Çeşitlendirme için şablon metinleri (çeşit uygulanmamış) ve son 7 günde gönderilenler.
+  /// Çeşitlendirme için şablon metinleri (çeşit uygulanmamış) ve son 7 günde gönderilenler. Bunlar
+  /// Claude'a gider: sağlıktan türeyen mesaj (kısa uyku) HİÇ girmez.
   Future<({List<String> plan, List<String> gonderilen})> cesitGirdisi() async {
     final ayar = await _ayarOku();
-    final plan = [for (final m in kocMesajPlani(await _girdi.oku(simdi: _clock(), ayar: ayar)).take(enCok)) m.metin];
-    final gonderilen = [for (final b in (await _bildirimler.sonGunler(gun: 7)).reversed) if (b.durum == 'gonderildi') b.metin];
+    final plan = [for (final m in kocMesajPlani(await _girdi.oku(simdi: _clock(), ayar: ayar)).take(enCok)) if (!saglikTurevSablonlari.contains(m.sablon.anahtar)) m.metin];
+    final gonderilen = [for (final b in (await _bildirimler.sonGunler(gun: 7)).reversed) if (b.durum == 'gonderildi' && !saglikTurevSablonlari.contains(b.sablon)) b.metin];
     return (plan: plan, gonderilen: gonderilen);
   }
 

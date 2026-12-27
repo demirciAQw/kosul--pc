@@ -17,6 +17,7 @@ import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/ekran/domain/ekran_suresi.dart';
 import 'package:kocum/features/ekran/ekran_providers.dart';
 import 'package:kocum/features/ekran/presentation/ekran_suresi_karti.dart';
+import 'package:kocum/features/koc/data/claude_coach_model.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
 import 'package:kocum/features/koc/koc_providers.dart';
 import 'package:kocum/features/koc/presentation/koc_mesaj_gorunumu.dart';
@@ -31,9 +32,18 @@ import 'istek_yardimci.dart';
 /// Koçun telefondan gelen verisi: ekran süresi, uyku, stres, hareket. Bütün değerler uydurmadır.
 class _Tasiyici implements ClaudeTransport {
   final istekler = <Map<String, dynamic>>[];
+  bool kop = false;
   @override
   Future<ClaudeHttpResponse> send(ClaudeRequest request, {required Duration connectTimeout}) async {
     istekler.add(jsonDecode(request.body) as Map<String, dynamic>);
+    if (kop) {
+      Stream<List<int>> kopuk() async* {
+        yield utf8.encode('event: message_start\ndata: {"type":"message_start","message":{"model":"claude-sonnet-5-5"}}\n\n');
+        throw const HttpException('Connection closed while receiving data');
+      }
+
+      return ClaudeHttpResponse(status: 200, headers: const {}, body: kopuk());
+    }
     String ev(Map<String, Object?> o) => 'event: ${o['type']}\ndata: ${jsonEncode(o)}\n\n';
     return ClaudeHttpResponse(
       status: 200,
@@ -137,13 +147,14 @@ void main() {
         apiKeyStoreProvider.overrideWithValue(FakeApiKeyStore(const ApiKey('sk-ant-x'))),
         claudeClientProvider.overrideWithValue(ClaudeClient(transport: tr)),
         clockProvider.overrideWithValue(() => simdi),
+        kocMesajVarsayilanAcikProvider.overrideWithValue(true),
         mediaStorageProvider.overrideWithValue(_Medya(kok)),
         ekranSuresiKaynagiProvider.overrideWithValue(ekran),
         saglikKaynagiProvider.overrideWithValue(saglik),
       ];
 
-  ProviderContainer kap() {
-    final c = ProviderContainer(overrides: ustler().cast());
+  ProviderContainer kap([List<Object> ek = const []]) {
+    final c = ProviderContainer(overrides: [...ustler(), ...ek].cast());
     addTearDown(c.dispose);
     c.listen(kocSohbetDenetleyiciProvider, (_, __) {});
     c.listen(kocAyarlarProvider, (_, __) {});
@@ -206,8 +217,39 @@ void main() {
       expect(saglik.okunan.single, {SaglikTuru.uyku, SaglikTuru.adim});
       final b = await sor(c);
       expect(b, contains('- 2026-03-11 Çar (bugün, şu ana kadar): uyku 6 sa 41 dk (00:10–07:00) [Health Connect]; 1.200 adım'));
+      // Ekran görüntüsünden okunanın sohbetteki satırı da paylaşım kapanınca gitmez.
+      await c.read(kocSohbetDeposuProvider).ekle(rol: 'koc', metin: '• ${saglikIslemOneki}11 Mart, uyku 6 sa 41 dk\n• Yapılacaklara ekledim: test', kaynak: kocIslemKaynagi);
+      await sor(c, 'Bir');
+      expect(jsonEncode(tr.istekler.last), contains(saglikIslemOneki));
       await c.read(saglikDeposuProvider).ayarYaz(const SaglikAyari());
-      expect(await sor(c), isNot(contains('6 sa 41 dk')));
+      await sor(c, 'İki');
+      final hepsi = jsonEncode(tr.istekler.last);
+      expect(hepsi, isNot(contains('6 sa 41 dk')));
+      expect(hepsi, contains('Yapılacaklara ekledim: test'));
+    });
+
+    test('yarım kalan istek, paylaşım kapatıldıysa yeniden gitmez', () async {
+      final c = kap([
+        coachModelProvider.overrideWithValue(
+            ClaudeCoachModel(client: ClaudeClient(transport: tr), anahtar: () async => const ApiKey('sk-ant-x'), bekle: (_) async {})),
+      ]);
+      await c.read(saglikDeposuProvider).ayarYaz(const SaglikAyari(uyku: true));
+      tr.kop = true;
+      await sor(c);
+      expect(c.read(kocSohbetDenetleyiciProvider).yenidenDenenir, isTrue);
+      final once = tr.istekler.length;
+      tr.kop = false;
+      await c.read(saglikDeposuProvider).ayarYaz(const SaglikAyari());
+      await c.read(kocSohbetDenetleyiciProvider.notifier).yenidenDene();
+      expect(tr.istekler, hasLength(once));
+    });
+
+    test('kısa uyku bildirimi metin çeşitlendirmeye (Claude) verilmez', () async {
+      final c = kap();
+      await db.customInsert(
+          "INSERT INTO koc_bildirimler (id, bildirim_no, sablon, metin, zaman, durum) VALUES ('u1', 5200, 'uyku_kisa', 'KISA-UYKU', ${DateTime(2026, 3, 11, 9).millisecondsSinceEpoch ~/ 1000}, 'gonderildi')");
+      final g = await c.read(kocBildirimServisiProvider).cesitGirdisi();
+      expect([...g.plan, ...g.gonderilen], isNot(contains('KISA-UYKU')));
     });
   });
 
@@ -317,7 +359,7 @@ void main() {
       await t.tap(find.byKey(const Key('saglik-kaydet')));
       await bekle(t);
       expect(find.textContaining('6 sa 10 dk'), findsOneWidget);
-      expect(find.textContaining('elle düzeltildi'), findsWidgets);
+      expect(find.textContaining('elle düzeltildi'), findsOneWidget); // stres ekran görüntüsünden kalır
       await kapat(t);
     });
 

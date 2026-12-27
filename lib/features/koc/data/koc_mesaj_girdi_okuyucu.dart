@@ -106,11 +106,11 @@ class KocMesajGirdiOkuyucu {
   /// Dün geceki uyku (bugün uyanılan gün): önce sağlık günlüğü, yoksa Anlık "yattım/kalktım".
   Future<int?> _dunUyku(DateTime simdi) async {
     final s = await _q(
-      'SELECT uyku_toplam_dk AS dk FROM saglik_gunluk WHERE gun = ? AND uyku_toplam_dk > 0 ORDER BY $saglikKaynakSirasiSql LIMIT 1',
+      'SELECT uyku_toplam_dk AS dk FROM saglik_gunluk WHERE gun = ? AND uyku_toplam_dk IS NOT NULL ORDER BY $saglikKaynakSirasiSql LIMIT 1',
       [Variable.withString(gunAnahtari(simdi))],
     );
     final dk = s.firstOrNull?.data['dk'];
-    if (dk != null) return _i(dk);
+    if (_i(dk) > 0) return _i(dk);
 
     final gun = gunBasi(simdi);
     final dun = gun.subtract(const Duration(hours: 12));

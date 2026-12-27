@@ -692,7 +692,7 @@ class KocAracYurutucu {
     if (gun == null) throw ArgumentError('gun YYYY-AA-GG olmalı.');
     final yas = gunFarki(gun, _clock());
     if (yas < 0) throw ArgumentError('gun gelecekte olamaz; görüntüdeki tarihe yeniden bak.');
-    if (yas > 60) throw ArgumentError('gun 60 günden eski; tarihi öğrenciye sor.');
+    if (yas > enEskiEkranGunu) throw ArgumentError('gun $enEskiEkranGunu günden eski; tarihi öğrenciye sor.');
 
     final uykuM = _sOrNull(g, 'uyku');
     final uyku = uykuM == null ? null : sureCoz(uykuM);
@@ -723,7 +723,8 @@ class KocAracYurutucu {
     final k = SaglikGunu(gun: gunMetni(gun), kaynak: healthSourceScreenshot, uykuDk: uyku, uykuBas: bas, uykuBit: bit, stresOrt: ort, stresMaks: maks);
     await saglik.ekrandanYaz(k);
     final okunan = [if (k.uykuVar) 'uyku ${uykuMetni(k)}', if (k.stresVar) 'stres ${stresMetni(k)}'].join(', ');
-    final elle = (await saglik.son(gun: 62)).any((x) => x.gun == k.gun && x.kaynak == healthSourceManual);
+    final elle = (await saglik.son(gun: enEskiEkranGunu + 1)).any((x) =>
+        x.gun == k.gun && x.kaynak == healthSourceManual && ((k.uykuVar && x.uykuVar) || (k.stresVar && x.stresVar)));
     return KocAracCevabi('Kaydedildi: ${k.gun} $okunan.${elle ? ' Bu günü öğrenci elle düzeltmişti; onun değeri geçerli kalır.' : ''}',
         ozet: '$saglikIslemOneki${saglikGunAdi(k.gun)}, $okunan');
   }

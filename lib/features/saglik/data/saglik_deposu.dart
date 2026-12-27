@@ -55,21 +55,44 @@ class SaglikDeposu {
         uykuBitis: Value(g.uykuBit?.millisecondsSinceEpoch),
       );
 
-  static SaglikGunlukCompanion _stres(SaglikGunlukCompanion c, SaglikGunu g) =>
-      c.copyWith(stresOrtalama: Value(g.stresOrt), stresMaks: Value(g.stresMaks));
-
-  /// Ekran görüntüsünden okunan gün. Görüntüde olmayan tür (uyku ya da stres) eskisi gibi kalır.
-  Future<void> ekrandanYaz(SaglikGunu g) {
-    var c = g.uykuVar ? _uyku(g) : const SaglikGunlukCompanion();
-    if (g.stresVar) c = _stres(c, g);
-    return _db.transaction(() => _yaz(g.gun, healthSourceScreenshot, c));
-  }
-
-  /// Öğrencinin elle düzelttiği gün: verdiği değerler öbür kaynakların önüne geçer.
-  Future<void> duzelt(String gun, {int? uykuDk, double? stresOrt}) => _db.transaction(() async {
-        final g = SaglikGunu(gun: gun, kaynak: healthSourceManual, uykuDk: uykuDk, stresOrt: stresOrt);
-        await _yaz(gun, healthSourceManual, _stres(_uyku(g), g));
+  /// Ekran görüntüsünden okunan gün. Görüntüde olmayan değer eskisi gibi kalır; yeni okunanla
+  /// tutmayan eski yatma saati ve en yüksek stres düşer.
+  Future<void> ekrandanYaz(SaglikGunu g) => _db.transaction(() async {
+        final eski = await _satir(g.gun, healthSourceScreenshot);
+        var c = const SaglikGunlukCompanion();
+        if (g.uykuVar && (g.uykuBas != null || eski?.uykuToplamDk != g.uykuDk)) c = _uyku(g);
+        if (g.stresVar) {
+          final ort = g.stresOrt ?? eski?.stresOrtalama, maks = g.stresMaks ?? eski?.stresMaks;
+          final tutar = ort == null || maks == null || maks >= ort;
+          c = c.copyWith(stresOrtalama: Value(tutar ? ort : g.stresOrt), stresMaks: Value(tutar ? maks : g.stresMaks));
+        }
+        await _yaz(g.gun, healthSourceScreenshot, c);
+        // Boşalttığı günün görüntüsünü yeniden attıysa "yok" işareti kalkar, yoksa okunan hiç görünmez.
+        final elle = await _satir(g.gun, healthSourceManual);
+        final uykuAc = g.uykuVar && elle?.uykuToplamDk == 0, stresAc = g.stresVar && elle?.stresOrtalama == 0;
+        if (uykuAc || stresAc) {
+          await _yaz(
+            g.gun,
+            healthSourceManual,
+            SaglikGunlukCompanion(
+              uykuToplamDk: uykuAc ? const Value(null) : const Value.absent(),
+              stresOrtalama: stresAc ? const Value(null) : const Value.absent(),
+            ),
+          );
+        }
       });
+
+  /// Öğrencinin elle düzelttiği değerler öbür kaynakların önüne geçer. Verilmeyen (null) değere
+  /// dokunulmaz; 0 "bu gün için yok" demektir.
+  Future<void> duzelt(String gun, {int? uykuDk, double? stresOrt, double? stresMaks}) => _db.transaction(() => _yaz(
+        gun,
+        healthSourceManual,
+        SaglikGunlukCompanion(
+          uykuToplamDk: uykuDk == null ? const Value.absent() : Value(uykuDk),
+          stresOrtalama: stresOrt == null ? const Value.absent() : Value(stresOrt),
+          stresMaks: stresOrt == null ? const Value.absent() : Value(stresMaks),
+        ),
+      ));
 
   /// Health Connect okuması [bas]–[bit] günlerinin AYNASIDIR: okunan türde artık olmayan kayıt da
   /// boşalır. Okunmayan tür (izin yok) olduğu gibi kalır.
@@ -98,7 +121,8 @@ class SaglikDeposu {
 
   Future<List<SaglikGunu>> son({int gun = 7}) async => [for (final r in await _sorgu(gun).get()) _gun(r)];
 
-  Stream<List<SaglikGunu>> izle({int gun = 30}) => _sorgu(gun).watch().map((l) => [for (final r in l) _gun(r)]);
+  /// Koçun yazabildiği en eski günü de kapsar (`enEskiEkranGunu`): yazılan her gün düzeltilebilir.
+  Stream<List<SaglikGunu>> izle({int gun = enEskiEkranGunu + 1}) => _sorgu(gun).watch().map((l) => [for (final r in l) _gun(r)]);
 
   /// O günün elle ve ekran görüntüsünden girilen kaydını siler (Health Connect satırı kalır).
   Future<void> gunuSil(String gun) =>

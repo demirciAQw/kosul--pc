@@ -28,6 +28,9 @@ class SaglikAyari {
 
   SaglikAyari copyWith({bool? uyku, bool? hareket}) => SaglikAyari(uyku: uyku ?? this.uyku, hareket: hareket ?? this.hareket);
 
+  /// Açık türlerin adları.
+  Set<String> get acik => {if (uyku) 'uyku', if (hareket) 'hareket'};
+
   String toJson() => jsonEncode({'uyku': uyku, 'hareket': hareket});
 
   static SaglikAyari ayristir(String? s) {
@@ -60,6 +63,8 @@ class SaglikGunu {
   /// YYYY-AA-GG.
   final String gun;
   final String kaynak;
+
+  /// Elle düzeltmede 0 = "bu gün için yok" (yanlış değeri kaldırır). [stresOrt] için de böyle.
   final int? uykuDk;
   final DateTime? uykuBas;
   final DateTime? uykuBit;
@@ -74,7 +79,7 @@ class SaglikGunu {
   final String? egzersiz;
 
   bool get uykuVar => (uykuDk ?? 0) > 0;
-  bool get stresVar => stresOrt != null || stresMaks != null;
+  bool get stresVar => (stresOrt ?? 0) > 0 || (stresMaks ?? 0) > 0;
   bool get hareketVar => adim != null || egzersizDk != null;
 }
 
@@ -102,25 +107,27 @@ String saglikKaynakAdi(String kaynak) => switch (kaynak) {
       _ => kaynak,
     };
 
-/// Yeniden eskiye, gün başına tek satır.
+/// Yeniden eskiye, gün başına tek satır. Hiç geçerli değeri kalmayan gün listelenmez.
 List<SaglikSecim> saglikSec(Iterable<SaglikGunu> kayitlar) {
   final gunler = <String, List<SaglikGunu>>{};
   for (final k in kayitlar) {
     (gunler[k.gun] ??= []).add(k);
   }
   final anahtarlar = gunler.keys.toList()..sort((a, b) => b.compareTo(a));
-  return [
-    for (final g in anahtarlar)
-      () {
-        final l = gunler[g]!..sort((a, b) => saglikKaynakSirasi(a.kaynak).compareTo(saglikKaynakSirasi(b.kaynak)));
-        return SaglikSecim(
-          gun: g,
-          uyku: l.where((k) => k.uykuVar).firstOrNull,
-          stres: l.where((k) => k.stresVar).firstOrNull,
-          hareket: l.where((k) => k.hareketVar).firstOrNull,
-        );
-      }(),
-  ];
+  final out = <SaglikSecim>[];
+  for (final g in anahtarlar) {
+    final l = gunler[g]!..sort((a, b) => saglikKaynakSirasi(a.kaynak).compareTo(saglikKaynakSirasi(b.kaynak)));
+    final uyku = l.where((k) => k.uykuDk != null).firstOrNull;
+    final stres = l.where((k) => k.stresOrt != null || k.stresMaks != null).firstOrNull;
+    final s = SaglikSecim(
+      gun: g,
+      uyku: uyku?.uykuVar ?? false ? uyku : null,
+      stres: stres?.stresVar ?? false ? stres : null,
+      hareket: l.where((k) => k.hareketVar).firstOrNull,
+    );
+    if (s.uyku != null || s.stres != null || s.hareket != null) out.add(s);
+  }
+  return out;
 }
 
 String _iki(int n) => n.toString().padLeft(2, '0');
@@ -145,6 +152,9 @@ int? sureCoz(String s) {
   final dk = int.parse(m[2]!);
   return dk > 59 ? null : int.parse(m[1]!) * 60 + dk;
 }
+
+/// Koç bundan eski bir günün ekran görüntüsünü yazmaz (gün).
+const enEskiEkranGunu = 60;
 
 /// Bir gecelik uyku için kabul edilen süre (dakika).
 const enAzUykuDk = 10, enCokUykuDk = 20 * 60;
@@ -228,29 +238,58 @@ class HamEgzersiz {
 
 bool huaweiPaketi(String paket) => paket.startsWith('com.huawei.') || paket.startsWith('com.hihonor.');
 
+/// Akşam bu saatten sonra biten uyku ertesi güne aittir (erken yatıp gece bölünen uyku).
+const _geceBaslangici = 20;
+
+/// Bölünmüş gece: araları bu kadar kısa olan parçalar tek uykudur; daha uzağı şekerlemedir.
+const _enUzunBolunme = Duration(minutes: 90);
+
+String _uykuGunu(DateTime bit) {
+  final l = bit.toLocal();
+  return saglikGunAnahtari(l.hour >= _geceBaslangici ? DateTime(l.year, l.month, l.day + 1) : l);
+}
+
+/// En uzun parça ve ona bitişik olanlar. Üst üste binen kayıtlardan uzunu sayılır; şekerleme girmez.
+({int dk, DateTime bas, DateTime bit}) _gece(List<HamUyku> kayitlar) {
+  final l = kayitlar.toList()..sort((a, b) => b.dk.compareTo(a.dk));
+  var bas = l.first.bas, bit = l.first.bit, dk = l.first.dk;
+  final kalan = l.sublist(1);
+  for (var degisti = true; degisti;) {
+    degisti = false;
+    for (final u in kalan.toList()) {
+      if (u.bas.isBefore(bit) && bas.isBefore(u.bit)) {
+        kalan.remove(u);
+        continue;
+      }
+      final ara = u.bit.isAfter(bas) ? u.bas.difference(bit) : bas.difference(u.bit);
+      if (ara > _enUzunBolunme) continue;
+      kalan.remove(u);
+      dk += u.dk;
+      if (u.bas.isBefore(bas)) bas = u.bas;
+      if (u.bit.isAfter(bit)) bit = u.bit;
+      degisti = true;
+    }
+  }
+  return (dk: dk, bas: bas, bit: bit);
+}
+
 /// Ham kayıtlardan gün satırları (kaynak: Health Connect). Aynı geceyi iki uygulama yazmışsa tek
-/// uygulamanınki alınır: Huawei varsa o, yoksa toplamı en uzun olan.
+/// uygulamanınki alınır: Huawei varsa o, yoksa en uzun olan.
 List<SaglikGunu> saglikGunleri({List<HamUyku> uyku = const [], List<(String gun, int adim)> adim = const [], List<HamEgzersiz> egzersiz = const []}) {
   final uykular = <String, Map<String, List<HamUyku>>>{};
   for (final u in uyku) {
     if (u.dk < enAzUykuDk || u.dk > enCokUykuDk || !u.bit.isAfter(u.bas)) continue;
-    ((uykular[saglikGunAnahtari(u.bit)] ??= {})[u.paket] ??= []).add(u);
+    ((uykular[_uykuGunu(u.bit)] ??= {})[u.paket] ??= []).add(u);
   }
   final gunUyku = <String, ({int dk, DateTime bas, DateTime bit})>{};
   for (final e in uykular.entries) {
     ({int dk, DateTime bas, DateTime bit})? secilen;
     var huawei = false;
     for (final p in e.value.entries) {
-      // Aynı uygulamanın üst üste binen kayıtlarından uzunu sayılır.
-      final l = p.value.toList()..sort((a, b) => b.dk.compareTo(a.dk));
-      final alinan = <HamUyku>[];
-      for (final u in l) {
-        if (!alinan.any((x) => u.bas.isBefore(x.bit) && x.bas.isBefore(u.bit))) alinan.add(u);
-      }
-      final toplam = alinan.fold<int>(0, (t, u) => t + u.dk);
+      final gece = _gece(p.value);
       final h = huaweiPaketi(p.key);
-      if (secilen == null || (h && !huawei) || (h == huawei && toplam > secilen.dk)) {
-        secilen = (dk: toplam, bas: alinan.first.bas, bit: alinan.first.bit);
+      if (secilen == null || (h && !huawei) || (h == huawei && gece.dk > secilen.dk)) {
+        secilen = gece;
         huawei = h;
       }
     }

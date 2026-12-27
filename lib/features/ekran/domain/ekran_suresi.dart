@@ -129,9 +129,10 @@ String _saat(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toS
 String ekranSureMetni(int dk) => dk < 60 ? '$dk dk' : dk % 60 == 0 ? '${dk ~/ 60} sa' : '${dk ~/ 60} sa ${dk % 60} dk';
 
 /// Bir günün toplamı: "27.12 (00:00–11:46, gün sürüyor): 1 sa 52 dk; Instagram 45 dk, …"
-String _gunSatiri(EkranOlcumu o, int uygulama) {
-  final bitti = o.bit.hour == 0 && o.bit.minute == 0;
-  return '- ${o.bas.day}.${o.bas.month}${bitti ? '' : ' (00:00–${_saat(o.bit)}, gün sürüyor)'}: ${ekranSureMetni(o.toplamDk)}'
+String _gunSatiri(EkranOlcumu o, int uygulama, DateTime simdi) {
+  final bitti = !o.bit.isBefore(DateTime(o.bas.year, o.bas.month, o.bas.day + 1));
+  final bugun = o.bas.year == simdi.year && o.bas.month == simdi.month && o.bas.day == simdi.day;
+  return '- ${o.bas.day}.${o.bas.month}${bitti ? '' : ' (${bugun ? '00:00–${_saat(o.bit)}, gün sürüyor' : 'yalnız ${_saat(o.bit)} saatine kadar ölçüldü'})'}: ${ekranSureMetni(o.toplamDk)}'
       '${o.uygulamalar.isEmpty ? '' : '; ${o.uygulamalar.take(uygulama).map((u) => '${u.ad} ${ekranSureMetni(u.dk)}').join(', ')}'}';
 }
 
@@ -143,14 +144,14 @@ const ekranOlcumYokMetni = 'İzin açık ama telefon henüz kullanım kaydı ver
 
 /// Koç bağlamı: günlerin toplamı (en çok 7), sonra etüt ve oturum ölçümleri (en çok [sinir]).
 /// Ölçüm yoksa boş metin.
-String ekranOzeti(List<EkranOlcumu> l, {int sinir = 8}) {
+String ekranOzeti(List<EkranOlcumu> l, {required DateTime simdi, int sinir = 8}) {
   if (l.isEmpty) return '';
   final hepsi = l.toList()..sort((a, b) => b.bas.compareTo(a.bas));
   final gunler = [for (final o in hepsi) if (o.baglam == 'gun') o];
   final s = [for (final o in hepsi) if (o.baglam != 'gun') o];
   return [
     if (gunler.isNotEmpty) 'Gün toplamı ve en çok kullanılan uygulamalar (Koçum ve ana ekran hariç):',
-    for (final (i, o) in gunler.take(7).indexed) _gunSatiri(o, i < 2 ? 10 : 4),
+    for (final (i, o) in gunler.take(7).indexed) _gunSatiri(o, i < 2 ? 10 : 4, simdi),
     if (gunler.isNotEmpty && s.isNotEmpty) 'Etüt ve oturum sırasında:',
     for (final o in s.take(sinir))
       '- ${o.baglam == 'etut' ? 'Etüt' : 'Oturum'} ${o.bas.day}.${o.bas.month} ${_saat(o.bas)}–${_saat(o.bit)} '

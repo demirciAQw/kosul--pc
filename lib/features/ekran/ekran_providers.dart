@@ -23,7 +23,8 @@ final ekranSuresiniOlcProvider = Provider<Future<void> Function()>((ref) => () a
         if (!await kaynak.izinVarMi()) return;
         final depo = ref.read(ekranSuresiDeposuProvider);
         final simdi = ref.read(clockProvider)();
-        for (final a in gunAraliklari(simdi: simdi, olculen: await depo.gunler())) {
+        // Bugün önce: süre dolarsa eksik kalan eski gün olsun.
+        for (final a in gunAraliklari(simdi: simdi, olculen: await depo.gunler()).reversed) {
           final l = await kaynak.kullanim(a.bas, a.bit);
           if (l == null) return;
           // Boş geçmiş gün "kullanılmadı" değil, "kaydı kalmamış" demektir.
@@ -56,7 +57,7 @@ Future<String> kocEkranOzeti(Ref ref) async {
   final metin = ekranOzeti([
     for (final o in await ref.read(ekranSuresiDeposuProvider).son(baslangic: DateTime(simdi.year, simdi.month, simdi.day - 6)))
       if (o.baglam == 'gun' || !o.bas.isBefore(yakin)) o,
-  ]);
+  ], simdi: simdi);
   return metin.isEmpty && kaynak.destekleniyor ? ekranOlcumYokMetni : metin;
 }
 
