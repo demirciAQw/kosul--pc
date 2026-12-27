@@ -66,6 +66,14 @@ class KocMesajAyarlariKarti extends ConsumerWidget {
             value: a.acik,
             onChanged: (v) => _ac(context, ref, a, v),
           ),
+          SwitchListTile(
+            key: const Key('koc-rapor-ac'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Günün raporu'),
+            subtitle: const Text('Uygulamayı o gün ilk açtığında ve okuldan geldiğinde: ödevler, çalışma saatleri, uzun vadeli görevler. Telefonda hazırlanır, token harcamaz.'),
+            value: a.rapor,
+            onChanged: (v) => _guncelle(ref, a.copyWith(rapor: v)),
+          ),
           if (a.acik) ...[
             Text('Günde en çok kaç bildirim', style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),

@@ -1,5 +1,5 @@
-/// Sesli alarmlar (saf Dart). Uygulama ya da koç alarmı HAZIRLAR ([AlarmDurumu.bekliyor]); öğrenci
-/// küçük Evet/Hayır'a basmadan çalmaz. Evet açar, Hayır siler; ikisi de telefonda olur, Claude'a
+/// Alarmlar (saf Dart). Uygulamanın ya da koçun KENDİ önerdiği alarm hazırlanır ([AlarmDurumu.bekliyor]);
+/// öğrenci küçük Evet/Hayır'a basmadan çalmaz. Öğrencinin "kur" dediği alarm hemen açılır. Evet açar, Hayır siler; ikisi de telefonda olur, Claude'a
 /// istek gitmez.
 library;
 
@@ -18,8 +18,24 @@ enum AlarmDurumu {
   static AlarmDurumu coz(String? a) => values.where((d) => d.anahtar == a).firstOrNull ?? AlarmDurumu.kapali;
 }
 
-/// Hazır sesler. Kayıtlar bu depoda üretildi (docs/SESLER.md); [okuma] telefonun kendi Türkçe
-/// sesiyle çalışma adını okur.
+enum AlarmTuru {
+  ders('ders', 'Ders alarmı'),
+  uyanma('uyanma', 'Uyanma alarmı'),
+  diger('diger', 'Alarm');
+
+  const AlarmTuru(this.anahtar, this.ad);
+  final String anahtar;
+  final String ad;
+  static AlarmTuru coz(String? a) => values.where((t) => t.anahtar == a).firstOrNull ?? AlarmTuru.diger;
+}
+
+/// Alarm sesi bir metin anahtarıdır: [sesYok] (varsayılan: yalnız titreşim ve flaş), [dosyaOnEki] +
+/// medya yolu (öğrencinin kendi dosyası) ya da bir [AlarmSesi] anahtarı.
+const sesYok = 'yok';
+const dosyaOnEki = 'dosya:';
+
+/// Hazır sesler (kendiliğinden hiçbiri seçili gelmez). Kayıtlar bu depoda üretildi (docs/SESLER.md);
+/// [okuma] telefonun kendi Türkçe sesiyle çalışma adını okur.
 enum AlarmSesi {
   okuma('okuma', 'Telefonun sesi: ne çalışacağını okur'),
   otur('kocum_robot_otur', 'Robot: "Otur, çalış!"'),
@@ -36,15 +52,37 @@ enum AlarmSesi {
   const AlarmSesi(this.anahtar, this.ad);
   final String anahtar;
   final String ad;
-  static AlarmSesi coz(String? a, [AlarmSesi yok = AlarmSesi.otur]) => values.where((s) => s.anahtar == a).firstOrNull ?? yok;
+  static AlarmSesi? coz(String? a) => values.where((s) => s.anahtar == a).firstOrNull;
 }
 
-/// Alarmın sesi ve hatırlatma bildirimlerinin saati (`app_meta` `alarm.ayar`, cihaza özel).
+/// Bilinmeyen anahtar sessiz sayılır.
+String sesCoz(Object? a) => a is String && (a.startsWith(dosyaOnEki) || AlarmSesi.coz(a) != null) ? a : sesYok;
+
+/// Öğrencinin eklediği ses dosyası: medya köküne göre yol ve özgün adı.
+typedef AlarmSesDosyasi = ({String yol, String ad});
+
+String sesAdi(String ses, List<AlarmSesDosyasi> dosyalar) {
+  if (ses.startsWith(dosyaOnEki)) {
+    final y = ses.substring(dosyaOnEki.length);
+    return dosyalar.where((d) => d.yol == y).firstOrNull?.ad ?? 'Dosya bulunamadı';
+  }
+  return AlarmSesi.coz(ses)?.ad ?? 'Ses yok: titrer, flaş yakar';
+}
+
+/// Uyanma alarmı bu kadar, öbürleri [AlarmAyarlari.sureSn] kadar sürer.
+const uyanmaSureSn = 300;
+
+/// Varsayılan uyanma alarmının satır kimliği: silinmez, yalnız kapatılır. Sesi, kendi sesi olmayan
+/// öbür uyanma alarmlarının da sesidir.
+const uyanmaAlarmId = 'alarm-uyanma';
+
+/// Alarmların nasıl çalacağı ve hatırlatma bildirimlerinin saati (`app_meta` `alarm.ayar`, cihaza özel).
 class AlarmAyarlari {
   const AlarmAyarlari({
-    this.ses = AlarmSesi.otur,
+    this.dersAcik = true,
+    this.ses = sesYok,
     this.titresim = true,
-    this.sesli = true,
+    this.flas = true,
     this.sessizdeCal = false,
     this.onceDk = 5,
     this.sureSn = 45,
@@ -52,13 +90,18 @@ class AlarmAyarlari {
     this.hatirlat = true,
     this.odevDk = 18 * 60,
   });
-  final AlarmSesi ses;
+
+  /// Ders alarmı: kapalıyken çalışma saatleri için alarm hazırlanmaz ve çalmaz, yalnız bildirim gelir.
+  final bool dersAcik;
+
+  /// Ders alarmının (ve kendi sesi olmayan öbür alarmların) sesi.
+  final String ses;
   final bool titresim;
 
-  /// Kapalıyken alarm yalnız titrer.
-  final bool sesli;
+  /// Kamera flaşı yanıp söner.
+  final bool flas;
 
-  /// Telefon sessizdeyken de ses çıkar.
+  /// Telefon sessizdeyken de ses çıkar. Uyanma alarmının seçilmiş sesi buna bakmadan çalar.
   final bool sessizdeCal;
 
   /// Çalışma saatinden kaç dakika önce.
@@ -78,10 +121,11 @@ class AlarmAyarlari {
 
   bool susuyor(DateTime t) => susBitis != null && t.isBefore(susBitis!);
 
-  AlarmAyarlari copyWith({AlarmSesi? ses, bool? titresim, bool? sesli, bool? sessizdeCal, int? onceDk, int? sureSn, DateTime? Function()? susBitis, bool? hatirlat, int? odevDk}) => AlarmAyarlari(
+  AlarmAyarlari copyWith({bool? dersAcik, String? ses, bool? titresim, bool? flas, bool? sessizdeCal, int? onceDk, int? sureSn, DateTime? Function()? susBitis, bool? hatirlat, int? odevDk}) => AlarmAyarlari(
+        dersAcik: dersAcik ?? this.dersAcik,
         ses: ses ?? this.ses,
         titresim: titresim ?? this.titresim,
-        sesli: sesli ?? this.sesli,
+        flas: flas ?? this.flas,
         sessizdeCal: sessizdeCal ?? this.sessizdeCal,
         onceDk: onceDk ?? this.onceDk,
         sureSn: sureSn ?? this.sureSn,
@@ -90,10 +134,15 @@ class AlarmAyarlari {
         odevDk: odevDk ?? this.odevDk,
       );
 
+  /// 2: ses seçilmeden sessizdir. 1 (10.5) robot sesini kendiliğinden seçiyordu; o seçim taşınmaz.
+  static const _surum = 2;
+
   String toJson() => jsonEncode({
-        'ses': ses.anahtar,
+        'v': _surum,
+        'ders': dersAcik,
+        'ses': ses,
         'titresim': titresim,
-        'sesli': sesli,
+        'flas': flas,
         'sessizde': sessizdeCal,
         'once': onceDk,
         'sure': sureSn,
@@ -110,9 +159,10 @@ class AlarmAyarlari {
       if (j is! Map) return d;
       int say(Object? v, int yok, int enAz, int enCok) => v is num ? v.toInt().clamp(enAz, enCok) : yok;
       return AlarmAyarlari(
-        ses: AlarmSesi.coz(j['ses'] as String?),
+        dersAcik: j['ders'] != false,
+        ses: j['v'] == _surum ? sesCoz(j['ses']) : sesYok,
         titresim: j['titresim'] != false,
-        sesli: j['sesli'] != false,
+        flas: j['flas'] != false,
         sessizdeCal: j['sessizde'] == true,
         onceDk: say(j['once'], d.onceDk, 0, 60),
         sureSn: say(j['sure'], d.sureSn, 10, 120),
@@ -127,7 +177,18 @@ class AlarmAyarlari {
 }
 
 class Alarm {
-  const Alarm({required this.id, this.anahtar, this.zaman, this.gunler = 0, this.dk = 0, this.metin = '', this.ses, this.durum = AlarmDurumu.bekliyor, this.kaynak = 'ben'});
+  const Alarm({
+    required this.id,
+    this.anahtar,
+    this.zaman,
+    this.gunler = 0,
+    this.dk = 0,
+    this.metin = '',
+    this.ses,
+    this.durum = AlarmDurumu.bekliyor,
+    this.kaynak = 'ben',
+    AlarmTuru tur = AlarmTuru.diger,
+  }) : tur = anahtar != null ? AlarmTuru.ders : tur;
   final String id;
 
   /// `etut:<takvimId>` | `plan:<planId>` | null (kendi saati var).
@@ -136,22 +197,36 @@ class Alarm {
   final int gunler;
   final int dk;
   final String metin;
-  final AlarmSesi? ses;
+
+  /// Kendi sesi; null: türünün sesi ([alarmSesi]).
+  final String? ses;
   final AlarmDurumu durum;
   final String kaynak;
+
+  /// Çalışma saatine bağlı alarm hep ders alarmıdır.
+  final AlarmTuru tur;
 }
+
+/// Alarmın çalacağı ses: kendi sesi, yoksa uyanma alarmında varsayılan uyanma alarmının, öbürlerinde
+/// ders alarmının sesi.
+String alarmSesi(Alarm a, Iterable<Alarm> hepsi, AlarmAyarlari ayar) =>
+    a.ses ?? (a.tur == AlarmTuru.uyanma ? hepsi.where((x) => x.id == uyanmaAlarmId).firstOrNull?.ses ?? sesYok : ayar.ses);
 
 /// Kurulacak tek bir çalış.
 class AlarmCalisi {
-  const AlarmCalisi({required this.zaman, required this.alarmId, required this.baslik, required this.metin, required this.ses, this.bas});
+  const AlarmCalisi({required this.zaman, required this.alarmId, required this.baslik, required this.metin, required this.ses, this.bas, this.tur = AlarmTuru.ders, this.sureSn = 45});
   final DateTime zaman;
   final String alarmId;
   final String baslik;
   final String metin;
-  final AlarmSesi ses;
+  final String ses;
 
   /// Çalışma saatinin başlangıcı: o ana kadar oturum başladıysa alarm çalmaz.
   final DateTime? bas;
+  final AlarmTuru tur;
+  final int sureSn;
+
+  AlarmCalisi sesle(String s) => AlarmCalisi(zaman: zaman, alarmId: alarmId, baslik: baslik, metin: metin, ses: s, bas: bas, tur: tur, sureSn: sureSn);
 }
 
 /// Bir çalışma saatinin alarm anahtarı: etütte haftalık (her gün için aynı), tek çalışmada kendisi.
@@ -167,7 +242,8 @@ List<AlarmCalisi> alarmCalislari({
   required AlarmAyarlari ayar,
   int gun = 14,
 }) {
-  final acik = [for (final a in alarmlar) if (a.durum == AlarmDurumu.acik) a];
+  final hepsi = alarmlar.toList();
+  final acik = [for (final a in hepsi) if (a.durum == AlarmDurumu.acik && (a.anahtar == null || ayar.dersAcik)) a];
   if (acik.isEmpty) return const [];
   final saatler = calismaSaatleri(takvim, planlar, DateTime(simdi.year, simdi.month, simdi.day), gunSayisi: gun);
   final out = <AlarmCalisi>[];
@@ -176,7 +252,16 @@ List<AlarmCalisi> alarmCalislari({
   }
 
   for (final a in acik) {
-    final ses = a.ses ?? ayar.ses;
+    final ses = alarmSesi(a, hepsi, ayar);
+    AlarmCalisi kendi(DateTime t) => AlarmCalisi(
+          zaman: t,
+          alarmId: a.id,
+          baslik: a.tur.ad,
+          metin: a.metin.isEmpty ? saatMetni(t.hour * 60 + t.minute) : a.metin,
+          ses: ses,
+          tur: a.tur,
+          sureSn: a.tur == AlarmTuru.uyanma ? uyanmaSureSn : ayar.sureSn,
+        );
     if (a.anahtar case final anahtar?) {
       for (final c in saatler) {
         if (alarmAnahtari(c) != anahtar || c.durum != PlanDurumu.planli) continue;
@@ -187,28 +272,34 @@ List<AlarmCalisi> alarmCalislari({
           metin: c.ne.isEmpty ? 'Ne çalışacağına karar ver ve otur.' : c.ne,
           ses: ses,
           bas: c.bas,
+          sureSn: ayar.sureSn,
         ));
       }
     } else if (a.zaman != null) {
-      ekle(AlarmCalisi(zaman: a.zaman!, alarmId: a.id, baslik: 'Alarm', metin: a.metin.isEmpty ? 'Kurduğun alarm.' : a.metin, ses: ses));
+      ekle(kendi(a.zaman!));
     } else {
       for (var i = 0; i < gun; i++) {
         final g = DateTime(simdi.year, simdi.month, simdi.day + i, a.dk ~/ 60, a.dk % 60);
         if (a.gunler & (1 << (g.weekday - 1)) == 0) continue;
-        ekle(AlarmCalisi(zaman: g, alarmId: a.id, baslik: 'Alarm', metin: a.metin.isEmpty ? 'Kurduğun alarm.' : a.metin, ses: ses));
+        ekle(kendi(g));
       }
     }
   }
-  // Aynı dakikaya düşenler tek kez çalar.
+  // Aynı dakikaya düşenler tek kez çalar; uyanma alarmı öbürüne yenilmez.
   final gorulen = <int>{};
-  return (out..sort((x, y) => x.zaman.compareTo(y.zaman))).where((c) => gorulen.add(c.zaman.millisecondsSinceEpoch ~/ 60000)).toList();
+  int oncelik(AlarmCalisi c) => (c.tur == AlarmTuru.uyanma ? 0 : 2) + (c.ses == sesYok ? 1 : 0);
+  return (out
+        ..sort((x, y) {
+          final z = (x.zaman.millisecondsSinceEpoch ~/ 60000).compareTo(y.zaman.millisecondsSinceEpoch ~/ 60000);
+          return z != 0 ? z : oncelik(x).compareTo(oncelik(y));
+        })).where((c) => gorulen.add(c.zaman.millisecondsSinceEpoch ~/ 60000)).toList();
 }
 
 /// Çalışma saatinden önceki bildirimler: (zaman, başlık, metin). Alarmı açık olan saat hariç
 /// (alarm zaten bildirim gösterir).
 List<(DateTime, String, String)> calismaHatirlatmalari({required Iterable<CalismaSaati> saatler, required Iterable<Alarm> alarmlar, required DateTime simdi, required AlarmAyarlari ayar}) {
   if (!ayar.hatirlat) return const [];
-  final alarmli = {for (final a in alarmlar) if (a.durum == AlarmDurumu.acik && a.anahtar != null) a.anahtar!};
+  final alarmli = {if (ayar.dersAcik) for (final a in alarmlar) if (a.durum == AlarmDurumu.acik && a.anahtar != null) a.anahtar!};
   return [
     for (final c in saatler)
       if (c.durum == PlanDurumu.planli && (ayar.susuyor(c.bas) || !alarmli.contains(alarmAnahtari(c))))
@@ -233,7 +324,7 @@ String? alarmMetni(Alarm a, Iterable<TakvimKalemi> takvim, Iterable<OturumPlani>
   final k = a.anahtar;
   if (k == null) {
     final z = a.zaman;
-    final ne = a.metin.isEmpty ? '' : ' ${a.metin}';
+    final ne = a.metin.isNotEmpty ? ' ${a.metin}' : (a.tur == AlarmTuru.uyanma ? ' uyanma' : '');
     return z != null ? '${gunSaat(gunAnahtariYaz(z), z.hour * 60 + z.minute)}$ne' : '${gunlerMetni(a.gunler)} ${saatMetni(a.dk)}$ne';
   }
   if (k.startsWith('etut:')) {

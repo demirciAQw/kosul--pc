@@ -7,14 +7,17 @@ import '../../core/utils/formatters.dart';
 import '../../core/di/core_providers.dart';
 import '../alarm/alarm_providers.dart';
 import '../alarm/presentation/alarm_onay.dart';
+import '../alarm/presentation/alarmlar_karti.dart';
 import '../anlik/presentation/sleep_card.dart';
 import '../koc/domain/koc_istek.dart';
 import '../koc/koc_providers.dart';
+import '../koc/presentation/gun_raporu_karti.dart';
 import '../koc/presentation/koc_soruyor.dart';
 import '../takvim/domain/calisma_saatleri.dart';
 import '../takvim/domain/takvim.dart';
 import '../takvim/presentation/calisma_duzenle.dart';
 import '../takvim/takvim_providers.dart';
+import '../uzun/presentation/uzun_gorevler_karti.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
 import '../yapilacaklar/presentation/yapilacak_duzenle.dart';
 import '../yapilacaklar/presentation/yapilacak_satiri.dart';
@@ -28,7 +31,8 @@ import '../study_session/study_session_providers.dart';
 import '../../app/palette.dart';
 import '../../app/widgets/tone_icon.dart';
 
-/// Bugün: oturum kartı en üstte, sonra bugünün takvimi ve yapılacaklar; en altta "Koça yaz".
+/// Bugün: günün raporu ve oturum kartı üstte, sonra takvim, yapılacaklar, uzun vadeli görevler ve
+/// alarmlar; en altta "Koça yaz".
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -84,6 +88,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         actions: [
           IconButton(
+            key: const Key('bugun-alarmlar'),
+            tooltip: 'Alarmlar',
+            onPressed: () => context.push(AppRoutes.alarmlar),
+            icon: const Icon(Icons.alarm_rounded),
+          ),
+          IconButton(
             tooltip: 'Eksiklerini doldur',
             onPressed: pending.isEmpty ? null : () => _openPending(context, pending),
             icon: Badge.count(
@@ -111,6 +121,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               children: [
                 const _BildirimKapaliKarti(),
+                const GunRaporuKarti(),
                 const KocSoruyorKarti(),
                 const AlarmOnayCubugu(),
                 if (running != null) _RunningCard(session: running) else const _StartCard(),
@@ -131,6 +142,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 _BugunTakvimKarti(simdi: now),
                 const SizedBox(height: 8),
                 const _YapilacaklarKarti(),
+                const SizedBox(height: 8),
+                const UzunGorevlerKarti(),
+                const SizedBox(height: 8),
+                const AlarmlarKarti(),
                 if (incomplete > 0) ...[
                   const SizedBox(height: 8),
                   Card(

@@ -83,10 +83,10 @@ void main() {
         oturumSorusu(BitenOturum(id: '$i', bas: _simdi, bit: _simdi, baslik: 'Türev testi', yanlis: 0, bos: 0)).metin,
         yapilacakSorusu(id: '$i', baslik: 'Kimya ödevi', odev: true).metin,
         yapilacakSorusu(id: '$i', baslik: 'Kitap al', odev: false).metin,
-        okulSorusu('2026-11-3$i', const ['Fizik', 'Kimya']).metin,
+        okulSorusu('2026-11-3$i', const ['Fizik', 'Kimya'])!.metin,
         calismaSorusu(CalismaSaati(bas: _simdi, bit: _simdi, baslik: 'Akşam etüdü', takvimId: '$i')).metin,
       ],
-      okulSorusu('g', const []).metin,
+      okulSorusu('g', const [])!.metin,
       for (final m in merakAdaylari(MerakGirdisi(simdi: _simdi, konular: [
         for (final h in KonuHali.values) KonuDurumu(ders: 'AYT Fizik', konu: 'Atışlar', hal: h, gerekce: 'x', yanlis: 4, sonIslendi: _simdi),
         const KonuDurumu(ders: 'AYT Kimya', konu: 'Gazlar', hal: KonuHali.soruYok, gerekce: 'x'),

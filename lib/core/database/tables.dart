@@ -1388,6 +1388,32 @@ class Alarmlar extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
+  /// Şema 34: ders | uyanma | diger. [anahtar]ı olan (çalışma saatine bağlı) alarm hep derstir.
+  TextColumn get tur => text().withDefault(const Constant('diger'))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Uzun vadeli görevler (şema 34, senkron): haftalar, aylar süren iş. Ödev ve günlük görevden ayrıdır
+/// (`yapilacaklar`). [adimlar]: JSON `[{"m": "metin", "b": epoch sn ya da yok}]`; sıradaki adım ilk
+/// bitmemiş olandır. [gelismeler]: JSON `[{"t": epoch sn, "m": "metin"}]`, eskiden yeniye.
+/// `durum`: suruyor | bekliyor ([bekledigi] neyi beklediği) | bitti | iptal (satır silinmez).
+@DataClassName('UzunGorevRow')
+class UzunGorevler extends Table {
+  TextColumn get id => text()();
+  TextColumn get baslik => text()();
+  TextColumn get ders => text().nullable()();
+  TextColumn get durum => text().withDefault(const Constant('suruyor'))();
+  TextColumn get bekledigi => text().withDefault(const Constant(''))();
+  DateTimeColumn get sonTarih => dateTime().nullable()();
+  TextColumn get adimlar => text().withDefault(const Constant('[]'))();
+  TextColumn get gelismeler => text().withDefault(const Constant('[]'))();
+  TextColumn get kaynak => text().withDefault(const Constant('ben'))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+  DateTimeColumn get bittiAt => dateTime().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }

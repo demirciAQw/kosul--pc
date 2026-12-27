@@ -14,6 +14,7 @@ class BildirimSagligi {
     this.arkaPlanKisitli = false,
     this.tamEkran = true,
     this.rahatsizEtme = false,
+    this.flasVar = true,
     this.zilModu = 2,
     this.alarmSesi = 1,
     this.uretici = '',
@@ -27,6 +28,9 @@ class BildirimSagligi {
   final bool arkaPlanKisitli;
   final bool tamEkran;
   final bool rahatsizEtme;
+
+  /// Telefonun kamera flaşı var mı.
+  final bool flasVar;
 
   /// 0 sessiz, 1 titreşim, 2 normal.
   final int zilModu;
@@ -58,6 +62,7 @@ class BildirimSagligi {
       arkaPlanKisitli: b('arkaPlanKisitli', false),
       tamEkran: b('tamEkran', true),
       rahatsizEtme: b('rahatsizEtme', false),
+      flasVar: b('flas', true),
       zilModu: i('zilModu', 2),
       alarmSesi: i('alarmSesi', 1),
       uretici: m['uretici'] as String? ?? '',
@@ -96,7 +101,7 @@ List<SaglikMaddesi> saglikMaddeleri(BildirimSagligi s, {bool alarmVar = false}) 
       if (s.bildirim && s.kapaliKanallar.isNotEmpty)
         SaglikMaddesi('bildirim', 'Kapalı bildirim türü var', 'Kapalı: ${s.kapaliKanallar.join(', ')}. Bildirim ayarlarından aç.', onemli: true),
       if (s.arkaPlanKisitli) const SaglikMaddesi('uygulama', 'Arka plan kısıtlı', 'Uygulama kapalıyken bildirim kurulamaz. Uygulama bilgisi > Pil > "Kısıtlanmamış" seç.', onemli: true),
-      if (!s.tamZaman) const SaglikMaddesi('tamZaman', 'Tam zamanlı alarm izni yok', 'Hatırlatmalar geç gelir, sesli alarm çalmayabilir.', onemli: true),
+      if (!s.tamZaman) const SaglikMaddesi('tamZaman', 'Tam zamanlı alarm izni yok', 'Hatırlatmalar geç gelir, alarm çalmayabilir.', onemli: true),
       if (!s.pilSerbest) const SaglikMaddesi('pil', 'Pil tasarrufu açık', 'Telefon uygulamayı uyutup bildirimi geciktirebilir. Listeden Koçum\'u bul, "Optimize etme"yi seç.'),
       if (alarmVar && !s.tamEkran) const SaglikMaddesi('tamEkran', 'Kilit ekranında alarm sayfası kapalı', 'Alarm yine çalar ama kapatmak için bildirime basman gerekir.'),
       if (alarmVar && s.alarmSesi == 0) const SaglikMaddesi('ses', 'Alarm sesi sıfırda', 'Telefonun alarm ses düzeyini yükselt.'),
@@ -124,10 +129,12 @@ class AlarmServisi {
         'bas': c.bas?.millisecondsSinceEpoch ?? 0,
         'baslik': c.baslik,
         'metin': c.metin,
-        'ses': c.ses.anahtar,
+        'ses': c.ses,
+        'tur': c.tur.anahtar,
+        'sure': c.sureSn,
       };
 
-  static String _ayar(AlarmAyarlari a) => jsonEncode({'sure': a.sureSn, 'sesli': a.sesli, 'titresim': a.titresim, 'sessizde': a.sessizdeCal});
+  static String _ayar(AlarmAyarlari a) => jsonEncode({'sure': a.sureSn, 'titresim': a.titresim, 'flas': a.flas, 'sessizde': a.sessizdeCal});
 
   Future<int> kur(List<AlarmCalisi> calislar, AlarmAyarlari a) async =>
       await _cagir<int>('kur', {'liste': jsonEncode([for (final c in calislar.take(200)) _calis(c)]), 'ayar': _ayar(a)}) ?? 0;
@@ -143,6 +150,9 @@ class AlarmServisi {
     final m = await _cagir<Map<Object?, Object?>>('durum');
     return m == null ? null : BildirimSagligi.coz(m);
   }
+
+  /// Telefon bu dosyayı çalabiliyor mu (kanal yoksa true: denetlenemedi).
+  Future<bool> sesUygun(String yol) async => await _cagir<bool>('sesUygun', {'yol': yol}) ?? true;
 
   Future<bool> ayarAc(String tur) async => await _cagir<bool>('ayarAc', {'tur': tur}) ?? false;
 }

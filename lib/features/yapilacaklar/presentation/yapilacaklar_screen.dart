@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/core_providers.dart';
+import '../../uzun/presentation/uzun_gorevler_karti.dart';
 import '../domain/yapilacak.dart';
 import '../yapilacak_providers.dart';
 import 'yapilacak_duzenle.dart';
@@ -38,6 +39,7 @@ class YapilacaklarScreen extends ConsumerWidget {
                 Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 4), child: Text('İleride', style: Theme.of(context).textTheme.titleSmall)),
                 for (final y in sonra) YapilacakSatiri(yapilacak: y),
               ],
+              const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 4), child: UzunGorevlerKarti()),
               if (biten.isNotEmpty)
                 ExpansionTile(
                   title: Text('Bitenler (${biten.length})'),

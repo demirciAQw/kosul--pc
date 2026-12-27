@@ -6,12 +6,16 @@ import '../../takvim/data/oturum_plani_deposu.dart';
 import '../../takvim/data/takvim_deposu.dart';
 import '../../takvim/domain/calisma_saatleri.dart';
 import '../../takvim/domain/takvim.dart';
+import '../../uzun/data/uzun_gorev_deposu.dart';
+import '../../uzun/domain/uzun_gorev.dart';
+import '../../yapilacaklar/data/yapilacak_deposu.dart';
+import '../domain/gun_raporu.dart';
 import '../domain/koc_bilgi.dart' show BilgiTuru;
 import '../domain/koc_mesaj_ayarlari.dart';
 import '../domain/koc_mesaj_kurallari.dart' show sessizMi;
 import '../domain/koc_sorular.dart';
 import 'koc_gunluk_deposu.dart';
-import 'koc_mesaj_girdi_okuyucu.dart' show okulKaydiVar, oturumAraliklari;
+import 'koc_mesaj_girdi_okuyucu.dart' show okulYazilanlar, oturumAraliklari;
 import 'koc_sohbet_deposu.dart';
 
 /// Koçun koyduğu takibin anahtarı; ertelenince değişir ki yeniden sorulabilsin.
@@ -75,6 +79,45 @@ class KocSoruServisi {
     return s == null ? null : sor(s);
   }
 
+  // --- Günün raporu ---
+
+  Future<RaporKaydi?> _sonRapor() async =>
+      RaporKaydi.ayristir((await (_db.select(_db.appMeta)..where((m) => m.metaKey.equals(raporAnahtari))).getSingleOrNull())?.metaValue);
+  Future<void> _raporYaz(RaporKaydi k) => _db.into(_db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: raporAnahtari, metaValue: k.toJson()));
+
+  /// Bugün'deki kartın kaydı.
+  Stream<RaporKaydi?> raporIzle() =>
+      (_db.select(_db.appMeta)..where((m) => m.metaKey.equals(raporAnahtari))).watchSingleOrNull().map((r) => RaporKaydi.ayristir(r?.metaValue));
+
+  /// Gün ilk kez açıldıysa ya da okuldan sonra ilk kez açıldıysa rapor sohbete TEK KEZ düşer.
+  Future<GunRaporu?> raporVer() async {
+    final simdi = _clock();
+    final ayar = await _ayarOku();
+    if (!ayar.rapor || ayar.susuyor(simdi)) return null;
+    final takvim = await _takvim.hepsi();
+    final tur = sonrakiRapor(simdi: simdi, okulCikisi: okulCikisi(takvim, simdi), son: await _sonRapor());
+    if (tur == null) return null;
+    final gun = gunAnahtariYaz(simdi);
+    final r = gunRaporu(
+      tur: tur,
+      simdi: simdi,
+      takvim: takvim,
+      planlar: await _planlar.hepsi(bas: gun),
+      yapilacaklar: await YapilacakDeposu(_db, clock: _clock).hepsi(),
+      uzun: await UzunGorevDeposu(_db).hepsi(),
+    );
+    // Hiçbir kayıt yokken boş rapor verilmez; gün içinde ilk kayıt girilince verilir.
+    if (r.bos) return null;
+    await _raporYaz(RaporKaydi(gun: gun, tur: tur));
+    await _sohbet.ekle(rol: 'koc', metin: r.metin, kaynak: kocRaporKaynagi, zaman: simdi, id: 'r-$gun-${tur.anahtar}', yoksaEkle: true);
+    return r;
+  }
+
+  Future<void> raporKapat() async {
+    final k = await _sonRapor();
+    if (k != null) await _raporYaz(RaporKaydi(gun: k.gun, tur: k.tur, kapali: true));
+  }
+
   Future<List<SorulmusSoru>> _gecmis(DateTime simdi) async => [
         for (final r in await _q("SELECT id, anahtar, olay, sorulacak, durum, sayac FROM koc_takipler WHERE durum != 'acik' AND sorulacak >= ?", [Variable.withInt(_sn(simdi.subtract(const Duration(days: 30))))]))
           (
@@ -110,6 +153,10 @@ class KocSoruServisi {
     // Yalnız en sonuncusu: öncekilerin sonucunu koç sohbette sorar.
     final biten = saatler.reversed.where((c) => !c.bit.isAfter(simdi) && simdi.difference(c.bit) < const Duration(hours: 6)).firstOrNull;
     final cikis = okulCikisi(takvim, gun);
+    final yazildi = await okulYazilanlar(_db, gun);
+    final okul = cikis != null && !simdi.isBefore(cikis.add(okulDonusPayi)) && simdi.difference(cikis) < const Duration(hours: 8)
+        ? okulSorusu(gunAnahtariYaz(gun), okulDersleri(takvim, gun), konuVar: yazildi.konu, odevVar: yazildi.odev)
+        : null;
     return [
       // Yalnız sonuncusu: eski oturumlar için geriye dönük soru yağmaz.
       if (oturumlar.isNotEmpty && oturumlar.first.bit.difference(oturumlar.first.bas).inMinutes >= 5) oturumSorusu(oturumlar.first),
@@ -120,8 +167,7 @@ class KocSoruServisi {
             ..orderBy([(t) => OrderingTerm.asc(t.sorulacak)]))
           .get())
         _soru(r),
-      if (cikis != null && !simdi.isBefore(cikis.add(const Duration(minutes: 10))) && simdi.difference(cikis) < const Duration(hours: 8) && !await okulKaydiVar(_db, gun))
-        okulSorusu(gunAnahtariYaz(gun), okulDersleri(takvim, gun)),
+      if (okul != null) okul,
     ];
   }
 
@@ -146,6 +192,7 @@ class KocSoruServisi {
       takvim: takvim,
       konular: await _gunluk.konuDurumu(simdi),
       varOlanBilgi: {for (final r in bilgiler) BilgiTuru.coz(r.data['tur'] as String)},
+      uzun: [for (final g in await UzunGorevDeposu(_db).hepsi()) if (uzunSorulur(g, simdi)) g].take(1).toList(),
       fotosuzDeneme: deneme.isEmpty ? null : (deneme.first.data['id'] as String, deneme.first.data['title'] as String),
     );
   }

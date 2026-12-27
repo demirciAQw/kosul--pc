@@ -67,10 +67,10 @@ void main() {
       final l = calis([
         Alarm(id: 't', zaman: DateTime(2026, 11, 30, 9), metin: 'Kalk', durum: AlarmDurumu.acik),
         const Alarm(id: 'h', gunler: 1, dk: 9 * 60, durum: AlarmDurumu.acik),
-        const Alarm(id: 's', gunler: 2, dk: 7 * 60, durum: AlarmDurumu.acik, ses: AlarmSesi.gong),
+        const Alarm(id: 's', gunler: 2, dk: 7 * 60, durum: AlarmDurumu.acik, ses: 'kocum_gong'),
       ]);
-      expect([for (final c in l) (c.zaman, c.metin)], [(DateTime(2026, 11, 30, 9), 'Kalk'), (DateTime(2026, 12, 1, 7), 'Kurduğun alarm.')]);
-      expect(l.last.ses, AlarmSesi.gong);
+      expect([for (final c in l) (c.zaman, c.metin)], [(DateTime(2026, 11, 30, 9), 'Kalk'), (DateTime(2026, 12, 1, 7), '07:00')]);
+      expect([for (final c in l) c.ses], [sesYok, 'kocum_gong']);
     });
   });
 
@@ -86,11 +86,81 @@ void main() {
   });
 
   test('ayar JSON gidiş geliş, bozuksa varsayılan', () {
-    final a = AlarmAyarlari(ses: AlarmSesi.zil, titresim: false, sesli: false, sessizdeCal: true, onceDk: 10, sureSn: 60, susBitis: _simdi, hatirlat: false, odevDk: 1000);
+    final a = AlarmAyarlari(dersAcik: false, ses: 'kocum_zil', titresim: false, flas: false, sessizdeCal: true, onceDk: 10, sureSn: 60, susBitis: _simdi, hatirlat: false, odevDk: 1000);
     final b = AlarmAyarlari.ayristir(a.toJson());
-    expect((b.ses, b.titresim, b.sesli, b.sessizdeCal, b.onceDk, b.sureSn, b.susBitis, b.hatirlat, b.odevDk), (AlarmSesi.zil, false, false, true, 10, 60, _simdi, false, 1000));
+    expect((b.dersAcik, b.ses, b.titresim, b.flas, b.sessizdeCal, b.onceDk, b.sureSn, b.susBitis, b.hatirlat, b.odevDk), (false, 'kocum_zil', false, false, true, 10, 60, _simdi, false, 1000));
     expect(AlarmAyarlari.ayristir('{bozuk').onceDk, 5);
-    expect(AlarmAyarlari.ayristir('[]').ses, AlarmSesi.otur);
+    expect(AlarmAyarlari.ayristir('[]').ses, sesYok);
+    // 10.5 robot sesini kendiliğinden seçiyordu: güncelleyende de ses seçilmeden gelir, öbür ayarlar kalır.
+    final eski = AlarmAyarlari.ayristir('{"ses":"kocum_robot_otur","titresim":true,"sesli":true,"once":10}');
+    expect((eski.ses, eski.onceDk, eski.flas, eski.dersAcik), (sesYok, 10, true, true));
+  });
+
+  group('türler ve sesler', () {
+    test('uyanma alarmı uzun sürer, kendi sesini ya da varsayılan uyanma alarmınınkini alır; hiçbirinin sesi kendiliğinden yoktur', () {
+      const uyanma = Alarm(id: 'u', gunler: 1, dk: 9 * 60, durum: AlarmDurumu.acik, tur: AlarmTuru.uyanma);
+      const varsayilan = Alarm(id: uyanmaAlarmId, durum: AlarmDurumu.kapali, tur: AlarmTuru.uyanma, ses: 'dosya:alarm_sesleri/a.mp3');
+      const ders = Alarm(id: 'd', anahtar: 'etut:e', durum: AlarmDurumu.acik);
+      expect([for (final c in calis(const [uyanma, ders], gun: 1)) (c.baslik, c.ses, c.sureSn)], [('Uyanma alarmı', sesYok, uyanmaSureSn), ('5 dakika sonra: Akşam etüdü', sesYok, 45)]);
+      final l = calis(const [uyanma, varsayilan, ders], ayar: const AlarmAyarlari(ses: 'kocum_zil'), gun: 1);
+      expect([for (final c in l) c.ses], ['dosya:alarm_sesleri/a.mp3', 'kocum_zil']);
+    });
+
+    test('aynı dakikada uyanma alarmı ders alarmına yenilmez', () {
+      final l = calis(const [
+        Alarm(id: 'a', gunler: 1, dk: 9 * 60, durum: AlarmDurumu.acik, ses: 'kocum_zil'),
+        Alarm(id: 'u', gunler: 1, dk: 9 * 60, durum: AlarmDurumu.acik, tur: AlarmTuru.uyanma),
+      ], gun: 1);
+      expect(l.single.alarmId, 'u');
+    });
+
+    test('ders alarmı kapalıysa çalışma saatinde alarm çalmaz, bildirim gelir; uyanma alarmı çalar', () {
+      const ayar = AlarmAyarlari(dersAcik: false);
+      const l = [Alarm(id: 'a', anahtar: 'etut:e', durum: AlarmDurumu.acik), Alarm(id: 'u', gunler: 1, dk: 9 * 60, durum: AlarmDurumu.acik, tur: AlarmTuru.uyanma)];
+      expect([for (final c in calis(l, ayar: ayar)) c.alarmId], ['u']);
+      final saatler = calismaSaatleri(const [_etut], const [], _simdi, gunSayisi: 1);
+      expect(calismaHatirlatmalari(saatler: saatler, alarmlar: l, simdi: _simdi, ayar: ayar), hasLength(1));
+    });
+
+    test('ses anahtarı: bilinmeyen sessizdir, dosya adıyla görünür', () {
+      expect([sesCoz('kocum_gong'), sesCoz('dosya:x/a.mp3'), sesCoz('silinmis_ses'), sesCoz(null)], ['kocum_gong', 'dosya:x/a.mp3', sesYok, sesYok]);
+      expect(sesAdi('dosya:x/a.mp3', const [(yol: 'x/a.mp3', ad: 'Şarkım.mp3')]), 'Şarkım.mp3');
+      expect(sesAdi('dosya:x/yok.mp3', const []), 'Dosya bulunamadı');
+    });
+
+    test('ilk açılışta yalnız uyanma alarmı satırı vardır: kapalı ve sessiz; ikinci kez eklenmez, seçimi ezilmez', () async {
+      final d = AlarmDeposu(await _ac(), clock: () => _simdi);
+      await d.varsayilaniKur();
+      final a = (await d.hepsi()).single;
+      expect((a.id, a.tur, a.durum, a.ses, a.dk), (uyanmaAlarmId, AlarmTuru.uyanma, AlarmDurumu.kapali, null, 420));
+      await d.saatYaz(a.id, gunler: haftaIci, dk: 390);
+      await d.guncelle(a.id, durum: AlarmDurumu.acik);
+      await d.varsayilaniKur();
+      expect(((await d.hepsi()).single.dk, (await d.hepsi()).single.durum), (390, AlarmDurumu.acik));
+    });
+
+    test('bir kez için kurulan varsayılan uyanma alarmı çalınca silinmez, kapanır', () async {
+      final db = await _ac();
+      final d = AlarmDeposu(db, clock: () => _simdi);
+      await d.varsayilaniKur();
+      await d.saatYaz(uyanmaAlarmId, zaman: _simdi.add(const Duration(hours: 1)));
+      await d.guncelle(uyanmaAlarmId, durum: AlarmDurumu.acik);
+      await AlarmDeposu(db, clock: () => _simdi.add(const Duration(days: 1))).temizle(gecerli: const {});
+      final a = (await d.hepsi()).single;
+      expect((a.durum, a.zaman, a.gunler), (AlarmDurumu.kapali, null, haftaIci));
+    });
+
+    test('eklenen ses dosyası listelenir; silinince onu kullanan alarm ve ders alarmı sessize döner', () async {
+      final d = AlarmDeposu(await _ac(), clock: () => _simdi);
+      await d.sesEkle((yol: 'alarm_sesleri/a.mp3', ad: 'Şarkım.mp3'));
+      final id = await d.ekle(gunler: 1, dk: 420, ses: 'dosya:alarm_sesleri/a.mp3');
+      await d.ayarYaz(const AlarmAyarlari(ses: 'dosya:alarm_sesleri/a.mp3'));
+      expect((await d.sesler()).single.ad, 'Şarkım.mp3');
+      await d.sesSil('alarm_sesleri/a.mp3');
+      expect(await d.sesler(), isEmpty);
+      expect((await d.hepsi()).firstWhere((a) => a.id == id).ses, sesYok);
+      expect((await d.ayarOku()).ses, sesYok);
+    });
   });
 
   group('hazırlama ve cevap', () {

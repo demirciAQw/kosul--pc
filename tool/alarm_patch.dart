@@ -1,4 +1,4 @@
-/// Sesli ve titreşimli çalışma alarmları için Android yaması.
+/// Titreşimli, flaşlı ve (ses seçildiyse) sesli alarmlar için Android yaması.
 ///
 /// Neden yerel kod: bildirim eklentisi döngüde ses çalamaz, tek dokunuşla kilit ekranından
 /// kapatılamaz ve okunan metni (telefonun sesi) destekleyemez. Yeni bağımlılık yok (platform API).
@@ -8,8 +8,11 @@
 /// kilit ekranında "Kapat". En çok ayarlanan süre kadar çalar, sonra kendiliğinden susar. Telefon
 /// yeniden başlayınca, saat değişince ve uygulama güncellenince liste yeniden kurulur.
 ///
-/// Sessizlik: telefon sessizde ya da titreşimdeyken ses çıkmaz (ayar açılmadıkça), görüşme
-/// sırasında yalnız titrer, uygulamanın bildirimleri kapalıysa hiç çalmaz.
+/// Ses seçilmediyse alarm yalnız titrer ve kamera flaşını yakıp söndürür (saniyede bir: hızlı yanıp
+/// sönme ışığa duyarlı kişide nöbet başlatabilir). `CameraManager.setTorchMode` kamera izni istemez.
+///
+/// Sessizlik: telefon sessizde ya da titreşimdeyken ses çıkmaz (ayar açılmadıkça; uyanma alarmı
+/// hariç), görüşme sırasında yalnız titrer, uygulamanın bildirimleri kapalıysa hiç çalmaz.
 ///
 /// Servis türü `mediaPlayback` + `USAGE_ALARM`: tam zamanlı alarmdan başlatılan servis arka planda
 /// ses çalabilir. Fonksiyonlar saf ve idempotenttir; test/alarm_patch_test.dart ile denenir.
@@ -91,6 +94,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Color
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -250,7 +255,6 @@ object KocumAlarmlar {
         val i = Intent(c, KocumAlarmServisi::class.java).putExtra("alarm", a.toString())
         try {
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i)
-            kayit(c, a.optString("baslik"), "çaldı")
         } catch (t: Throwable) {
             // Android servise izin vermedi: hiç olmazsa bildirim görünür.
             val m = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -280,10 +284,12 @@ object KocumAlarmlar {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
             .putExtra("baslik", a.optString("baslik"))
             .putExtra("metin", a.optString("metin"))
+            .putExtra("uyanma", uyanma(a))
         val tam = PendingIntent.getActivity(c, 1, ekran, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val kapat = yayin(c, KAPAT)
         @Suppress("DEPRECATION")
-        b.setSmallIcon(c.applicationInfo.icon)
+        b.setSmallIcon(R.drawable.ic_bildirim)
+            .setColor(Color.rgb(26, 115, 232))
             .setContentTitle(a.optString("baslik"))
             .setContentText(a.optString("metin"))
             .setStyle(Notification.BigTextStyle().bigText(a.optString("metin")))
@@ -293,10 +299,23 @@ object KocumAlarmlar {
             .setDeleteIntent(kapat)
             .setContentIntent(kapat)
             .addAction(Notification.Action.Builder(null, "Kapat", kapat).build())
-            .addAction(Notification.Action.Builder(null, "Bugün sustur", yayin(c, BUGUN_SUS)).build())
+        // Uykulu bir dokunuş günün bütün alarmlarını susturmasın.
+        if (!uyanma(a)) b.addAction(Notification.Action.Builder(null, "Bugün sustur", yayin(c, BUGUN_SUS)).build())
         if (canli) b.setFullScreenIntent(tam, true)
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         return b.build()
+    }
+
+    fun uyanma(a: JSONObject): Boolean = a.optString("tur") == "uyanma"
+
+    /// Arka kameranın flaşı; yoksa null.
+    fun flasKamerasi(c: Context): String? = try {
+        val m = c.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        m.cameraIdList.filter { m.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+            .sortedBy { if (m.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK) 0 else 1 }
+            .firstOrNull()
+    } catch (t: Throwable) {
+        null
     }
 
     fun kapat(c: Context) {
@@ -330,7 +349,7 @@ class KocumAlarmAlici : BroadcastReceiver() {
     }
 }
 
-/// Çalan alarm: ses + titreşim. Kapatılınca ya da süre dolunca biter.
+/// Çalan alarm: titreşim + flaş + (seçildiyse) ses. Kapatılınca ya da süre dolunca biter.
 class KocumAlarmServisi : Service() {
     companion object {
         @Volatile
@@ -342,6 +361,8 @@ class KocumAlarmServisi : Service() {
     private var tts: TextToSpeech? = null
     private var titresen: Vibrator? = null
     private var kilit: PowerManager.WakeLock? = null
+    private var flas: String? = null
+    private var yanik = false
     private var bitti = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -360,22 +381,41 @@ class KocumAlarmServisi : Service() {
         } else {
             startForeground(KocumAlarmlar.NO, b)
         }
+        el.removeCallbacksAndMessages(null)
         sustur()
-        val ayar = KocumAlarmlar.ayar(this)
-        val sn = ayar.optInt("sure", 45).coerceIn(5, 120)
+        val ayar = a.optJSONObject("ayar") ?: KocumAlarmlar.ayar(this)
+        val sn = a.optInt("sure", ayar.optInt("sure", 45)).coerceIn(5, 600)
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         kilit = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "kocum:alarm").also { it.acquire((sn + 5) * 1000L) }
         if (ayar.optBoolean("titresim", true)) titret()
-        if (sesCikar(ayar)) cal(a)
-        el.removeCallbacksAndMessages(null)
+        if (ayar.optBoolean("flas", true)) {
+            flas = KocumAlarmlar.flasKamerasi(this)
+            if (flas != null) flasla()
+        }
+        if (sesCikar(a, ayar)) cal(a)
+        KocumAlarmlar.kayit(this, a.optString("baslik"), "çaldı: titreşim " + (if (titresen != null) "var" else "yok") + ", flaş " + (if (yanik) "var" else "yok") + ", ses " + (if (calar != null || tts != null) "var" else "yok"))
         el.postDelayed({ kapat() }, sn * 1000L)
         return START_NOT_STICKY
     }
 
-    private fun sesCikar(ayar: JSONObject): Boolean {
-        if (!ayar.optBoolean("sesli", true)) return false
+    /// Saniyede bir kez yanar. Kamera meşgulse (video çekiliyor) sessizce vazgeçer.
+    private fun flasla() {
+        val id = flas ?: return
+        if (bitti) return
+        try {
+            (getSystemService(Context.CAMERA_SERVICE) as CameraManager).setTorchMode(id, !yanik)
+            yanik = !yanik
+            el.postDelayed({ flasla() }, if (yanik) 400L else 600L)
+        } catch (t: Throwable) {
+            flas = null
+        }
+    }
+
+    private fun sesCikar(a: JSONObject, ayar: JSONObject): Boolean {
         val m = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (m.mode != AudioManager.MODE_NORMAL) return false
+        // Uyanma alarmının seçilmiş sesi, telefon gece sessizdeyken de çalar.
+        if (KocumAlarmlar.uyanma(a)) return true
         return m.ringerMode == AudioManager.RINGER_MODE_NORMAL || ayar.optBoolean("sessizde", false)
     }
 
@@ -383,7 +423,14 @@ class KocumAlarmServisi : Service() {
         get() = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
 
     private fun cal(a: JSONObject) {
-        when (val ses = a.optString("ses")) {
+        val ses = a.optString("ses", "yok")
+        // Öğrencinin kendi dosyası; silinmiş ya da bozulmuşsa dijital saat çalar ki alarm kaçmasın.
+        if (ses.startsWith("dosya:")) {
+            if (!dosya(Uri.fromFile(java.io.File(ses.substring(6))))) kayitCal(R.raw.kocum_dijital)
+            return
+        }
+        when (ses) {
+            "", "yok" -> {}
             "okuma" -> oku(a)
             "sistem" -> {
                 val u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
@@ -478,6 +525,15 @@ class KocumAlarmServisi : Service() {
         tts = null
         titresen?.cancel()
         titresen = null
+        val id = flas
+        flas = null
+        if (id != null) {
+            try {
+                (getSystemService(Context.CAMERA_SERVICE) as CameraManager).setTorchMode(id, false)
+            } catch (t: Throwable) {
+            }
+        }
+        yanik = false
         try {
             if (kilit?.isHeld == true) kilit?.release()
         } catch (t: Throwable) {
@@ -561,7 +617,7 @@ class KocumAlarmEkrani : Activity() {
         l.addView(yazi(i.getStringExtra("metin") ?: "", 20f, Color.rgb(200, 210, 230)))
         val en = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         l.addView(dugme("Kapat", 30f, 72) { KocumAlarmlar.kapat(this) }, en)
-        l.addView(dugme("Bugün sustur", 16f, 24) {
+        if (!i.getBooleanExtra("uyanma", false)) l.addView(dugme("Bugün sustur", 16f, 24) {
             KocumAlarmlar.sus(this, KocumAlarmlar.geceYarisi())
             KocumAlarmlar.kapat(this)
         }, en)
@@ -612,7 +668,8 @@ class KocumAlarmPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 }
                 "dene" -> {
                     val a = JSONObject(call.argument<String>("alarm") ?: "{}")
-                    call.argument<String>("ayar")?.let { KocumAlarmlar.yaz(c, KocumAlarmlar.liste(c), JSONObject(it)) }
+                    // Denemenin ayarı kendisiyle gider: kurulu alarmların kayıtlı ayarı değişmez.
+                    call.argument<String>("ayar")?.let { a.put("ayar", JSONObject(it)) }
                     KocumAlarmlar.baslat(c, a.put("zaman", System.currentTimeMillis()))
                     result.success(null)
                 }
@@ -628,12 +685,26 @@ class KocumAlarmPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     KocumAlarmlar.sus(c, if (call.argument<Boolean>("bugun") == true) KocumAlarmlar.geceYarisi() else 0L)
                     result.success(null)
                 }
+                "sesUygun" -> result.success(sesUygun(call.argument<String>("yol") ?: ""))
                 "durum" -> result.success(durum(c))
                 "ayarAc" -> result.success(ayarAc(c, call.argument<String>("tur") ?: ""))
                 else -> result.notImplemented()
             }
         } catch (t: Throwable) {
             result.error("alarm", t.javaClass.simpleName, null)
+        }
+    }
+
+    private fun sesUygun(yol: String): Boolean {
+        val p = MediaPlayer()
+        return try {
+            p.setDataSource(yol)
+            p.prepare()
+            p.duration != 0
+        } catch (t: Throwable) {
+            false
+        } finally {
+            p.release()
         }
     }
 
@@ -654,6 +725,7 @@ class KocumAlarmPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "tamEkran" to (Build.VERSION.SDK_INT < 34 || n.canUseFullScreenIntent()),
             "kova" to (if (Build.VERSION.SDK_INT >= 28) (c.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager).appStandbyBucket else 0),
             "rahatsizEtme" to (Build.VERSION.SDK_INT >= 23 && n.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL),
+            "flas" to (KocumAlarmlar.flasKamerasi(c) != null),
             "zilModu" to s.ringerMode,
             "alarmSesi" to s.getStreamVolume(AudioManager.STREAM_ALARM),
             "uretici" to Build.MANUFACTURER,

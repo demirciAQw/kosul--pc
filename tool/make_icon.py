@@ -76,6 +76,9 @@ for name, k in dens.items():
     save(fg, f'{res}/drawable-{name}/ic_launcher_foreground.png')
     # Tek renk (Android 13+ temalı simgeler)
     save(mark(int(108 * k), bg=False, padding=0.14, mono=(0, 0, 0)), f'{res}/drawable-{name}/ic_launcher_monochrome.png')
+    # Bildirim simgesi (24dp): Android yalnız saydamlığa bakar, rengi atar. Zeminli uygulama simgesi
+    # bu yüzden bomboş bir kare görünüyordu; burada zemin saydam, işaret beyazdır.
+    save(mark(int(24 * k), bg=False, padding=-0.25, mono=WHITE), f'{res}/drawable-{name}/ic_bildirim.png')
 
 os.makedirs(f'{res}/mipmap-anydpi-v26', exist_ok=True)
 open(f'{res}/mipmap-anydpi-v26/ic_launcher.xml', 'w').write('''<?xml version="1.0" encoding="utf-8"?>

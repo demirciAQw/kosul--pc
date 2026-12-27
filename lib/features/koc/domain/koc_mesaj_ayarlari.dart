@@ -34,6 +34,7 @@ String dkMetni(int dk) {
 class KocMesajAyarlari {
   const KocMesajAyarlari({
     this.acik = true,
+    this.rapor = true,
     this.siklik = MesajSikligi.normal,
     this.sessizBasla = 23 * 60 + 30,
     this.sessizBit = 7 * 60,
@@ -42,6 +43,9 @@ class KocMesajAyarlari {
   });
 
   final bool acik;
+
+  /// Günün raporu (ilk açılış ve okul dönüşü).
+  final bool rapor;
   final MesajSikligi siklik;
 
   /// Gün içi dakika (0..1439). Başlangıç bitişten büyükse gece yarısını aşar (23:30–07:00).
@@ -56,6 +60,7 @@ class KocMesajAyarlari {
 
   KocMesajAyarlari copyWith({
     bool? acik,
+    bool? rapor,
     MesajSikligi? siklik,
     int? sessizBasla,
     int? sessizBit,
@@ -64,6 +69,7 @@ class KocMesajAyarlari {
   }) =>
       KocMesajAyarlari(
         acik: acik ?? this.acik,
+        rapor: rapor ?? this.rapor,
         siklik: siklik ?? this.siklik,
         sessizBasla: sessizBasla ?? this.sessizBasla,
         sessizBit: sessizBit ?? this.sessizBit,
@@ -78,6 +84,7 @@ class KocMesajAyarlari {
 
   String toJson() => jsonEncode({
         'acik': acik,
+        'rapor': rapor,
         'siklik': siklik.anahtar,
         'sessiz_basla': sessizBasla,
         'sessiz_bit': sessizBit,
@@ -96,6 +103,7 @@ class KocMesajAyarlari {
       final sus = j['sus_bitis'];
       return KocMesajAyarlari(
         acik: j['acik'] is bool ? j['acik'] as bool : varsayilanAcik,
+        rapor: j['rapor'] != false,
         siklik: MesajSikligi.coz(j['siklik']),
         sessizBasla: dk(j['sessiz_basla']) ?? taban.sessizBasla,
         sessizBit: dk(j['sessiz_bit']) ?? taban.sessizBit,

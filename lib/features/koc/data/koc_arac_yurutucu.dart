@@ -26,6 +26,8 @@ import '../../takvim/data/oturum_plani_deposu.dart';
 import '../../takvim/data/takvim_deposu.dart';
 import '../../takvim/domain/calisma_saatleri.dart';
 import '../../takvim/domain/takvim.dart';
+import '../../uzun/data/uzun_gorev_deposu.dart';
+import '../../uzun/domain/uzun_gorev.dart';
 import '../../yapilacaklar/data/yapilacak_deposu.dart';
 import '../../yapilacaklar/domain/yapilacak.dart';
 import '../domain/koc_ara.dart';
@@ -91,6 +93,7 @@ class KocAracYurutucu {
     SaglikDeposu? saglik,
     AlarmDeposu? alarmlar,
     OturumPlaniDeposu? planlar,
+    UzunGorevDeposu? uzun,
     this.medya,
     this.kirp,
     DateTime Function()? clock,
@@ -108,6 +111,7 @@ class KocAracYurutucu {
         saglik = saglik ?? SaglikDeposu(db, clock: clock, ids: ids),
         alarmlar = alarmlar ?? AlarmDeposu(db, clock: clock, ids: ids),
         planlar = planlar ?? OturumPlaniDeposu(db, clock: clock, ids: ids),
+        uzun = uzun ?? UzunGorevDeposu(db, clock: clock, ids: ids),
         gunluk = KocGunlukDeposu(db, clock: clock, ids: ids),
         defter = KocSoruDefteri(db, clock: clock),
         sohbet = KocSohbetDeposu(db, clock: clock),
@@ -131,6 +135,7 @@ class KocAracYurutucu {
   final SaglikDeposu saglik;
   final AlarmDeposu alarmlar;
   final OturumPlaniDeposu planlar;
+  final UzunGorevDeposu uzun;
   final KocGunlukDeposu gunluk;
   final KocSoruDefteri defter;
   final KocSohbetDeposu sohbet;
@@ -176,6 +181,7 @@ class KocAracYurutucu {
     'soru_kaydet',
     'calisma_yaz',
     'alarm_kur',
+    'uzun_gorev_yaz',
     'gunluk_yaz',
   };
 
@@ -206,6 +212,8 @@ class KocAracYurutucu {
   static const _kimlikTablolari = <String, List<String>>{
     'yapilacak_guncelle.id': ['yapilacaklar'],
     'takvim_guncelle.id': ['takvim_kalemleri'],
+    'uzun_gorev_yaz.id': ['uzun_gorevler'],
+    'alarm_kur.id': ['alarmlar'],
     'calisma_yaz.id': ['takvim_kalemleri', 'oturum_planlari'],
     'cizelge_duzelt.id': ['koc_cizelge'],
     'takip_guncelle.id': ['koc_takipler'],
@@ -267,6 +275,114 @@ class KocAracYurutucu {
     final icinde = [for (final k in l) if (normalizeTr(k.title).contains(n) || n.contains(normalizeTr(k.title))) k];
     if (icinde.length == 1) return icinde.single;
     throw ArgumentError('Kitap bulunamadı: $v. Önce kitap_ekle.');
+  }
+
+  /// Öğrencinin istediği alarm hemen açılır. Koçun kendi önerisi kapalı durur: telefondaki küçük
+  /// Evet/Hayır menüsü açar ya da siler (Claude'a istek gitmez).
+  Future<KocAracCevabi> _alarmKur(Map<String, Object?> g) async {
+    final zamanM = _sOrNull(g, 'zaman'), saatM = _sOrNull(g, 'saat'), idM = _sOrNull(g, 'id'), metin = _sOrNull(g, 'metin');
+    final zaman = zamanCoz(zamanM), saat = saatM == null ? null : saatCoz(saatM);
+    if (zamanM != null && zaman == null) throw ArgumentError('zaman YYYY-AA-GGTSS:DD olmalı.');
+    if (saatM != null && saat == null) throw ArgumentError('saat SS:DD olmalı.');
+    final maske = zaman == null ? gunMaskesi(_gunler(g['gunler'])) : 0;
+    final istendi = g['istendi'] == true;
+    final turM = _sOrNull(g, 'tur');
+    final tur = AlarmTuru.coz(turM);
+    final hepsi = await alarmlar.hepsi();
+
+    Future<KocAracCevabi> kuruldu(String id, String sozcuk) async {
+      final son = await alarmlar.hepsi();
+      final a = son.firstWhere((x) => x.id == id);
+      final sessiz = a.tur == AlarmTuru.uyanma && a.durum == AlarmDurumu.acik && alarmSesi(a, son, await alarmlar.ayarOku()) == sesYok;
+      final ne = '${a.tur.ad}: ${alarmMetni(a, const [], const []) ?? ''}';
+      return KocAracCevabi('$sozcuk: $id${sessiz ? '. Sesi seçili değil, yalnız titreşim ve flaş; ses Alarmlar ekranından seçilir' : ''}',
+          ozet: '$ne ($sozcuk${sessiz ? ', sesi yok' : ''})');
+    }
+
+    if (idM != null) {
+      final a = hepsi.where((x) => x.id == idM).firstOrNull;
+      if (a == null) return KocAracCevabi('Alarm bulunamadı: $idM', hata: true);
+      if (zaman != null || saat != null || maske != 0) {
+        if (a.anahtar != null) return const KocAracCevabi('Bu alarmın saati çalışma saatinden gelir; calisma_yaz ya da takvim_guncelle ile değişir.', hata: true);
+        // Yalnız saat ya da yalnız gün verildiyse öbürü eskisinden kalır; tek seferlikte gün aynı kalır.
+        final z = a.zaman;
+        if (zaman == null && maske == 0 && z != null) {
+          await alarmlar.saatYaz(a.id, zaman: DateTime(z.year, z.month, z.day, saat! ~/ 60, saat % 60));
+        } else {
+          await alarmlar.saatYaz(a.id, zaman: zaman, gunler: maske == 0 ? a.gunler : maske, dk: saat ?? a.dk);
+        }
+      }
+      final d = _sOrNull(g, 'durum');
+      final durum = d == null
+          ? (istendi ? AlarmDurumu.acik : null)
+          : switch (d) { 'acik' => istendi || a.durum == AlarmDurumu.acik ? AlarmDurumu.acik : AlarmDurumu.bekliyor, 'kapali' => AlarmDurumu.kapali, _ => throw ArgumentError('durum geçersiz.') };
+      await alarmlar.guncelle(a.id, durum: durum, metin: metin);
+      return kuruldu(a.id, durum == AlarmDurumu.kapali ? 'kapattım' : durum == AlarmDurumu.bekliyor ? 'onayını bekliyor' : 'kurdum');
+    }
+
+    if (zaman == null && (saat == null || maske == 0)) throw ArgumentError('zaman ya da saat ile gunler gerekli.');
+    for (final a in hepsi) {
+      if (a.anahtar != null || a.zaman != zaman || (zaman == null && (a.gunler != maske || a.dk != saat))) continue;
+      if (turM != null && a.tur != tur) continue;
+      if (!istendi || a.durum == AlarmDurumu.acik) return KocAracCevabi('Zaten vardı: ${a.id}');
+      await alarmlar.guncelle(a.id, durum: AlarmDurumu.acik, metin: metin);
+      return kuruldu(a.id, 'kurdum');
+    }
+    // Haftalık uyanma alarmı, kapalı duran varsayılan uyanma alarmına yazılır: ikinci bir satır açılmaz.
+    final bos = hepsi.where((a) => a.id == uyanmaAlarmId && a.durum == AlarmDurumu.kapali).firstOrNull;
+    if (istendi && tur == AlarmTuru.uyanma && zaman == null && bos != null) {
+      await alarmlar.saatYaz(bos.id, gunler: maske, dk: saat!);
+      await alarmlar.guncelle(bos.id, durum: AlarmDurumu.acik, metin: metin);
+      return kuruldu(bos.id, 'kurdum');
+    }
+    final id = await alarmlar.ekle(
+        zaman: zaman, gunler: maske, dk: zaman == null ? saat! : 0, metin: metin ?? '', tur: tur, durum: istendi ? AlarmDurumu.acik : AlarmDurumu.bekliyor, kaynak: 'koc');
+    return istendi ? kuruldu(id, 'kurdum') : KocAracCevabi('Hazırlandı, onay bekliyor: $id');
+  }
+
+  Future<KocAracCevabi> _uzunGorevYaz(Map<String, Object?> g) async {
+    final sonM = _sOrNull(g, 'son_tarih'), son = tarihCoz(sonM);
+    if (sonM != null && sonM != 'yok' && son == null) throw ArgumentError('son_tarih YYYY-AA-GG olmalı.');
+    final adimlar = [
+      for (final a in (g['adimlar'] is List ? g['adimlar'] as List : const []))
+        if (a is String && a.trim().isNotEmpty) a.trim(),
+    ];
+    final durumM = _sOrNull(g, 'durum'), durum = UzunDurum.coz(durumM);
+    if (durumM != null && durum == null) throw ArgumentError('durum geçersiz.');
+    final gelisme = _sOrNull(g, 'gelisme');
+    var id = _sOrNull(g, 'id');
+    if (id == null) {
+      final baslik = _s(g, 'baslik', zorunlu: true);
+      // Yarıda kalıp yeniden denenen tur aynı görevi ikinci kez açmaz.
+      for (final u in await uzun.hepsi()) {
+        if (u.acik && normalizeTr(u.baslik) == normalizeTr(baslik)) return KocAracCevabi('Zaten vardı: ${u.id}');
+      }
+      id = await uzun.ekle(baslik: baslik, ders: _sOrNull(g, 'ders'), sonTarih: son, adimlar: adimlar, kaynak: 'koc');
+      if (durum != null && durum != UzunDurum.suruyor) await uzun.guncelle(id, durum: durum, bekledigi: _sOrNull(g, 'bekledigi'));
+      if (gelisme != null) await uzun.gelismeEkle(id, gelisme);
+      return KocAracCevabi('Eklendi: $id', ozet: 'Uzun vadeli görev ekledim: $baslik');
+    }
+    final eski = await uzun.bul(id);
+    if (eski == null) return KocAracCevabi('Uzun vadeli görev bulunamadı: $id', hata: true);
+    // Adım numarası koçun gördüğü listeye göredir: önce o adım biter, sonra kalanlar yenilenir.
+    final biten = g['adim_bitti'];
+    if (biten is num) {
+      final i = biten.toInt() - 1;
+      if (i < 0 || i >= eski.adimlar.length) throw ArgumentError('adim_bitti: böyle bir adım yok.');
+      await uzun.adimIsaretle(id, i, true);
+    }
+    final simdiki = (await uzun.bul(id))!;
+    await uzun.guncelle(
+      id,
+      baslik: _sOrNull(g, 'baslik'),
+      ders: _sOrNull(g, 'ders') == null ? null : () => _sOrNull(g, 'ders'),
+      sonTarih: sonM == null ? null : () => son,
+      durum: durum,
+      bekledigi: _sOrNull(g, 'bekledigi'),
+      adimlar: adimlar.isEmpty ? null : [for (final a in simdiki.adimlar) if (a.bitti != null) a, for (final a in adimlar) UzunAdim(a)],
+    );
+    if (gelisme != null) await uzun.gelismeEkle(id, gelisme);
+    return KocAracCevabi('Güncellendi: $id', ozet: durum == UzunDurum.bitti ? 'Uzun vadeli görevi bitti işaretledim: ${eski.baslik}' : 'Uzun vadeli görevi güncelledim: ${eski.baslik}');
   }
 
   /// `takvim_toplu_ekle` bir çağrıda en çok bu kadar kalem alır (bir haftalık ders programı sığar).
@@ -1271,18 +1387,9 @@ class KocAracYurutucu {
       case 'calisma_yaz':
         return _calismaYaz(g);
       case 'alarm_kur':
-        final zamanM = _sOrNull(g, 'zaman'), saatM = _sOrNull(g, 'saat');
-        final zaman = zamanCoz(zamanM), saat = saatM == null ? null : saatCoz(saatM);
-        final gunler = _gunler(g['gunler']);
-        if (zaman == null && (saat == null || gunler.isEmpty)) throw ArgumentError('zaman ya da saat ile gunler gerekli.');
-        final metin = _s(g, 'metin');
-        final maske = zaman == null ? gunMaskesi(gunler) : 0;
-        for (final a in await alarmlar.hepsi()) {
-          if (a.anahtar == null && a.zaman == zaman && a.gunler == maske && (zaman != null || a.dk == saat)) return KocAracCevabi('Zaten vardı: ${a.id}');
-        }
-        // Açılmaz: telefondaki küçük Evet/Hayır menüsü açar ya da siler (Claude'a istek gitmez).
-        final id = await alarmlar.ekle(zaman: zaman, gunler: maske, dk: zaman == null ? saat! : 0, metin: metin, durum: AlarmDurumu.bekliyor, kaynak: 'koc');
-        return KocAracCevabi('Hazırlandı, onay bekliyor: $id');
+        return _alarmKur(g);
+      case 'uzun_gorev_yaz':
+        return _uzunGorevYaz(g);
       case 'takip_ekle':
         final soru = _s(g, 'soru', zorunlu: true);
         final zaman = zamanCoz(_s(g, 'sorulacak', zorunlu: true));

@@ -58,15 +58,16 @@ class KocMesajGirdiOkuyucu {
     );
     final takvim = await _takvim.hepsi();
     final gun = DateTime(simdi.year, simdi.month, simdi.day);
-    final okulYazildi = await okulKaydiVar(_db, gun);
+    final yazildi = await okulYazilanlar(_db, gun);
     final olaylar = <KocOlay>[];
     void ekle(DateTime t, KocSoru s) => olaylar.add(KocOlay(t, olayinSablonu(s.olay), s.metin, s.anahtar));
 
     for (var i = 0; i < 3; i++) {
       final g = DateTime(gun.year, gun.month, gun.day + i);
       final cikis = okulCikisi(takvim, g);
-      if (cikis == null || (i == 0 && okulYazildi)) continue;
-      ekle(cikis.add(okulGecikmesi), okulSorusu(gunAnahtariYaz(g), okulDersleri(takvim, g)));
+      if (cikis == null) continue;
+      final s = okulSorusu(gunAnahtariYaz(g), okulDersleri(takvim, g), konuVar: i == 0 && yazildi.konu, odevVar: i == 0 && yazildi.odev);
+      if (s != null) ekle(cikis.add(okulGecikmesi), s);
     }
     // Dünden başlar: gece yarısını geçen çalışmanın bildirimi 00:00'dan sonra da kurulu kalır.
     final dun = DateTime(gun.year, gun.month, gun.day - 1);
@@ -107,9 +108,13 @@ Future<List<(DateTime, DateTime)>> oturumAraliklari(AppDatabase db, DateTime sim
         (_t(r.data['started_at']), r.data['ended_at'] == null ? _t(r.data['started_at']).add(const Duration(hours: 4)) : _t(r.data['ended_at'])),
     ];
 
-/// O gün için okulda işlenen kaydı var mı.
-Future<bool> okulKaydiVar(AppDatabase db, DateTime gun) async => (await db.customSelect(
-      'SELECT 1 FROM okulda_islenen WHERE tarih >= ? AND tarih < ? LIMIT 1',
-      variables: [Variable.withInt(_sn(gun)), Variable.withInt(_sn(DateTime(gun.year, gun.month, gun.day + 1)))],
-    ).get())
-        .isNotEmpty;
+/// O gün için işlenen konu ve o gün eklenmiş ödev kaydı var mı (varsa bir daha sorulmaz).
+Future<({bool konu, bool odev})> okulYazilanlar(AppDatabase db, DateTime gun) async {
+  final sinir = [Variable.withInt(_sn(gun)), Variable.withInt(_sn(DateTime(gun.year, gun.month, gun.day + 1)))];
+  final r = await db.customSelect(
+    'SELECT EXISTS (SELECT 1 FROM okulda_islenen WHERE tarih >= ?1 AND tarih < ?2) AS konu, '
+    "EXISTS (SELECT 1 FROM yapilacaklar WHERE tur = 'odev' AND created_at >= ?1 AND created_at < ?2) AS odev",
+    variables: sinir,
+  ).getSingle();
+  return (konu: r.data['konu'] == 1, odev: r.data['odev'] == 1);
+}

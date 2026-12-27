@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../alarm/alarm_providers.dart';
 import '../../koc/koc_providers.dart';
 import '../../../app/palette.dart';
 import '../../../app/routes.dart';
@@ -200,7 +201,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
         cards: cards,
         notes: backup.notes,
         media: ref.read(mediaStorageProvider),
-        ekYollari: await ref.read(kocDosyaDeposuProvider).tumEkYollari(),
+        ekYollari: [...await ref.read(kocDosyaDeposuProvider).tumEkYollari(), for (final s in await ref.read(alarmDeposuProvider).sesler()) s.yol],
         extraFiles: backup.extraFiles,
         database: backup.database,
       );

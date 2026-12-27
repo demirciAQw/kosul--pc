@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import '../../app/platform.dart';
 import '../../core/database/app_database.dart';
@@ -14,6 +15,7 @@ import 'domain/alarm.dart';
 
 final alarmDeposuProvider = Provider((ref) => AlarmDeposu(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider), ids: ref.watch(idGeneratorProvider)));
 final alarmlarProvider = StreamProvider<List<Alarm>>((ref) => ref.watch(alarmDeposuProvider).izle());
+final alarmSesleriProvider = StreamProvider<List<AlarmSesDosyasi>>((ref) => ref.watch(alarmDeposuProvider).sesleriIzle());
 final alarmServisiProvider = Provider<AlarmServisi>((ref) => const AlarmServisi());
 
 /// Alarm yalnız Android'de kurulur. Testte geçersiz kılınabilir.
@@ -36,6 +38,10 @@ final alarmAyarlariProvider = AsyncNotifierProvider<AlarmAyarlariNotifier, Alarm
 final bildirimSagligiProvider = FutureProvider.autoDispose<BildirimSagligi?>(
     (ref) => ref.watch(alarmAktifProvider) ? ref.watch(alarmServisiProvider).durum() : Future.value());
 
+/// Kendi ses dosyası olan çalışta göreli yol telefonun okuyacağı tam yola çevrilir.
+AlarmCalisi alarmDosyaYolu(T Function<T>(ProviderListenable<T>) oku, AlarmCalisi c) =>
+    c.ses.startsWith(dosyaOnEki) ? c.sesle('$dosyaOnEki${oku(mediaStorageProvider).resolve(c.ses.substring(dosyaOnEki.length)).path}') : c;
+
 /// Önümüzdeki 14 günün çalışma saatleri (geçmişteki bugünküler dahil).
 Future<List<CalismaSaati>> _saatler(Ref ref, List<TakvimKalemi> takvim) async {
   final simdi = ref.read(clockProvider)();
@@ -54,13 +60,15 @@ final alarmlariKurProvider = Provider<Future<void> Function()>((ref) {
       final takvim = await ref.read(takvimDeposuProvider).hepsi();
       final saatler = await _saatler(ref, takvim);
       final planlar = await ref.read(oturumPlaniDeposuProvider).hepsi(bas: gunAnahtariYaz(simdi));
+      await depo.varsayilaniKur();
       await depo.temizle(gecerli: {
         for (final k in takvim) if (k.tur == TakvimTuru.etut) 'etut:${k.id}',
         for (final p in planlar) if (p.takvimId == null) 'plan:${p.id}',
       });
-      await depo.hazirla(saatler);
       final ayar = await depo.ayarOku();
-      await ref.read(alarmServisiProvider).kur(alarmCalislari(alarmlar: await depo.hepsi(), takvim: takvim, planlar: planlar, simdi: simdi, ayar: ayar), ayar);
+      if (ayar.dersAcik) await depo.hazirla(saatler);
+      final calislar = alarmCalislari(alarmlar: await depo.hepsi(), takvim: takvim, planlar: planlar, simdi: simdi, ayar: ayar);
+      await ref.read(alarmServisiProvider).kur([for (final c in calislar) alarmDosyaYolu(ref.read, c)], ayar);
     });
     });
 
@@ -69,9 +77,10 @@ final bekleyenAlarmlarProvider = Provider<List<({Alarm alarm, String metin})>>((
   final takvim = ref.watch(takvimProvider).value;
   final planlar = ref.watch(oturumPlanlariProvider).value;
   if (takvim == null || planlar == null) return const [];
+  final dersAcik = ref.watch(alarmAyarlariProvider).value?.dersAcik ?? true;
   return [
     for (final a in ref.watch(alarmlarProvider).value ?? const <Alarm>[])
-      if (a.durum == AlarmDurumu.bekliyor)
+      if (a.durum == AlarmDurumu.bekliyor && (a.anahtar == null || dersAcik))
         if (alarmMetni(a, takvim, planlar) case final m?) (alarm: a, metin: m),
   ];
 });

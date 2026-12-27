@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../domain/gun_raporu.dart' show kocRaporKaynagi;
 import '../domain/koc_hakkimda_oneri.dart';
 import '../domain/koc_istek.dart';
 import '../domain/koc_zaman.dart';
@@ -183,6 +184,7 @@ class KocMesajGorunumu extends StatelessWidget {
             : switch (m.kaynak) {
                 'bildirim' => 'Koç kendiliğinden yazdı',
                 'yerel' => 'Uygulama',
+                kocRaporKaynagi => 'Günün raporu',
                 _ => 'Koç',
               },
         saat: saat,

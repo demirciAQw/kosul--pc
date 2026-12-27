@@ -1,6 +1,15 @@
 import 'dart:async';
 
+import 'dart:ui' show Color;
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+/// Bildirimdeki amblem: tek renk, zemini saydam (tool/make_icon.py). Android durum çubuğunda yalnız
+/// saydamlığa bakar; zeminli uygulama simgesi orada boş görünür.
+const bildirimSimgesi = 'ic_bildirim';
+
+/// Amblemin rengi (uygulamanın mavisi).
+const bildirimRengi = Color(0xFF1A73E8);
 
 /// Bildirim eklentisinin TEK kurulumu: hatırlatıcılar, kronometre ve koç mesajları aynı eklentiyi
 /// kullanır; dokunma işleyicisi bir kez bağlanır. Her eklenti örneği için bir kez çalışır.
@@ -12,7 +21,7 @@ final _dokunmalar = StreamController<String>.broadcast();
 Stream<String> get notificationTaps => _dokunmalar.stream;
 
 Future<void> initNotificationsOnce(FlutterLocalNotificationsPlugin plugin) => _kurulum[plugin] ??= plugin.initialize(
-      const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
+      const InitializationSettings(android: AndroidInitializationSettings(bildirimSimgesi)),
       onDidReceiveNotificationResponse: (r) {
         final p = r.payload;
         if (p != null && p.isNotEmpty) _dokunmalar.add(p);

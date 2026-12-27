@@ -34,6 +34,7 @@ class SessionChronometer {
       'study_session',
       'Çalışma oturumu',
       channelDescription: 'Süren çalışma oturumunun süresini gösterir',
+      color: bildirimRengi,
       importance: Importance.low,
       priority: Priority.low,
       ongoing: true,

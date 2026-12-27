@@ -1,6 +1,7 @@
 import '../../../core/database/app_database.dart';
 import '../domain/koc_ayarlar.dart';
 import '../domain/koc_mesaj_ayarlari.dart';
+import '../domain/koc_sistem_istemi.dart';
 
 /// Koç ayarları `app_meta` `koc.ayarlar` anahtarında (API anahtarı BURADA DEĞİL; o `ApiKeyStore`'da).
 class KocAyarDeposu {
@@ -31,4 +32,22 @@ class KocAyarDeposu {
 
   Future<void> mesajYaz(KocMesajAyarlari a) =>
       _db.into(_db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: kocMesajAnahtari, metaValue: a.toJson()));
+
+  static const _yonergeAnahtari = 'koc.yonerge';
+  SimpleSelectStatement<$AppMetaTable, AppMetaRow> get _yonerge => _db.select(_db.appMeta)..where((m) => m.metaKey.equals(_yonergeAnahtari));
+
+  /// Öğrencinin değiştirdiği yönerge; null: özgün metin. Güncelleme bunu değiştirmez, yedeğe girer.
+  Stream<String?> yonergeIzle() => _yonerge.watchSingleOrNull().map((r) => r?.metaValue);
+  Future<String?> yonergeOku() async => (await _yonerge.getSingleOrNull())?.metaValue;
+
+  /// Özgün metnin aynısı yazılırsa kayıt silinir: koç yine kısa olan İngilizcesiyle çalışır.
+  Future<void> yonergeYaz(String metin) {
+    final m = metin.trim();
+    if (m.isEmpty) throw ArgumentError('Yönerge boş olamaz.');
+    if (m.length > kocYonergeEnUzun) throw ArgumentError('Yönerge en çok $kocYonergeEnUzun harf olabilir.');
+    if (m == kocYonergeOzgun) return yonergeSifirla();
+    return _db.into(_db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: _yonergeAnahtari, metaValue: m));
+  }
+
+  Future<void> yonergeSifirla() => (_db.delete(_db.appMeta)..where((m) => m.metaKey.equals(_yonergeAnahtari))).go();
 }

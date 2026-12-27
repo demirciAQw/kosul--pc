@@ -8,6 +8,7 @@ library;
 
 import '../../takvim/domain/calisma_saatleri.dart';
 import '../../takvim/domain/takvim.dart';
+import '../../uzun/domain/uzun_gorev.dart';
 import 'koc_bilgi.dart' show BilgiTuru;
 import 'konu_durumu.dart';
 
@@ -49,6 +50,7 @@ List<String> hizliCevaplar(SoruOlayi o) => switch (o) {
       SoruOlayi.calisma => const ['Bitirdim', 'Yarım kaldı', 'Yapamadım'],
       SoruOlayi.yapilacak => const ['Kolaydı', 'Zorlandım', 'Yanlışlarım var'],
       SoruOlayi.oturum => const ['İyi geçti', 'Zorlandım', 'Yanlışlarım var'],
+      SoruOlayi.okul => const ['Bugün ödev yok'],
       _ => const [],
     };
 
@@ -117,21 +119,26 @@ KocSoru yapilacakSorusu({required String id, required String baslik, required bo
   );
 }
 
-KocSoru okulSorusu(String gun, List<String> dersler) {
+/// Okul çıkışı: önce ödev (ne, ne zamana), sonra işlenen konu. [konuVar], [odevVar]: bugün için zaten
+/// yazılmış olan bir daha sorulmaz; ikisi de varsa soru yoktur (null).
+KocSoru? okulSorusu(String gun, List<String> dersler, {bool konuVar = false, bool odevVar = false}) {
+  if (konuVar && odevVar) return null;
   final a = 'okul:$gun';
-  final d = dersler.length > 5 ? dersler.sublist(0, 5) : dersler;
+  final l = listeMetni(dersler.length > 5 ? dersler.sublist(0, 5) : dersler);
   return KocSoru(
     olay: SoruOlayi.okul,
     anahtar: a,
-    metin: d.isEmpty
-        ? 'Okul bitti. Bugün hangi derste ne işlediniz?'
-        : _sec(a, ['Okul bitti. Bugün ${listeMetni(d)} vardı; hangisinde ne işlediniz?', 'Bugün ${listeMetni(d)} vardı. Yeni konuya geçen oldu mu, not aldın mı?']),
+    metin: odevVar
+        ? (l.isEmpty ? 'Okul bitti. Bugün hangi derste ne işlediniz?' : _sec(a, ['Okul bitti. Bugün $l vardı; hangisinde ne işlediniz?', 'Bugün $l vardı. Yeni konuya geçen oldu mu, not aldın mı?']))
+        : l.isEmpty
+            ? 'Okul bitti. Bugün ödev verildi mi, ne zamana?'
+            : _sec(a, ['Okul bitti. Bugün $l vardı; hangisinden ödev verildi, ne zamana?', 'Bugün $l vardı. Ödev veren oldu mu, son günü ne zaman?']),
   );
 }
 
 /// Merak sorusunu besleyen durum.
 class MerakGirdisi {
-  const MerakGirdisi({required this.simdi, this.takvim = const [], this.konular = const [], this.varOlanBilgi = const {}, this.fotosuzDeneme});
+  const MerakGirdisi({required this.simdi, this.takvim = const [], this.konular = const [], this.varOlanBilgi = const {}, this.fotosuzDeneme, this.uzun = const []});
   final DateTime simdi;
   final List<TakvimKalemi> takvim;
   final List<KonuDurumu> konular;
@@ -141,6 +148,9 @@ class MerakGirdisi {
 
   /// Yanlışı olup soru fotoğrafı kaydedilmemiş son deneme: (kimlik, ad).
   final (String, String)? fotosuzDeneme;
+
+  /// Bir süredir ilerlemeyen uzun vadeli görevler ([uzunSorulur]).
+  final List<UzunGorev> uzun;
 }
 
 String _konuAnahtari(KonuDurumu k) => 'merak:konu:${dersKoku(k.ders)}:${k.konu.toLowerCase()}:${k.hal.name}';
@@ -156,6 +166,7 @@ List<KocSoru> merakAdaylari(MerakGirdisi g) {
   final okulVar = [for (var i = 0; i < 7; i++) okulCikisi(g.takvim, g.simdi.add(Duration(days: i)))].any((t) => t != null);
   return [
     if (g.fotosuzDeneme case (final id, final ad)) m('deneme:$id', '$ad denemesindeki yanlışların fotoğrafını at, puanın nereden gittiğine bakalım.', SoruOlayi.deneme),
+    for (final g1 in g.uzun) m('merak:uzun:${g1.id}:${gunAnahtariYaz(g1.sonHareket)}', uzunSoruMetni(g1)),
     if (!okulVar) m('merak:okul_saati', 'Okuldan genelde kaçta çıkıyorsun? Bilirsem çıkışta o gün ne işlediğinizi sorarım.'),
     for (final k in g.konular)
       switch (k.hal) {

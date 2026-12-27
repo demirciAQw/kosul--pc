@@ -145,6 +145,23 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
     }, ['id']),
   ),
   ClaudeToolDef(
+    name: 'uzun_gorev_yaz',
+    description: 'long-term goal or project of weeks or months (finish a book, a project, close a topic list); daily homework goes to yapilacak_ekle. '
+        'Without id a new one: baslik and 2-6 small adimlar. With id: adim_bitti = number of the finished step, adimlar replaces the unfinished steps (only when you re-plan together), '
+        'gelisme = one short progress note, bekledigi = what it waits for with durum bekliyor',
+    inputSchema: _obj({
+      'id': _str,
+      'baslik': _str,
+      'ders': _str,
+      'son_tarih': _gun,
+      'adimlar': _l(_str, max: 20),
+      'adim_bitti': _i(1),
+      'durum': _e(['suruyor', 'bekliyor', 'bitti', 'iptal']),
+      'bekledigi': _str,
+      'gelisme': _str,
+    }),
+  ),
+  ClaudeToolDef(
     name: 'takvim_toplu_ekle',
     description: 'weekly calendar items, all in one record; same lesson at the same hour on several days = one item. gunler 1=Mon…7=Sun. Never invent hours',
     inputSchema: _obj({
@@ -184,9 +201,19 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   ),
   ClaudeToolDef(
     name: 'alarm_kur',
-    description: 'an alarm of its own (wake up, leave). zaman once, or saat + gunler weekly. It stays off until the student taps Yes on the phone. '
-        'Study slots get their alarms by themselves, so never add one for them',
-    inputSchema: _obj({'zaman': _an, 'saat': _saat, 'gunler': _l(_i(1, 7)), 'metin': _str}),
+    description: 'zaman once, or saat + gunler weekly. istendi true when the student asked for it or agreed: it is set at once, no confirmation. '
+        'Without it the phone asks them Yes or No. id (from "Alarmlar") changes or switches an existing one. '
+        'Study slots get their alarms by themselves, so add one for them only if asked',
+    inputSchema: _obj({
+      'id': _str,
+      'tur': _e(['uyanma', 'ders', 'diger']),
+      'zaman': _an,
+      'saat': _saat,
+      'gunler': _l(_i(1, 7)),
+      'metin': _str,
+      'istendi': _bool,
+      'durum': _e(['acik', 'kapali']),
+    }),
   ),
   ClaudeToolDef(
     name: 'oturum_hazirla',

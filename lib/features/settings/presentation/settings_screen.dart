@@ -16,7 +16,7 @@ import '../domain/settings.dart';
 import '../../welcome/welcome_providers.dart';
 import '../settings_providers.dart';
 
-/// Ayarlar: araçlar, koç, fotoğraf, görünüm. Bildirimler ve alarmlar kendi sayfasında.
+/// Ayarlar: araçlar, koç, fotoğraf, görünüm. Alarmlar ve bildirimler kendi sayfalarında.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -68,10 +68,21 @@ class _SettingsBody extends ConsumerWidget {
         if (isAndroid)
           Card(
             child: ListTile(
+              key: const Key('settings-alarmlar'),
+              leading: ToneIcon(Icons.alarm_rounded, color: KocumColors.amber),
+              title: const Text('Alarmlar'),
+              subtitle: const Text('Ders alarmı, uyanma alarmı, kendi ses dosyan, flaş ve titreşim'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => context.push(AppRoutes.alarmlar),
+            ),
+          ),
+        if (isAndroid)
+          Card(
+            child: ListTile(
               key: const Key('settings-bildirim'),
-              leading: ToneIcon(Icons.notifications_active_outlined, color: KocumColors.amber),
-              title: const Text('Bildirimler ve alarmlar'),
-              subtitle: const Text('Bildirim gelmiyorsa nedeni, alarm sesleri, koçun soruları, hatırlatma saatleri'),
+              leading: ToneIcon(Icons.notifications_active_outlined, color: KocumColors.blue),
+              title: const Text('Bildirimler'),
+              subtitle: const Text('Bildirim gelmiyorsa nedeni, günün raporu, koçun soruları, hatırlatma saatleri'),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => context.push(AppRoutes.bildirimler),
             ),

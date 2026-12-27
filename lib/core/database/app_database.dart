@@ -69,6 +69,7 @@ part 'app_database.g.dart';
   KocBilgiler,
   KocProjeler,
   OturumPlanlari,
+  UzunGorevler,
   KocGunluk,
   SoruOzetleri,
   Alarmlar,
@@ -112,11 +113,12 @@ class AppDatabase extends _$AppDatabase {
   /// v33: çalışma saatlerinin içeriği (oturum_planlari) ve koçun takvimi (koc_gunluk), soruların
   /// koç için tarifi (soru_ozetleri) ve sesli alarmlar, senkron;
   /// yapılacaklarda başlangıç, her gün ve hatırlatma; koç sorularında olay ve anahtar.
+  /// v34: uzun vadeli görevler (uzun_gorevler, senkron); alarmların türü.
   @override
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 33;
+  static const kSchemaVersion = 34;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -354,6 +356,11 @@ class AppDatabase extends _$AppDatabase {
             for (final c in [kocTakipler.olay, kocTakipler.anahtar]) {
               if (!await _hasColumn('koc_takipler', c.name)) await m.addColumn(kocTakipler, c);
             }
+          }
+          // v34: 33'ten önce gelende alarmlar yukarıda güncel tanımla kuruldu.
+          if (from < 34) {
+            await m.createTable(uzunGorevler);
+            if (!await _hasColumn('alarmlar', 'tur')) await m.addColumn(alarmlar, alarmlar.tur);
           }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);

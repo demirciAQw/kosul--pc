@@ -32,6 +32,7 @@ import 'package:kocum/features/library/data/library_data.dart';
 import 'package:kocum/features/library/domain/library.dart';
 import 'package:kocum/features/takvim/data/takvim_deposu.dart';
 import 'package:kocum/features/takvim/domain/takvim.dart';
+import 'package:kocum/features/uzun/domain/uzun_gorev.dart';
 import 'package:kocum/features/yapilacaklar/data/yapilacak_deposu.dart';
 
 import 'istek_yardimci.dart';
@@ -194,6 +195,58 @@ void main() {
       expect({for (final a in await y.alarmlar.hepsi()) a.durum}, {AlarmDurumu.bekliyor});
       await calistir('alarm_kur', {'zaman': '2026-12-20T07:00'}, hata: true); // geçmiş
       await calistir('alarm_kur', {'saat': '07:00'}, hata: true);
+    });
+
+    test('öğrencinin istediği alarm sorulmadan açılır; onay bekleyenin aynısıysa o açılır', () async {
+      await calistir('alarm_kur', {'saat': '06:45', 'gunler': [1, 2]});
+      expect(await calistir('alarm_kur', {'saat': '06:45', 'gunler': [1, 2], 'istendi': true}), startsWith('kurdum'));
+      expect([for (final a in await y.alarmlar.hepsi()) a.durum], [AlarmDurumu.acik]);
+      final m = await calistir('alarm_kur', {'zaman': '2026-12-23T07:00', 'tur': 'uyanma', 'metin': 'Deneme var', 'istendi': true});
+      expect(m, contains('Sesi seçili değil'), reason: 'sessiz uyanma alarmı kolay kaçar, koç bilsin');
+      final a = (await y.alarmlar.hepsi()).firstWhere((a) => a.zaman != null);
+      expect((a.zaman, a.tur, a.metin, a.durum), (DateTime(2026, 12, 23, 7), AlarmTuru.uyanma, 'Deneme var', AlarmDurumu.acik));
+      expect(await calistir('alarm_kur', {'zaman': '2026-12-23T07:00', 'tur': 'uyanma', 'istendi': true}), startsWith('Zaten vardı'));
+    });
+
+    test('alarmı değiştirir ve kapatır: yalnız saat verilince günleri kalır; çalışma saatininki buradan değişmez', () async {
+      await calistir('alarm_kur', {'saat': '06:45', 'gunler': [1, 2], 'istendi': true});
+      final id = (await y.alarmlar.hepsi()).single.id;
+      await calistir('alarm_kur', {'id': kisaKimlik(id), 'saat': '07:15', 'istendi': true});
+      var a = (await y.alarmlar.hepsi()).single;
+      expect((a.dk, a.gunler, a.durum), (435, gunMaskesi([1, 2]), AlarmDurumu.acik));
+      await calistir('alarm_kur', {'id': kisaKimlik(id), 'durum': 'kapali'});
+      a = (await y.alarmlar.hepsi()).single;
+      expect((a.dk, a.durum), (435, AlarmDurumu.kapali));
+      // İstenmeden yeniden açmak yine telefonda sorulur.
+      await calistir('alarm_kur', {'id': kisaKimlik(id), 'durum': 'acik'});
+      expect((await y.alarmlar.hepsi()).single.durum, AlarmDurumu.bekliyor);
+      final ders = await y.alarmlar.ekle(anahtar: 'etut:e');
+      await calistir('alarm_kur', {'id': ders, 'saat': '08:00', 'istendi': true}, hata: true);
+      await calistir('alarm_kur', {'id': 'yok', 'istendi': true}, hata: true);
+    });
+
+    test('haftalık uyanma alarmı kapalı duran varsayılan satıra yazılır, ikincisi açılmaz', () async {
+      await y.alarmlar.varsayilaniKur();
+      await calistir('alarm_kur', {'saat': '06:30', 'gunler': [1, 2, 3, 4, 5], 'tur': 'uyanma', 'istendi': true});
+      final a = (await y.alarmlar.hepsi()).single;
+      expect((a.id, a.dk, a.durum), (uyanmaAlarmId, 390, AlarmDurumu.acik));
+    });
+
+    test('uzun vadeli görev: ekler, adım bitirir, kalan adımları yeniler, not düşer, kapatır', () async {
+      await calistir('uzun_gorev_yaz', {'baslik': 'TÜBİTAK projesi', 'son_tarih': '2027-03-01', 'adimlar': ['Konu seç', 'Danışmana sor', 'Rapor yaz']});
+      expect(await calistir('uzun_gorev_yaz', {'baslik': 'tübitak projesi'}), startsWith('Zaten vardı'));
+      final id = (await y.uzun.hepsi()).single.id;
+      await calistir('uzun_gorev_yaz', {'id': kisaKimlik(id), 'adim_bitti': 1, 'adimlar': ['Danışmanla görüş', 'Deney', 'Rapor'], 'gelisme': 'konu: su arıtma'});
+      var g = await y.uzun.bul(id);
+      expect([for (final a in g!.adimlar) (a.metin, a.bitti != null)], [('Konu seç', true), ('Danışmanla görüş', false), ('Deney', false), ('Rapor', false)]);
+      expect((g.gelismeler.single.metin, g.siradaki, g.sonTarih), ('konu: su arıtma', 1, DateTime(2027, 3)));
+      await calistir('uzun_gorev_yaz', {'id': id, 'durum': 'bekliyor', 'bekledigi': 'danışman cevabı'});
+      expect(uzunGorevOzeti(await y.uzun.hepsi(), _simdi), contains('BEKLİYOR: danışman cevabı'));
+      await calistir('uzun_gorev_yaz', {'id': id, 'adim_bitti': 9}, hata: true);
+      await calistir('uzun_gorev_yaz', {'id': id, 'durum': 'bitti'});
+      g = await y.uzun.bul(id);
+      expect((g!.durum, g.bekledigi, g.bittiAt), (UzunDurum.bitti, '', _simdi));
+      expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'uzun_gorevler' AND kaynak = 'claude'").get(), isNotEmpty);
     });
 
     test('koçun takvimi: yazar, geleceğe yazmaz, gün gün okur; konu durumu bulur', () async {
@@ -411,7 +464,7 @@ void main() {
       await yaz('bu soru');
       final b = baglami(tr.istekler.last);
       expect(b, contains('## Ekranda (öğrencinin baktığı soru)\n[s1] 22.12 yanlış · AYT Kimya · Gazlar'));
-      expect(b, contains('## Alarmlar\n1 açık'));
+      expect(b, matches(RegExp(r'## Alarmlar\n\[\w+\] Hafta içi 06:45')));
     });
   });
 }

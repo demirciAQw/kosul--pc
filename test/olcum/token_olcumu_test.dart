@@ -12,7 +12,13 @@ import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/alarm/data/alarm_deposu.dart';
+import 'package:kocum/features/alarm/domain/alarm.dart';
+import 'package:kocum/features/koc/data/koc_sohbet_deposu.dart';
+import 'package:kocum/features/koc/data/koc_soru_servisi.dart';
+import 'package:kocum/features/koc/domain/koc_mesaj_ayarlari.dart';
 import 'package:kocum/features/koc/koc_providers.dart';
+import 'package:kocum/features/uzun/data/uzun_gorev_deposu.dart';
 
 import 'ornek_ogrenci.dart';
 
@@ -43,10 +49,27 @@ class _Tasiyici implements ClaudeTransport {
 }
 
 void main() {
-  test('örnek öğrencinin turları: istek gövdeleri yazılır', () async {
+  // İki ölçüm: yeni veriler (uzun vadeli görevler, günün raporu, uyanma alarmı) yokken ve varken.
+  for (final yeni in [false, true]) {
+    test('örnek öğrencinin turları${yeni ? ', yeni verilerle' : ''}: istek gövdeleri yazılır', () => _olc(yeni));
+  }
+}
+
+Future<void> _olc(bool yeni) async {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     await ornekOgrenciKur(db);
+    if (yeni) {
+      DateTime saat() => olcumSimdi.subtract(const Duration(days: 4));
+      final uzun = UzunGorevDeposu(db, clock: saat);
+      await uzun.ekle(baslik: 'TYT matematiği bitir', ders: 'TYT Matematik', sonTarih: DateTime(2027, 3, 1), adimlar: ['Problemler', 'Fonksiyonlar', 'Sayma ve olasılık', 'Genel tekrar']);
+      final id = await uzun.ekle(baslik: 'TÜBİTAK projesi', sonTarih: DateTime(2027, 2, 10), adimlar: ['Konu seç', 'Danışmanla görüş', 'Rapor yaz']);
+      await uzun.adimIsaretle(id, 0, true);
+      await uzun.gelismeEkle(id, 'konu olarak su arıtmayı seçti');
+      await uzun.ekle(baslik: 'Paragraf hızını artır', adimlar: ['Her gün 20 paragraf']);
+      await AlarmDeposu(db, clock: () => olcumSimdi).ekle(gunler: 31, dk: 405, tur: AlarmTuru.uyanma);
+      await KocSoruServisi(db, sohbet: KocSohbetDeposu(db, clock: () => olcumSimdi), ayarOku: () async => const KocMesajAyarlari(), clock: () => olcumSimdi).raporVer();
+    }
     final tr = _Tasiyici();
     var simdi = olcumSimdi;
     final c = ProviderContainer(overrides: [
@@ -85,11 +108,10 @@ void main() {
     await tur('4-kisa-40dk', 'biraz sıkıldım ya', const Duration(minutes: 40), [_metin(cevap)]);
     await tur('5-kisa-3sa', 'yatmadan ne yapayım', const Duration(hours: 3), [_metin(cevap)]);
 
-    final k = Directory('build/olcum')..createSync(recursive: true);
+    final k = Directory('build/olcum/${yeni ? 'yeni' : 'eski'}')..createSync(recursive: true);
     for (final (i, (ad, govde)) in tr.istekler.indexed) {
       File('${k.path}/${i.toString().padLeft(2, '0')}_$ad.json').writeAsStringSync(govde);
     }
     expect(tr.istekler.where((x) => x.$1 != 'haiku'), hasLength(5));
     expect((await db.select(db.yapilacaklar).get()).map((y) => y.baslik), contains('Biyoloji 25 soru'));
-  });
 }

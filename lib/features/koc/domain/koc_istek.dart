@@ -2,6 +2,7 @@
 library;
 
 import 'coach_model.dart';
+import 'gun_raporu.dart' show kocRaporKaynagi, kocRaporKisaHali;
 import 'koc_dosya.dart';
 import 'koc_gizli.dart';
 import 'koc_sistem_istemi.dart';
@@ -77,7 +78,7 @@ List<KocMesaj> _uygun(List<KocMesaj> gecmis, GizliKume gizli) {
       gizliSoruSonrasi = gizli1;
       if (!gizli1) uygun.add(m);
     } else if (!gizli1 && !gizliSoruSonrasi && m.kaynak != 'yerel') {
-      uygun.add(m);
+      uygun.add(m.kaynak == kocRaporKaynagi ? KocMesaj(id: m.id, rol: m.rol, metin: kocRaporKisaHali, zaman: m.zaman, kaynak: m.kaynak, kanal: m.kanal) : m);
     }
   }
   return uygun;
@@ -98,6 +99,7 @@ KocIstek kocIstekKur({
   Map<String, KocDosya> dosyalar = const {},
   Map<String, String> ozetler = const {},
   String? proje,
+  String? yonerge,
   YerelSaat yerel = cihazSaati,
 }) {
   final hepsi = _uygun(gecmis, gizli);
@@ -155,7 +157,7 @@ KocIstek kocIstekKur({
   final ogeler = ozetlenecekler(uygun, bas);
   final eski = ozetBolumu(ogeler, ozetler, dahaEski: bas - ogeler.length * pencereAdimi, yerel: yerel);
   return KocIstek(
-    kurallar: kocSistemIstemi,
+    kurallar: yonerge == null ? kocSistemIstemi : kocKurallari(yonerge),
     proje: proje,
     birSaat: birSaat,
     yavas: [

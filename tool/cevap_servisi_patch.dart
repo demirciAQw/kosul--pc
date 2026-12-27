@@ -116,7 +116,8 @@ class KocumCevapServisi : Service() {
         if (ac != null) {
             b.setContentIntent(PendingIntent.getActivity(this, 0, ac, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
         }
-        return b.setSmallIcon(applicationInfo.icon)
+        return b.setSmallIcon(R.drawable.ic_bildirim)
+            .setColor(0xFF1A73E8.toInt())
             .setContentTitle("Koç cevap yazıyor")
             .setOngoing(true)
             .build()

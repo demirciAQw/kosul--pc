@@ -27,6 +27,8 @@ import '../saglik/saglik_providers.dart';
 import '../takvim/domain/calisma_saatleri.dart';
 import '../takvim/domain/takvim.dart' show gunlerMetni, saatMetni;
 import '../takvim/takvim_providers.dart';
+import '../uzun/domain/uzun_gorev.dart';
+import '../uzun/uzun_providers.dart';
 import '../yapilacaklar/domain/yapilacak.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
 import 'data/koc_arac_yurutucu.dart';
@@ -37,6 +39,7 @@ import 'data/koc_dosya_deposu.dart';
 import 'data/koc_kanal_deposu.dart';
 import 'data/koc_proje_deposu.dart';
 import 'data/koc_sohbet_bakimi.dart';
+import 'domain/gun_raporu.dart';
 import 'domain/kisa_kimlik.dart';
 import 'domain/koc_arac_tanimlari.dart';
 import 'domain/koc_gunluk.dart';
@@ -90,6 +93,9 @@ final kocHakkimdaDeposuProvider = Provider((ref) => KocHakkimdaDeposu(ref.watch(
 final kocGizliDeposuProvider = Provider((ref) => KocGizliDeposu(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider)));
 final kocKullanimDeposuProvider = Provider((ref) => KocKullanimDeposu(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider)));
 final kocAyarDeposuProvider = Provider((ref) => KocAyarDeposu(ref.watch(appDatabaseProvider)));
+
+/// Öğrencinin değiştirdiği koç yönergesi (null: özgün).
+final kocYonergeProvider = StreamProvider.autoDispose<String?>((ref) => ref.watch(kocAyarDeposuProvider).yonergeIzle());
 
 /// Koçun veriye tek kapısı, kanal 'uygulama'. Parametre: uyku verisi dahil mi
 /// (Ayarlar > Uyku, stres ve hareket'te uyku açıksa true).
@@ -224,6 +230,7 @@ final kocAracYurutucuProvider = Provider<KocAracYurutucu>((ref) => KocAracYurutu
       saglik: ref.watch(saglikDeposuProvider),
       alarmlar: ref.watch(alarmDeposuProvider),
       planlar: ref.watch(oturumPlaniDeposuProvider),
+      uzun: ref.watch(uzunGorevDeposuProvider),
       medya: _medyaVarsa(ref),
       kirp: ref.watch(soruKirpiciProvider),
       clock: ref.watch(clockProvider),
@@ -315,6 +322,9 @@ final kocSoruServisiProvider = Provider<KocSoruServisi>((ref) => KocSoruServisi(
     ));
 
 /// Cevap bekleyen soru (Bugün'deki kart); yoksa null.
+/// Bugün verilen, kapatılmamış rapor (kart); içeriği güncel kayıtlardan çizilir.
+final kocRaporKaydiProvider = StreamProvider<RaporKaydi?>((ref) => ref.watch(kocSoruServisiProvider).raporIzle());
+
 final kocBekleyenSoruProvider = StreamProvider<KocSoru?>((ref) => ref.watch(kocSoruServisiProvider).izle());
 
 final kocGunlukDeposuProvider = Provider((ref) => KocGunlukDeposu(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider), ids: ref.watch(idGeneratorProvider)));
@@ -347,7 +357,11 @@ final kocYenidenPlanlaProvider = Provider<Future<void> Function({bool sor})>((re
       }
 
       if (!ref.read(kocBildirimAktifProvider)) return;
-      if (sor) await dene(() async => await ref.read(kocSoruServisiProvider).guncelle());
+      if (sor) {
+        // Önce rapor, sonra soru: okuldan gelince önce günün kalanı, altında ödev sorusu.
+        await dene(() async => await ref.read(kocSoruServisiProvider).raporVer());
+        await dene(() async => await ref.read(kocSoruServisiProvider).guncelle());
+      }
       await dene(() async => await ref.read(kocBildirimServisiProvider).yenidenPlanla());
       await dene(ref.read(alarmlariKurProvider));
       await dene(ref.read(hatirlatmalariKurProvider));
@@ -363,7 +377,8 @@ final hatirlatmalariKurProvider = Provider<Future<void> Function()>((ref) {
       final ayar = await ref.read(alarmDeposuProvider).ayarOku();
       await servis.topluKur(
         ReminderService.yapilacakIlkId,
-        hatirlatmaBildirimleri(yapilacakHatirlatmalari(await ref.read(yapilacakDeposuProvider).hepsi(), simdi, saatDk: ayar.odevDk)),
+        hatirlatmaBildirimleri(yapilacakHatirlatmalari(
+            [...await ref.read(yapilacakDeposuProvider).hepsi(), ...uzunHatirlatilacaklar(await ref.read(uzunGorevDeposuProvider).hepsi())], simdi, saatDk: ayar.odevDk)),
         git: AppRoutes.yapilacaklar,
       );
       final gun = DateTime(simdi.year, simdi.month, simdi.day);
@@ -413,10 +428,10 @@ final kocMesajVeriDegisimiProvider = StreamProvider<String>((ref) {
         '(SELECT COUNT(*) FROM koc_sohbet) || \'/\' || (SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM yapilacaklar) || \'/\' || '
         '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM takvim_kalemleri) || \'/\' || '
         '(SELECT COUNT(*) || \':\' || COALESCE(SUM(sorulacak), 0) || \':\' || COALESCE(SUM(durum IN (\'acik\', \'soruldu\')), 0) FROM koc_takipler) || \'/\' || '
-        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM oturum_planlari) || \'/\' || '
+        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM oturum_planlari) || \'/\' || (SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM uzun_gorevler) || \'/\' || '
         '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM alarmlar) || \'/\' || (SELECT COUNT(*) FROM okulda_islenen) || \'/\' || '
         '(SELECT COUNT(*) FROM mock_exams) || \'/\' || (SELECT COUNT(*) FROM question_cards WHERE mock_exam_id IS NOT NULL) AS koc_mesaj_degisim',
-        readsFrom: {db.anlikNotes, db.studySessions, db.planTasks, db.studyPlans, db.kocSohbet, db.yapilacaklar, db.takvimKalemleri, db.kocTakipler, db.oturumPlanlari, db.alarmlar, db.okuldaIslenen, db.mockExams, db.questionCards},
+        readsFrom: {db.anlikNotes, db.studySessions, db.planTasks, db.studyPlans, db.kocSohbet, db.yapilacaklar, db.takvimKalemleri, db.kocTakipler, db.oturumPlanlari, db.uzunGorevler, db.alarmlar, db.okuldaIslenen, db.mockExams, db.questionCards},
       )
       .watchSingle()
       .map((r) => r.read<String>('koc_mesaj_degisim'));
@@ -582,11 +597,20 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     return (metin, ek ?? '');
   }
 
-  static String _alarmMetni(List<Alarm> l) {
-    final acik = l.where((a) => a.durum == AlarmDurumu.acik).length, bekleyen = l.where((a) => a.durum == AlarmDurumu.bekliyor).length;
-    final ozel = [for (final a in l) if (a.anahtar == null) '${a.zaman != null ? tarihSaatMetni(a.zaman!) : '${gunlerMetni(a.gunler)} ${saatMetni(a.dk)}'}${a.metin.isEmpty ? '' : ' ${a.metin}'} (${a.durum == AlarmDurumu.bekliyor ? 'onay bekliyor' : a.durum.anahtar})'];
+  /// Alarmların koça giden özeti. Kapalı duran varsayılan uyanma alarmı yazılmaz.
+  static String _alarmMetni(List<Alarm> hepsi) {
+    final l = [for (final a in hepsi) if (a.id != uyanmaAlarmId || a.durum != AlarmDurumu.kapali) a];
     if (l.isEmpty) return '';
-    return '$acik açık, $bekleyen onay bekliyor${ozel.isEmpty ? '' : '; ayrıca kurulanlar: ${ozel.take(5).join(', ')}'}';
+    final ders = [for (final a in l) if (a.anahtar != null) a.durum];
+    final kendi = [
+      for (final a in l)
+        if (a.anahtar == null)
+          '[${a.id}] ${a.tur == AlarmTuru.diger ? '' : '${a.tur.anahtar} '}${alarmMetni(a, const [], const [])}${a.durum == AlarmDurumu.acik ? '' : a.durum == AlarmDurumu.bekliyor ? ' (onay bekliyor)' : ' (kapalı)'}',
+    ];
+    return [
+      if (ders.isNotEmpty) 'çalışma saatleri: ${ders.where((d) => d == AlarmDurumu.acik).length} açık, ${ders.where((d) => d == AlarmDurumu.bekliyor).length} onay bekliyor',
+      ...kendi.take(8),
+    ].join('; ');
   }
 
   /// Koçun bağlamı: seyrek değişen parça ve her istekte değişen parça.
@@ -617,6 +641,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       takvim: takvim,
       bilgi: bilgi.ek,
       yapilacaklar: await ref.read(yapilacakDeposuProvider).hepsi(),
+      uzun: uzunGorevOzeti(await ref.read(uzunGorevDeposuProvider).hepsi(), simdi),
       calismaSaatleri: calismaSaatiOzeti(calismaSaatleri(takvim, await ref.read(oturumPlaniDeposuProvider).hepsi(bas: gunMetni(gun)), gun, gunSayisi: 2), simdi),
       alarm: _alarmMetni(await ref.read(alarmDeposuProvider).hepsi()),
       konular: konuDurumOzeti(await gunluk.konuDurumu(simdi)),
@@ -826,6 +851,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       dosyalar: dosyalar,
       ozetler: await ref.read(kocOzetDeposuProvider).oku(k),
       proje: proje == null || proje.arsiv ? null : projeMetni(proje, dosyalar),
+      yonerge: await ref.read(kocAyarDeposuProvider).yonergeOku(),
     );
     final (yavas, yavasYeni) = _yavasDondur(kimlikleriKisalt(ham.yavas), '$k|${proje?.id}|${(gizli.ids.toList()..sort()).join(',').hashCode}', simdi);
     final temel = KocIstek(
@@ -906,7 +932,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final yer = hepsi.lastIndexWhere((m) => m.rol == 'ogrenci');
     if (yer < 0 || (mesajId != null && hepsi[yer].id != mesajId)) return null;
     final sonra = hepsi.sublist(yer + 1);
-    if (sonra.any((m) => m.kaynak == kocIslemKaynagi || m.kaynak == 'bildirim')) return null;
+    if (sonra.any((m) => m.kaynak == kocIslemKaynagi || m.kaynak == 'bildirim' || m.kaynak == kocRaporKaynagi)) return null;
     return (mesaj: hepsi[yer], cevaplar: {for (final m in sonra) if (m.rol == 'koc') m.id}, ardi: {for (final m in sonra) m.id});
   }
 

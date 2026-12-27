@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../features/alarm/presentation/bildirim_alarm_screen.dart';
+import '../features/alarm/presentation/alarmlar_screen.dart';
+import '../features/alarm/presentation/bildirimler_screen.dart';
 import '../features/anlik/presentation/anlik_screens.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/ledger/presentation/ledger_screens.dart';
@@ -13,6 +14,7 @@ import '../features/koc/presentation/koc_kesif_screen.dart';
 import '../features/koc/presentation/koc_proje_screen.dart';
 import '../features/koc/presentation/koc_screen.dart';
 import '../features/koc/presentation/koc_takvimi_screen.dart';
+import '../features/koc/presentation/koc_yonerge_screen.dart';
 import '../features/koc/presentation/okuma_gunlugu_screen.dart';
 import '../features/library/presentation/book_detail_screen.dart';
 import '../features/library/presentation/books_screen.dart';
@@ -39,6 +41,7 @@ import '../features/study_session/presentation/screens/session_results_screen.da
 import '../features/study_session/presentation/screens/session_setup_screen.dart';
 import '../features/study_session/domain/study_session.dart';
 import '../features/takvim/presentation/takvim_screen.dart';
+import '../features/uzun/presentation/uzun_gorevler_screen.dart';
 import '../features/yapilacaklar/presentation/yapilacaklar_screen.dart';
 import '../features/koc/presentation/hedef_screen.dart';
 import '../features/tools/presentation/tools_screen.dart';
@@ -101,6 +104,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.kocGizli, builder: (context, state) => const GizliKayitlarScreen()),
       GoRoute(path: AppRoutes.saglik, builder: (context, state) => const SaglikScreen()),
       GoRoute(path: AppRoutes.kocBilgi, builder: (context, state) => const BilgiDeposuScreen()),
+      GoRoute(path: AppRoutes.kocYonerge, builder: (context, state) => const KocYonergeScreen()),
       GoRoute(path: AppRoutes.kocOkuma, builder: (context, state) => const OkumaGunluguScreen()),
       GoRoute(path: '/koc/proje/:id', builder: (context, state) => KocProjeScreen(id: state.pathParameters['id']!)),
       // Analiz artık Araçlar'ın altında, tam ekran sayfa.
@@ -145,7 +149,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.newPlan, builder: (context, state) => const CreatePlanScreen()),
       GoRoute(path: AppRoutes.sessions, builder: (context, state) => const SessionHistoryScreen()),
       GoRoute(path: AppRoutes.settings, builder: (context, state) => const SettingsScreen()),
-      GoRoute(path: AppRoutes.bildirimler, builder: (context, state) => const BildirimAlarmScreen()),
+      GoRoute(path: AppRoutes.bildirimler, builder: (context, state) => const BildirimlerScreen()),
       GoRoute(path: AppRoutes.kocKesif, builder: (context, state) => const KocKesifScreen()),
       GoRoute(path: AppRoutes.kocTakvimi, builder: (context, state) => const KocTakvimiScreen()),
       GoRoute(path: AppRoutes.tools, builder: (context, state) => const ToolsScreen()),
@@ -153,6 +157,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.claudeChanges, builder: (context, state) => const ClaudeChangesScreen()),
       GoRoute(path: AppRoutes.takvim, builder: (context, state) => const TakvimScreen()),
       GoRoute(path: AppRoutes.yapilacaklar, builder: (context, state) => const YapilacaklarScreen()),
+      GoRoute(path: AppRoutes.uzunGorevler, builder: (context, state) => const UzunGorevlerScreen()),
+      GoRoute(path: '/uzun/:id', builder: (context, state) => UzunGorevScreen(id: state.pathParameters['id']!)),
+      GoRoute(path: AppRoutes.alarmlar, builder: (context, state) => const AlarmlarScreen()),
       GoRoute(path: AppRoutes.hedef, builder: (context, state) => const HedefScreen()),
       GoRoute(
         path: AppRoutes.newNote,

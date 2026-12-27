@@ -137,6 +137,15 @@ class _KocAyarlarKartiState extends ConsumerState<KocAyarlarKarti> {
           Align(alignment: Alignment.centerRight, child: FilledButton(key: const Key('koc-ayar-kaydet'), onPressed: () => _kaydet(a), child: const Text('Kaydet'))),
           const Divider(),
           ListTile(
+            key: const Key('koc-yonerge-link'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.edit_note_rounded),
+            title: const Text('Koçun yönergesi'),
+            subtitle: Text(ref.watch(kocYonergeProvider).value == null ? 'Nasıl düşünüp konuşacağını oku, değiştir' : 'Senin değiştirdiğin metinle çalışıyor'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push(AppRoutes.kocYonerge),
+          ),
+          ListTile(
             key: const Key('koc-bilgi-link'),
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.fact_check_outlined),

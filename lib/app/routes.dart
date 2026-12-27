@@ -11,12 +11,16 @@ abstract final class AppRoutes {
   static const kocGizli = '/koc/gizli';
   static const kocOkuma = '/koc/okuma';
   static const kocBilgi = '/koc/bilgi';
+  static const kocYonerge = '/koc/yonerge';
   static String kocProje(String id) => '/koc/proje/$id';
   static const tools = '/tools';
   static const practiceTest = '/tools/test';
   static const claudeChanges = '/tools/degisiklikler';
   static const takvim = '/takvim';
   static const yapilacaklar = '/yapilacaklar';
+  static const uzunGorevler = '/uzun';
+  static String uzunGorev(String id) => '/uzun/$id';
+  static const alarmlar = '/alarmlar';
   static const hedef = '/hedef';
   static const saglik = '/saglik';
 
