@@ -138,5 +138,6 @@ void main() {
     expect(await kayit(), isNull);
     expect(alan().controller!.text, kocYonergeOzgun);
     await t.pumpWidget(const SizedBox());
+    await otur(); // sorgu akışları sahte saatte kapanır; beklenmezse veritabanı kapanamaz
   });
 }

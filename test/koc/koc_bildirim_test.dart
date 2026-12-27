@@ -386,7 +386,8 @@ void main() {
       expect([for (final o in l) if (o.sablon == MesajSablonu.calismaSonrasi) (o.zaman, o.anahtar)].first, (DateTime(2026, 11, 30, 20, 2), 'calisma:etut:e:2026-11-30'));
       await d.into(d.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(id: 'o', tarih: DateTime(2026, 11, 30, 12), ders: 'Fizik', konu: 'Optik', createdAt: _simdi, updatedAt: _simdi));
       final odev = [for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o].first;
-      expect((odev.zaman, odev.metin.toLowerCase()), (DateTime(2026, 11, 30, 15), contains('ödev')));
+      expect(odev.zaman, DateTime(2026, 11, 30, 15));
+      expect(odev.metin.toLowerCase(), contains('ödev'));
       Future<void> ekle(String id, int saat) => d.into(d.yapilacaklar).insert(YapilacaklarCompanion.insert(id: id, baslik: 'x', tur: const Value('odev'), createdAt: DateTime(2026, 11, 30, saat), updatedAt: _simdi));
       await ekle('sabah', 7); // okuldan önce yazılan, bugünün ödevi değildir
       expect([for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first, DateTime(2026, 11, 30, 15));

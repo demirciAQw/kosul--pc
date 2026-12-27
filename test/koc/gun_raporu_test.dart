@@ -103,7 +103,8 @@ void main() {
     expect((await servis.raporVer())!.tur, RaporTuru.okul);
     expect((await servis.raporIzle().first)!.kapali, isFalse, reason: 'yeni rapor yeniden görünür');
     final q = await servis.guncelle();
-    expect((q!.olay, q.metin.toLowerCase()), (SoruOlayi.okul, contains('ödev')));
+    expect(q!.olay, SoruOlayi.okul);
+    expect(q.metin.toLowerCase(), contains('ödev'));
     expect(await servis.guncelle(), isNull);
     final m = await db.select(db.kocSohbet).get();
     expect([for (final x in m) if (x.kaynak == kocRaporKaynagi) x.id], ['r-2026-11-30-acilis', 'r-2026-11-30-okul']);

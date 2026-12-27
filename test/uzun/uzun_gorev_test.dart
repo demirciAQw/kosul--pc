@@ -125,5 +125,6 @@ void main() {
     await t.runAsync(() async => son = (await UzunGorevDeposu(db).bul(id))!);
     expect(son.durum, UzunDurum.bitti);
     await t.pumpWidget(const SizedBox());
+    await otur(); // sorgu akışları sahte saatte kapanır; beklenmezse veritabanı kapanamaz
   });
 }

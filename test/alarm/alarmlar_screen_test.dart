@@ -70,5 +70,6 @@ void main() {
     await t.runAsync(() async => l = await AlarmDeposu(db).hepsi());
     expect([for (final a in l) (a.tur, a.durum)], containsAll([(AlarmTuru.uyanma, AlarmDurumu.acik), (AlarmTuru.diger, AlarmDurumu.acik)]));
     await t.pumpWidget(const SizedBox());
+    await otur(); // sorgu akışları sahte saatte kapanır; beklenmezse veritabanı kapanamaz
   });
 }
