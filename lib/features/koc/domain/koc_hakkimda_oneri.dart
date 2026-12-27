@@ -2,6 +2,7 @@
 /// Öğrenci onaylamadan hiçbir şey kaydedilmez.
 library;
 
+import 'koc_kayit.dart';
 import 'koc_zaman.dart';
 
 const hakkimdaTurleri = {'olgu', 'oruntu'};
@@ -37,7 +38,7 @@ final _etiket = RegExp(r'<hakkimda\s+tur\s*=\s*"([^"]*)"\s*>(.*?)</hakkimda\s*>'
 /// [hakkimdaEnCokOneri] öneri; geçersiz tür, boş ve fazla uzun öneri atılır.
 AyiklananYanit hakkimdaOnerileriniAyikla(String yanit) {
   final oneriler = <HakkimdaOneri>[];
-  var metin = zamanSatirsiz(yanit).replaceAllMapped(_etiket, (m) {
+  var metin = zamanSatirsiz(kayitsizMetin(yanit)).replaceAllMapped(_etiket, (m) {
     final tur = m.group(1)!.trim().toLowerCase();
     final govde = m.group(2)!.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (hakkimdaTurleri.contains(tur) && govde.isNotEmpty && govde.length <= hakkimdaEnCokUzunluk && oneriler.length < hakkimdaEnCokOneri) {
@@ -51,6 +52,6 @@ AyiklananYanit hakkimdaOnerileriniAyikla(String yanit) {
   return AyiklananYanit(metin.replaceAll(RegExp(r'\n{3,}'), '\n\n').trim(), oneriler);
 }
 
-/// Kullanıcıya gösterilecek metin: `<hakkimda>` etiketleri (kapanmamış olanlar dahil) çıkarılmış.
+/// Kullanıcıya gösterilecek metin: `<kayit>` ve `<hakkimda>` bölümleri (kapanmamış olanlar dahil) çıkarılmış.
 /// Yanıta sızan saat satırı da gösterilmez.
 String onerisizMetin(String yanit) => hakkimdaOnerileriniAyikla(yanit).metin;

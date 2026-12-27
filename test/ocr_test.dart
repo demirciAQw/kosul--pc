@@ -28,7 +28,7 @@ class _FakeTools implements PageImageTools {
   Future<String?> cleanForOcr(String path) async => null;
 
   @override
-  Future<String?> crop(String path, List<double> box) async {
+  Future<String?> crop(String path, List<double> box, {double enUzun = 1024}) async {
     crops.add(box);
     return '/yok/kirpma_${crops.length}.png';
   }

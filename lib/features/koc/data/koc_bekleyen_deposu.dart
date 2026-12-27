@@ -21,6 +21,8 @@ class KocBekleyen {
     required this.gizli,
     required this.devam,
     this.proje,
+    this.yavas = '',
+    this.birSaat = false,
     this.silinecek = const {},
     this.paylasim = const {},
   });
@@ -48,6 +50,10 @@ class KocBekleyen {
   /// İsteğin proje bölümü (varsa).
   final String? proje;
 
+  /// [KocIstek.yavas] ve [KocIstek.birSaat].
+  final String yavas;
+  final bool birSaat;
+
   /// Cevap yeniden yazılıyorsa, yenisi gelince silinecek eski cevap.
   final Set<String> silinecek;
 
@@ -68,6 +74,8 @@ class KocBekleyen {
         'gizli': [...gizli],
         'devam': devam.toJson(),
         if (proje != null) 'proje': proje,
+        if (yavas.isNotEmpty) 'yavas': yavas,
+        if (birSaat) 'birSaat': true,
         if (silinecek.isNotEmpty) 'silinecek': [...silinecek],
         if (paylasim.isNotEmpty) 'paylasim': [...paylasim],
       };
@@ -89,6 +97,8 @@ class KocBekleyen {
         gizli: {...(j['gizli'] as List).cast<String>()},
         devam: KocDevam.fromJson(j['devam'] as Map<String, Object?>),
         proje: j['proje'] as String?,
+        yavas: j['yavas'] as String? ?? '',
+        birSaat: j['birSaat'] == true,
         silinecek: {...(j['silinecek'] as List? ?? const []).cast<String>()},
         paylasim: {...(j['paylasim'] as List? ?? const []).cast<String>()},
       );

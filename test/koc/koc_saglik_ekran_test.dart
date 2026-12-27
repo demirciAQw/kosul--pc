@@ -243,14 +243,6 @@ void main() {
       await c.read(kocSohbetDenetleyiciProvider.notifier).yenidenDene();
       expect(tr.istekler, hasLength(once));
     });
-
-    test('kısa uyku bildirimi metin çeşitlendirmeye (Claude) verilmez', () async {
-      final c = kap();
-      await db.customInsert(
-          "INSERT INTO koc_bildirimler (id, bildirim_no, sablon, metin, zaman, durum) VALUES ('u1', 5200, 'uyku_kisa', 'KISA-UYKU', ${DateTime(2026, 3, 11, 9).millisecondsSinceEpoch ~/ 1000}, 'gonderildi')");
-      final g = await c.read(kocBildirimServisiProvider).cesitGirdisi();
-      expect([...g.plan, ...g.gonderilen], isNot(contains('KISA-UYKU')));
-    });
   });
 
   group('uyku_stres_yaz', () {

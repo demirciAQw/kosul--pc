@@ -26,7 +26,8 @@ abstract interface class PageImageTools {
   Future<String?> rotate(String path, int degrees);
 
   /// Normalize [box] (sol, üst, sağ, alt) bölgesinin geçici PNG'si; olmazsa null. Çağıran siler.
-  Future<String?> crop(String path, List<double> box);
+  /// Çıktının en uzun kenarı [enUzun] pikseli geçmez.
+  Future<String?> crop(String path, List<double> box, {double enUzun = 1024});
 
   /// Kurşun kalem ve renkli kalem izleri silinmiş geçici kopya (BMP); olmazsa null. Çağıran siler.
   Future<String?> cleanForOcr(String path);
@@ -62,7 +63,7 @@ class FlutterPageImageTools implements PageImageTools {
   }
 
   @override
-  Future<String?> crop(String path, List<double> box) async {
+  Future<String?> crop(String path, List<double> box, {double enUzun = 1024}) async {
     try {
       final codec = await ui.instantiateImageCodec(await File(path).readAsBytes());
       final frame = await codec.getNextFrame();
@@ -70,7 +71,7 @@ class FlutterPageImageTools implements PageImageTools {
       final src = ui.Rect.fromLTRB(box[0] * img.width, box[1] * img.height, box[2] * img.width, box[3] * img.height)
           .inflate(8)
           .intersect(ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()));
-      final scale = math.min<double>(1.0, 1024 / math.max<double>(src.width, src.height));
+      final scale = math.min<double>(1.0, enUzun / math.max<double>(src.width, src.height));
       final w = math.max<int>(1, (src.width * scale).round()), h = math.max<int>(1, (src.height * scale).round());
       final recorder = ui.PictureRecorder();
       ui.Canvas(recorder).drawImageRect(img, src, ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()), ui.Paint());

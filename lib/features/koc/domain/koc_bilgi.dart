@@ -293,7 +293,7 @@ String bilgiOzeti({
   Map<String, String> dosyalar = const {},
   Map<String, String> islenmemis = const {},
   bool takvimBos = false,
-  int enCok = 40,
+  int enCok = 60,
   int enCokDosya = 8,
 }) {
   final secilen = bilgiSec(alanlar, mesaj, enCok: enCok);
@@ -313,9 +313,21 @@ String bilgiOzeti({
       for (final d in sonDosyalar) '- ${d.key}: ${d.value.length > 160 ? '${d.value.substring(0, 160)}…' : d.value}',
     ],
     if (islenmemis.isNotEmpty) ...[
-      'İŞLENMEMİŞ dosyalar (bilgilerini çıkar, bilgi_yaz ile dosya özetini de yaz):',
-      for (final d in islenmemis.entries) '- ${d.key} · ${d.value}',
+      islenmemisDosyaMetni(islenmemis),
     ],
     if (eksik.isNotEmpty) 'Henüz bilmediklerin (uygun anda, birer birer öğren): ${eksik.join('; ')}',
   ].join('\n');
+}
+
+String islenmemisDosyaMetni(Map<String, String> l) => l.isEmpty
+    ? ''
+    : ['İŞLENMEMİŞ dosyalar (bilgilerini çıkar, bilgi_yaz ile dosya özetini de yaz):', for (final d in l.entries) '- ${d.key} · ${d.value}'].join('\n');
+
+/// Seyrek bağlama sığmayan ama öğrencinin son mesajıyla ilgili bilgiler; yoksa boş.
+String ilgiliBilgiler(List<BilgiAlani> alanlar, String mesaj, DateTime simdi, {int enCok = 60, int ek = 12}) {
+  if (alanlar.length <= enCok) return '';
+  final gonderilen = bilgiSec(alanlar, '', enCok: enCok).toSet();
+  final kokler = _kokler(mesaj).toSet();
+  final l = [for (final a in alanlar) if (!gonderilen.contains(a) && _puan(a, kokler) > 0) a]..sort((a, b) => _puan(b, kokler).compareTo(_puan(a, kokler)));
+  return l.isEmpty ? '' : bilgiSatirlari(l.take(ek).toList(), simdi);
 }

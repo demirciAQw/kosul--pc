@@ -151,7 +151,7 @@ String ekranOzeti(List<EkranOlcumu> l, {required DateTime simdi, int sinir = 8})
   final s = [for (final o in hepsi) if (o.baglam != 'gun') o];
   return [
     if (gunler.isNotEmpty) 'Gün toplamı ve en çok kullanılan uygulamalar (Koçum ve ana ekran hariç):',
-    for (final (i, o) in gunler.take(7).indexed) _gunSatiri(o, i < 2 ? 10 : 4, simdi),
+    for (final (i, o) in gunler.take(7).indexed) _gunSatiri(o, i < 2 ? 6 : 2, simdi),
     if (gunler.isNotEmpty && s.isNotEmpty) 'Etüt ve oturum sırasında:',
     for (final o in s.take(sinir))
       '- ${o.baglam == 'etut' ? 'Etüt' : 'Oturum'} ${o.bas.day}.${o.bas.month} ${_saat(o.bas)}–${_saat(o.bit)} '

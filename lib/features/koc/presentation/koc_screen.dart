@@ -294,6 +294,14 @@ class _KocScreenState extends ConsumerState<KocScreen> {
       ..listen(kocAktifKanalProvider, (_, _) => setState(_coz))
       ..listen<KocMesaj?>(kocHedefMesajProvider, (_, m) {
         if (m != null) unawaited(_hedefeGit(m));
+      })
+      // Koç soruları ekrana getirdi: sorular üstte, sohbet altta açılır.
+      ..listen(kocKesifIstegiProvider, (_, _) {
+        if (GoRouter.of(context).state.uri.path == AppRoutes.koc) {
+          unawaited(context.push(AppRoutes.kocKesif));
+        } else {
+          ref.read(kocKesifProvider.notifier).kapat();
+        }
       });
     final tumMesajlar = ref.watch(kocSohbetProvider);
     final gizli = ref.watch(kocGizliProvider).value;

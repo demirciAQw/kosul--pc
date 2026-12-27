@@ -84,12 +84,14 @@ List<KocMesaj> _uygun(List<KocMesaj> gecmis, GizliKume gizli) {
 }
 
 /// Ana sohbet isteği. Gizli satırlar ve `ikinci_gorus` mesajları atılır; son mesajlar olduğu gibi
-/// ([pencereBasi]), öncesi [ozetler] ile gider; ardışık aynı roller birleşir; ilk ve son tur `user`
+/// ([pencereBasi]), öncesi [ozetler] ile gider; [yavas] seyrek değişen, [ozet] her istekte değişen bağlamdır; ardışık aynı roller birleşir; ilk ve son tur `user`
 /// olur (sondaki koç mesajları, ilk öğrenci mesajından öncekiler atılır). Her öğrenci mesajı ne zaman
 /// yazıldığını taşır.
 KocIstek kocIstekKur({
   required List<KocMesaj> gecmis,
   required String ozet,
+  String yavas = '',
+  bool birSaat = false,
   List<HakkimdaSatiri> hakkimda = const [],
   GizliKume gizli = const GizliKume.bos(),
   String? ekBaglam,
@@ -155,10 +157,14 @@ KocIstek kocIstekKur({
   return KocIstek(
     kurallar: kocSistemIstemi,
     proje: proje,
-    degisken: [
+    birSaat: birSaat,
+    yavas: [
       _hakkimdaBlogu(hak),
-      ozet,
+      if (yavas.isNotEmpty) yavas,
       if (eski.isNotEmpty) eski,
+    ].join('\n\n'),
+    degisken: [
+      ozet,
       if (ek.isNotEmpty) '## Ek bağlam\n$ek',
     ].join('\n\n'),
     mesajlar: turlar,

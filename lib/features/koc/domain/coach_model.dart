@@ -30,12 +30,19 @@ KocModelSecimi ikinciGorusKademesi(KocModelSecimi ana) => ana == KocModelSecimi.
 
 /// Bir modele giden istek: sabit kurallar (önbelleğe girer) + her istekte değişen blok + mesajlar.
 class KocIstek {
-  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar, this.araclar = const [], this.aracCalistir, this.proje, this.tekSefer = false});
+  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar, this.yavas = '', this.birSaat = false, this.araclar = const [], this.aracCalistir, this.proje, this.tekSefer = false});
 
   /// Değişmeyen sistem istemi (cache_control buraya konur).
   final String kurallar;
 
-  /// Hakkımda + özet + ek bağlam. Her istekte değişir; modele son öğrenci mesajından SONRA gider ki
+  /// Seyrek değişen bağlam (Hakkımda, hedef, takvim, kitaplar, bilgiler, eski özetler): konuşmadan
+  /// ÖNCE gider ve önbelleğe girer.
+  final String yavas;
+
+  /// Önbellek bir saat tutulsun (mesaj araları 5 dakikayı aşan öğrencide ucuz olan budur).
+  final bool birSaat;
+
+  /// Şu an + özet + işler + ek bağlam. Her istekte değişir; modele son öğrenci mesajından SONRA gider ki
   /// önündeki konuşma önbellekte kalsın.
   final String degisken;
 
@@ -213,6 +220,9 @@ class KocDevam {
 
   int input = 0, output = 0, cacheRead = 0, cacheCreation = 0;
 
+  /// Son cevap geldi: uygulama kayıtları işlerken kapanırsa istek YENİDEN gitmez, buradan sürer.
+  ({String model, bool reddedildi, bool kesildi})? bitti;
+
   /// Ekranda şimdiye kadar akmış (tamamlanmış döngülerin) metni.
   String get yazilan => metinler.join('\n\n');
 
@@ -223,10 +233,11 @@ class KocDevam {
         'dongu': dongu,
         'istek': istek,
         'token': [input, output, cacheRead, cacheCreation],
+        if (bitti case final b?) 'bitti': [b.model, b.reddedildi, b.kesildi],
+        if (aracSonuclari.isNotEmpty) 'sonuclar': aracSonuclari,
         if (asistanBloklari != null) ...{
           'asistan': asistanBloklari,
           'araclar': [for (final t in bekleyenAraclar) {'id': t.id, 'ad': t.name, 'girdi': t.input, 'hata': t.inputError}],
-          'sonuclar': aracSonuclari,
         },
       };
 
@@ -250,8 +261,9 @@ class KocDevam {
         for (final a in (j['araclar'] as List).cast<Map<String, Object?>>())
           ClaudeToolUse(id: a['id'] as String, name: a['ad'] as String, input: a['girdi'] as Map<String, Object?>, inputError: a['hata'] == true),
       ];
-      (j['sonuclar'] as Map<String, Object?>).forEach((k, v) => d.aracSonuclari[k] = v as Map<String, Object?>);
     }
+    (j['sonuclar'] as Map<String, Object?>? ?? const {}).forEach((k, v) => d.aracSonuclari[k] = v as Map<String, Object?>);
+    if (j['bitti'] case final List b) d.bitti = (model: b[0] as String, reddedildi: b[1] as bool, kesildi: b[2] as bool);
     return d;
   }
 }

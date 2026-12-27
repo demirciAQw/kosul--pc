@@ -3,6 +3,7 @@ import '../../claude_api/domain/claude_error.dart';
 import '../../claude_api/domain/claude_request.dart';
 import '../../claude_api/domain/sse.dart';
 import '../domain/coach_model.dart';
+import '../domain/koc_arac_tanimlari.dart';
 
 /// Bir turda en çok bu kadar araç döngüsü (sonsuz döngüye karşı).
 const kocAracDongusuSiniri = 8;
@@ -47,14 +48,13 @@ class ClaudeCoachModel implements CoachModel {
   /// değişen bağlam üstteki sisteme girer, konuşma önbelleği o oturumda çalışmaz.
   bool _eskiDuzen = false;
 
-  static const _onbellek = {'type': 'ephemeral'};
-
   /// İstek gövdesi (testte denetlenir). [ekMesajlar]: araç döngüsünün biriktirdiği turlar.
   ///
-  /// Düzen önbellek içindir: değişmeyen kurallar, araçlar ve proje en başta; sonra konuşma; HER
-  /// istekte değişen bağlam ([KocIstek.degisken]: şu an, çizelge, bilgiler…) son öğrenci mesajından
-  /// sonra ayrı bir `system` mesajı. Böylece bir önceki turun konuşması önbellekten okunur. İşaretler:
-  /// kurallar, proje, son öğrenci mesajı ve (üst düzey) isteğin sonu; sonuncusu araç adımları içindir.
+  /// Düzen önbellek içindir: önce değişmeyenler (araçlar, kurallar, proje), sonra seyrek değişen
+  /// bağlam ([KocIstek.yavas]), sonra konuşma, en sonda HER istekte değişen bağlam
+  /// ([KocIstek.degisken]) ayrı bir `system` mesajı. Böylece bir önceki turun her şeyi önbellekten
+  /// okunur. İşaretler (en çok 4): değişmeyenlerin sonu, seyrek bağlam, son öğrenci mesajı ve YALNIZ
+  /// araç adımlarında isteğin sonu; ilk istekte sona işaret koymak boşuna yazma ücreti demektir.
   ClaudeRequest istekKur(ApiKey key, KocIstek istek, {List<ClaudeChatMessage> ekMesajlar = const []}) {
     final onbellekli = !istek.tekSefer;
     final ortada = !_eskiDuzen && istek.mesajlar.isNotEmpty && istek.mesajlar.last.rol == 'user';
@@ -63,15 +63,17 @@ class ClaudeCoachModel implements CoachModel {
       key: key,
       model: model.modelKimligi,
       system: [
-        ClaudeSystemBlock(istek.kurallar, cache: true),
-        if (istek.proje != null) ClaudeSystemBlock(istek.proje!, cache: true),
+        // Proje varsa işaret onun sonunda: kurallar yine önbellekten okunur (geriye bakış).
+        ClaudeSystemBlock(istek.kurallar, cache: istek.proje == null, birSaat: istek.birSaat),
+        if (istek.proje != null) ClaudeSystemBlock(istek.proje!, cache: true, birSaat: istek.birSaat),
+        if (istek.yavas.isNotEmpty) ClaudeSystemBlock(istek.yavas, cache: onbellekli, birSaat: istek.birSaat),
         if (!ortada) ClaudeSystemBlock(istek.degisken),
       ],
       messages: [
         for (final (i, t) in istek.mesajlar.indexed)
           ClaudeChatMessage(
             t.rol,
-            i == son && ortada && onbellekli ? _isaretli(gorselliIcerik(t.metin, t.gorseller)) : (t.gorseller.isEmpty ? t.metin : gorselliIcerik(t.metin, t.gorseller)),
+            i == son && ortada && onbellekli ? _isaretli(gorselliIcerik(t.metin, t.gorseller), istek.birSaat) : (t.gorseller.isEmpty ? t.metin : gorselliIcerik(t.metin, t.gorseller)),
           ),
         if (ortada) ClaudeChatMessage('system', istek.degisken),
         ...ekMesajlar,
@@ -79,13 +81,13 @@ class ClaudeCoachModel implements CoachModel {
       tools: istek.araclar,
       maxTokens: maxTokens,
       effort: effort,
-      cacheMessages: onbellekli,
+      cacheMessages: onbellekli && (!ortada || ekMesajlar.isNotEmpty),
     );
   }
 
   /// Son bloğa önbellek işareti koyar.
-  static Object _isaretli(List<Map<String, Object?>> bloklar) =>
-      bloklar.isEmpty ? '' : [...bloklar.take(bloklar.length - 1), {...bloklar.last, 'cache_control': _onbellek}];
+  static Object _isaretli(List<Map<String, Object?>> bloklar, bool birSaat) =>
+      bloklar.isEmpty ? '' : [...bloklar.take(bloklar.length - 1), {...bloklar.last, 'cache_control': onbellekIsareti(birSaat: birSaat)}];
 
   static bool _yenidenDenenir(ClaudeApiException e) =>
       e.kind == ClaudeErrorKind.network ||
@@ -104,7 +106,8 @@ class ClaudeCoachModel implements CoachModel {
       };
 
   static String? _girdiHatasi(KocIstek istek, ClaudeToolUse t) {
-    for (final d in istek.araclar) {
+    // Kayıtlar araç olarak gönderilmez ama koç birini araç gibi çağırırsa da çalışır.
+    for (final d in [...istek.araclar, ...kocAracTanimlari]) {
       if (d.name == t.name) return aracGirdiHatasi(d.inputSchema, t.input);
     }
     return null;
@@ -160,6 +163,7 @@ class ClaudeCoachModel implements CoachModel {
     if (key == null) throw const ClaudeApiException(ClaudeErrorKind.invalidKey);
     final d = devam ?? KocDevam();
     if (devam != null) onSifirla?.call(d.yazilan);
+    if (d.bitti case final b?) return _yanit(d, b);
     ClaudeReply? reply;
     onAdim?.call(istek.mesajlar.isNotEmpty && istek.mesajlar.last.gorseller.isNotEmpty && d.dongu == 0 ? 'Fotoğrafa bakıyor…' : 'Düşünüyor…');
     while (d.dongu < kocAracDongusuSiniri) {
@@ -206,17 +210,21 @@ class ClaudeCoachModel implements CoachModel {
       onAdim?.call('Düşünüyor…');
     }
     final son = reply;
-    return KocYanit(
-      metin: d.metinler.join('\n\n'),
-      model: son?.model ?? model.modelKimligi,
-      kaynak: kaynak,
-      token: KocToken(input: d.input, output: d.output, cacheRead: d.cacheRead, cacheCreation: d.cacheCreation),
-      reddedildi: son?.refused ?? false,
-      kesildi: son?.truncated ?? false,
-      islemler: d.islemler,
-      istek: d.istek,
-    );
+    final b = d.bitti = (model: son?.model ?? model.modelKimligi, reddedildi: son?.refused ?? false, kesildi: son?.truncated ?? false);
+    await d.kaydet?.call();
+    return _yanit(d, b);
   }
+
+  KocYanit _yanit(KocDevam d, ({String model, bool reddedildi, bool kesildi}) b) => KocYanit(
+        metin: d.metinler.join('\n\n'),
+        model: b.model,
+        kaynak: kaynak,
+        token: KocToken(input: d.input, output: d.output, cacheRead: d.cacheRead, cacheCreation: d.cacheCreation),
+        reddedildi: b.reddedildi,
+        kesildi: b.kesildi,
+        islemler: d.islemler,
+        istek: d.istek,
+      );
 }
 
 /// Arka plan işleri için tek seferlik Haiku isteği (bildirim çeşitleri gibi). Anahtar yalnız bu

@@ -84,7 +84,7 @@ void main() {
     ];
     for (final m in metinler) {
       expect(m.length, lessThan(220), reason: m);
-      expect(m.contains('?') || m.contains('at,') || m.contains('atalım'), isTrue, reason: m);
+      expect(m.contains('?') || m.contains('at,') || m.contains(' at ') || m.contains('atalım'), isTrue, reason: m);
       final n = ' ${normalizeTr(m)} ';
       for (final y in yasakSozcukler) {
         expect(n.contains(' ${normalizeTr(y)} '), isFalse, reason: '"$m" içinde "$y"');

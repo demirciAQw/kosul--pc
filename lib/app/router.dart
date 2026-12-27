@@ -9,6 +9,7 @@ import '../features/home/home_screen.dart';
 import '../features/koc/presentation/bilgi_deposu_screen.dart';
 import '../features/koc/presentation/gizli_kayitlar_screen.dart';
 import '../features/koc/presentation/hakkimda_screen.dart';
+import '../features/koc/presentation/koc_kesif_screen.dart';
 import '../features/koc/presentation/koc_proje_screen.dart';
 import '../features/koc/presentation/koc_screen.dart';
 import '../features/koc/presentation/koc_takvimi_screen.dart';
@@ -145,6 +146,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.sessions, builder: (context, state) => const SessionHistoryScreen()),
       GoRoute(path: AppRoutes.settings, builder: (context, state) => const SettingsScreen()),
       GoRoute(path: AppRoutes.bildirimler, builder: (context, state) => const BildirimAlarmScreen()),
+      GoRoute(path: AppRoutes.kocKesif, builder: (context, state) => const KocKesifScreen()),
       GoRoute(path: AppRoutes.kocTakvimi, builder: (context, state) => const KocTakvimiScreen()),
       GoRoute(path: AppRoutes.tools, builder: (context, state) => const ToolsScreen()),
       GoRoute(path: AppRoutes.practiceTest, builder: (context, state) => const PracticeTestScreen()),

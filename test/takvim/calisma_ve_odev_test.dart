@@ -12,6 +12,7 @@ import 'package:kocum/core/di/core_providers.dart';
 import 'package:kocum/features/koc/data/koc_gunluk_deposu.dart';
 import 'package:kocum/features/koc/domain/koc_gunluk.dart';
 import 'package:kocum/features/koc/domain/konu_durumu.dart';
+import 'package:kocum/features/koc/koc_providers.dart';
 import 'package:kocum/features/takvim/data/oturum_plani_deposu.dart';
 import 'package:kocum/features/takvim/data/sabit_program_tasima.dart';
 import 'package:kocum/features/takvim/data/takvim_deposu.dart';
@@ -101,7 +102,11 @@ void main() {
     }
 
     await t.pumpWidget(ProviderScope(
-      overrides: [appDatabaseProvider.overrideWithValue(db), clockProvider.overrideWithValue(() => _simdi)],
+      overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        clockProvider.overrideWithValue(() => _simdi),
+        kocMesajVarsayilanAcikProvider.overrideWithValue(true),
+      ],
       child: MaterialApp.router(routerConfig: GoRouter(routes: [GoRoute(path: '/', builder: (_, __) => const YapilacaklarScreen())])),
     ));
     await otur();

@@ -105,7 +105,7 @@ String cizelgeOzeti(List<CizelgeKaydi> kayitlar, DateTime simdi) {
   final satirlar = <String>[];
   for (final k in son) {
     final cel = [for (final o in son) if (!identical(o, k) && _celisir(k, o)) o];
-    satirlar.add('- [${k.id}] ${_gunSaat(k.baslangic, simdi)}–${k.bitis == null ? '?' : _gunSaat(k.bitis!, simdi)} '
+    satirlar.add('- ${k.id.contains(':') ? '' : '[${k.id}] '}${_gunSaat(k.baslangic, simdi)}–${k.bitis == null ? '?' : _gunSaat(k.bitis!, simdi)} '
         '${k.tur.ad}${k.ders == null ? '' : ' (${k.ders})'}${k.aciklama.isEmpty ? '' : ': ${k.aciklama}'} '
         '· ${k.kaynak.ad}, güven ${_guvenAdi[k.guven] ?? 'orta'}'
         '${cel.isEmpty ? '' : ' · ÇELİŞKİ: ${cel.map((o) => o.id).join(', ')}'}');
@@ -138,10 +138,10 @@ class OkulKaydi {
   final String? notId;
 }
 
-/// Son 21 günde okulda işlenenler, derse göre. Öğrencinin bitirmesi gereken konular buradan
+/// Son [gun] günde okulda işlenenler, derse göre. Öğrencinin bitirmesi gereken konular buradan
 /// çıkar: işlenen ama ilgili çalışma (oturum, soru) görünmeyen konu.
-String okulOzeti(List<OkulKaydi> kayitlar, DateTime simdi) {
-  final sinir = DateTime(simdi.year, simdi.month, simdi.day).subtract(const Duration(days: 21));
+String okulOzeti(List<OkulKaydi> kayitlar, DateTime simdi, {int gun = 21}) {
+  final sinir = DateTime(simdi.year, simdi.month, simdi.day - gun);
   final son = [for (final k in kayitlar) if (!k.tarih.isBefore(sinir)) k]..sort((a, b) => a.tarih.compareTo(b.tarih));
   if (son.isEmpty) return 'Okulda işlenen konu kaydı yok. Okul dönüşü hangi derste ne işlendiğini sor.';
   final dersler = <String, List<OkulKaydi>>{};
@@ -169,7 +169,7 @@ class KocTakip {
 
 /// Açık takipler; zamanı gelenler önce, "ŞİMDİ SOR" diye.
 String takipOzeti(List<KocTakip> takipler, DateTime simdi) {
-  if (takipler.isEmpty) return 'Açık takip yok.';
+  if (takipler.isEmpty) return '';
   final sirali = [...takipler]..sort((a, b) => a.sorulacak.compareTo(b.sorulacak));
   return [
     for (final t in sirali)

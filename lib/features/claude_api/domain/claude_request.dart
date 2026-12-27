@@ -93,11 +93,15 @@ ClaudeRequest buildClaudeRequest({
   );
 }
 
-/// Sistem isteminin bir bloğu. [cache] = `cache_control: {type: ephemeral}` (önbelleğe girer).
+/// Önbellek işareti: 5 dakika (yazması 1,25 kat) ya da [birSaat] (yazması 2 kat, okuması aynı).
+Map<String, Object?> onbellekIsareti({bool birSaat = false}) => {'type': 'ephemeral', if (birSaat) 'ttl': '1h'};
+
+/// Sistem isteminin bir bloğu. [cache] önbellek işareti koyar; [birSaat] onu bir saat tutar.
 class ClaudeSystemBlock {
-  const ClaudeSystemBlock(this.text, {this.cache = false});
+  const ClaudeSystemBlock(this.text, {this.cache = false, this.birSaat = false});
   final String text;
   final bool cache;
+  final bool birSaat;
 }
 
 /// Sohbet mesajı: [role] `user` | `assistant` | `system`. [content] düz metin ya da
@@ -157,7 +161,7 @@ ClaudeRequest buildClaudeChatRequest({
           {
             'type': 'text',
             'text': system[i].text,
-            if (system[i].cache) 'cache_control': {'type': 'ephemeral'},
+            if (system[i].cache) 'cache_control': onbellekIsareti(birSaat: system[i].birSaat),
           },
       ],
     'messages': [

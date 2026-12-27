@@ -99,7 +99,7 @@ String sohbetZamani({
   final kayma = dilim ?? y.timeZoneOffset;
   final isaret = kayma.isNegative ? '-' : '+';
   final satirlar = <String>[
-    'Saat dilimi: UTC$isaret${_iki(kayma.inHours.abs())}:${_iki(kayma.inMinutes.abs() % 60)}. Bütün saatler telefonun yerel saatidir.',
+    'UTC$isaret${_iki(kayma.inHours.abs())}:${_iki(kayma.inMinutes.abs() % 60)}, bütün saatler yerel.',
   ];
   if (oncekiMesaj == null) {
     satirlar.add('Bu, bu sohbetteki ilk mesajı.');
@@ -112,6 +112,20 @@ String sohbetZamani({
     if (ilkMesaj != null && gunFarki(yerel(ilkMesaj), y) > 0) satirlar.add('Sohbet ${gunMetni(yerel(ilkMesaj))} günü başladı.');
   }
   return satirlar.join('\n');
+}
+
+/// Önbellek bir saat mi tutulsun: bir saatlik yazma 2, beş dakikalık 1,25 kat ücretlidir. Mesaj
+/// araları genelde 5 dakika ile 1 saat arasındaysa bir saat ucuzdur; ya hep çok sık ya da hep çok
+/// seyrek yazan öğrencide beş dakika. [mesajlar]: öğrencinin son mesajlarının zamanları, sırayla.
+bool birSaatOnbellek(List<DateTime> mesajlar) {
+  if (mesajlar.length < 6) return true;
+  var bes = 0, saat = 0;
+  for (var i = 1; i < mesajlar.length; i++) {
+    final a = mesajlar[i].difference(mesajlar[i - 1]);
+    if (a > const Duration(minutes: 5)) bes++;
+    if (a > const Duration(minutes: 60)) saat++;
+  }
+  return saat < 0.615 * bes;
 }
 
 // --- Ekrandaki etiketler ---

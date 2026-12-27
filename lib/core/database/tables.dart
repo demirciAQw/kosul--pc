@@ -1402,6 +1402,11 @@ class SoruOzetleri extends Table {
   TextColumn get beceri => text().withDefault(const Constant(''))();
   TextColumn get hata => text().withDefault(const Constant(''))();
   TextColumn get ozet => text()();
+
+  /// Koçun sohbetten kaydettiği soruda: hangi ek ve ekin neresi ("sol,üst,sağ,alt", binde; PDF'te
+  /// "sayfa:…"). Aynı soru ikinci kez kaydedilmesin diye.
+  TextColumn get ek => text().nullable()();
+  TextColumn get kutu => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 

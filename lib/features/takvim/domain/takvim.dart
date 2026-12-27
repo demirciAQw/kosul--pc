@@ -154,8 +154,14 @@ List<(int, int)> bosAraliklar(Iterable<TakvimKalemi> kalemler, DateTime gun, {in
 String takvimOzeti(Iterable<TakvimKalemi> kalemler) {
   final l = kalemler.toList()..sort((a, b) => a.baslangicDk.compareTo(b.baslangicDk));
   if (l.isEmpty) return 'Takvim boş (saatleri öğrenci henüz girmedi; uydurma).';
+  // Aynı ders haftada birkaç saatte olur: ad bir kez, saatler yanına.
+  final gruplar = <String, List<TakvimKalemi>>{};
+  for (final k in l) {
+    gruplar.putIfAbsent('${k.tur.ad}: ${k.baslik.trim()}${k.yer == null ? '' : ' (${k.yer})'}', () => []).add(k);
+  }
+  int gun(TakvimKalemi k) => maskeGunleri(k.gunler).firstOrNull ?? 8;
   return [
-    for (final k in l)
-      '- ${k.tur.ad}: ${k.baslik}, ${gunlerMetni(k.gunler)} ${k.saatAraligi}${k.yer == null ? '' : ', ${k.yer}'} [${k.id}]',
+    for (final e in gruplar.entries)
+      '- ${e.key}, ${(e.value..sort((a, b) => gun(a) != gun(b) ? gun(a).compareTo(gun(b)) : a.baslangicDk.compareTo(b.baslangicDk))).map((k) => '${gunlerMetni(k.gunler)} ${k.saatAraligi} [${k.id}]').join('; ')}',
   ].join('\n');
 }

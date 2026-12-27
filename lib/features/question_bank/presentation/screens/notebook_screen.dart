@@ -12,6 +12,7 @@ import '../../../anlik/domain/anlik.dart';
 import '../../../anlik/presentation/anlik_screens.dart' show AnlikListesi;
 import '../../../anlik/presentation/widgets/pickers.dart' show ensureTagPath;
 import '../../../defter/defter_menuleri.dart';
+import '../../../koc/presentation/koc_kesif_screen.dart' show kocKesifAc;
 import '../../../defter/etiket_sekmesi.dart';
 import '../../domain/question_card.dart';
 import '../../domain/question_grouping.dart';
@@ -287,6 +288,12 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> with TickerProv
                       .selectAll([for (final c in ref.read(filteredQuestionsProvider).value ?? const <QuestionCard>[]) c.id]),
                 ),
                 IconButton(
+                  key: const Key('defter-kesif-secili'),
+                  tooltip: 'Koçla keşfet',
+                  icon: const Icon(Icons.travel_explore_rounded),
+                  onPressed: () => kocKesifAc(context, ref, selection.toList()),
+                ),
+                IconButton(
                   tooltip: 'Seçilenleri dışa aktar',
                   icon: const Icon(Icons.ios_share_rounded),
                   onPressed: () => _exportQuestions(selected: selection),
@@ -321,6 +328,18 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> with TickerProv
             tooltip: 'Menü ekle',
             icon: const Icon(Icons.playlist_add_rounded),
             onPressed: _menuEkle,
+          ),
+          if (_onQuestions)
+          IconButton(
+            key: const Key('defter-kesif'),
+            tooltip: 'Koçla keşfet',
+            icon: const Icon(Icons.travel_explore_rounded),
+            onPressed: () {
+              final l = [for (final c in ref.read(filteredQuestionsProvider).value ?? const <QuestionCard>[]) c.id];
+              l.isEmpty
+                  ? ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Önce deftere soru ekle.')))
+                  : kocKesifAc(context, ref, l);
+            },
           ),
           if (_onQuestions || _onNotes)
           IconButton(

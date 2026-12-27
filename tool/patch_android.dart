@@ -26,6 +26,7 @@ import 'health_patch.dart';
 import 'lint_patch.dart';
 import 'main_activity_patch.dart';
 import 'network_patch.dart';
+import 'pdf_sayfa_patch.dart';
 import 'r8_patch.dart';
 import 'secure_store_patch.dart';
 
@@ -58,6 +59,7 @@ void main() {
   _patchEkranSuresi();
   _patchCevapServisi();
   _patchAlarm();
+  _patchPdf();
   _patchHealth(kts, groovy, manifest);
   _patchR8(kts, groovy);
   _patchGece(kts, groovy);
@@ -163,6 +165,18 @@ void _patchAlarm() {
   for (final f in Directory('tool/android_ses/res/raw').listSync().whereType<File>()) {
     f.copySync('${hedef.path}/${f.uri.pathSegments.last}');
   }
+}
+
+/// PDF sayfasını resme çeviren kanal. _patchMainActivityBase'den SONRA.
+void _patchPdf() {
+  final activity = _mainActivity();
+  final pkg = activity == null ? null : packageOf(activity.readAsStringSync());
+  if (activity == null || pkg == null) {
+    stderr.writeln('Uyarı: MainActivity.kt bulunamadı; PDF kanalı eklenmedi.');
+    return;
+  }
+  File('${activity.parent.path}/KocumPdf.kt').writeAsStringSync(pdfKotlin(pkg));
+  activity.writeAsStringSync(patchPdfMainActivity(activity.readAsStringSync()));
 }
 
 /// Health Connect (salt okuma): bağımlılık, izinler, Kotlin kanalı. _patchMainActivityBase'den SONRA.
