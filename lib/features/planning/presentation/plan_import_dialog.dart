@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/core_providers.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../../../core/utils/formatters.dart';
 import '../../library/domain/library.dart';
 import '../../library/library_providers.dart';
@@ -84,7 +85,7 @@ class _PlanImportSheetState extends ConsumerState<_PlanImportSheet> {
     final scheme = theme.colorScheme;
     final p = _preview;
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: altBosluk(context)),
       child: ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

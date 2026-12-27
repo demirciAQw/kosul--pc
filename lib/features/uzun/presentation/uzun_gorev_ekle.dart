@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/core_providers.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../uzun_providers.dart';
 
 /// Yeni uzun vadeli görev: ne, son günü, adımları (her satır bir adım).
@@ -10,7 +11,7 @@ Future<void> uzunGorevEkle(BuildContext context) => showModalBottomSheet<void>(
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (c) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom), child: const _Form()),
+      builder: (c) => Padding(padding: EdgeInsets.only(bottom: altBosluk(c)), child: const _Form()),
     );
 
 class _Form extends ConsumerStatefulWidget {

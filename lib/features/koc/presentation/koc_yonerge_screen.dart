@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/alt_bosluk.dart';
 import '../domain/koc_sistem_istemi.dart';
 import '../koc_providers.dart';
 
@@ -96,7 +97,7 @@ class _KocYonergeScreenState extends ConsumerState<KocYonergeScreen> {
           actions: [TextButton(key: const Key('yonerge-sifirla'), onPressed: !hazir || ozgunMu ? null : _sifirla, child: const Text('Sıfırla'))],
         ),
         body: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + altBosluk(context)),
           children: [
             Text('Koç nasıl düşüneceğini, konuşacağını ve soru çözeceğini buradan okur. İstediğin yeri değiştir, sil ya da ekle. Uygulama güncellenince yazdıkların kalır.', style: theme.textTheme.bodyMedium),
             const SizedBox(height: 12),

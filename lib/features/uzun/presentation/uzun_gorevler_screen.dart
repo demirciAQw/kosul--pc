@@ -6,6 +6,7 @@ import '../../../app/palette.dart';
 import '../../../app/routes.dart';
 import '../../../core/di/core_providers.dart';
 import '../../koc/domain/koc_istek.dart' show anaKanal;
+import '../../../core/utils/alt_bosluk.dart';
 import '../../koc/koc_providers.dart';
 import '../data/uzun_gorev_deposu.dart';
 import '../domain/uzun_gorev.dart';
@@ -92,7 +93,7 @@ class UzunGorevScreen extends ConsumerWidget {
           itemBuilder: (_) => const [PopupMenuItem(value: 'sil', child: Text('Kaldır'))],
         ),
       ]),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
+      body: ListView(padding: EdgeInsets.fromLTRB(16, 4, 16, 32 + altBosluk(context)), children: [
         InkWell(
           onTap: () async {
             final m = await _sor(context, 'Görevin adı', ilk: g.baslik);

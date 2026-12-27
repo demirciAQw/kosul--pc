@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/palette.dart';
 import '../../../app/widgets/tone_icon.dart';
 import '../../../core/di/core_providers.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../../takvim/domain/calisma_saatleri.dart';
 import '../../takvim/domain/takvim.dart';
 import '../../takvim/takvim_providers.dart';
@@ -204,7 +205,7 @@ class DersAlarmiScreen extends ConsumerWidget {
     final alarmsiz = [for (final k in takvim) if (k.tur == TakvimTuru.etut && !hepsi.any((x) => x.anahtar == 'etut:${k.id}')) k];
     return Scaffold(
       appBar: AppBar(title: const Text('Ders alarmı')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
+      body: ListView(padding: EdgeInsets.fromLTRB(16, 4, 16, 32 + altBosluk(context)), children: [
         const AlarmOnayCubugu(),
         Card(
           child: Column(children: [

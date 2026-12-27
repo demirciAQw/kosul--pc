@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/di/core_providers.dart';
 import '../../../core/export/zip_writer.dart';
 import '../../../core/text/turkish_text.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../../curriculum/curriculum_providers.dart';
 import '../../curriculum/domain/curriculum.dart';
 import '../domain/question_card.dart';
@@ -175,7 +176,7 @@ class _ExportSheetState extends ConsumerState<_ExportSheet> {
     final photos = _cards.where((c) => c.questionImage != null).length;
     final solutions = _cards.where((c) => c.solutionImage != null).length;
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: altBosluk(context)),
       child: ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),

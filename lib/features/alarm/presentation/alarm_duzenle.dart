@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/core_providers.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../../takvim/domain/takvim.dart';
 import '../alarm_providers.dart';
 import '../domain/alarm.dart';
@@ -13,7 +14,7 @@ Future<void> alarmDuzenle(BuildContext context, {Alarm? alarm}) => showModalBott
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (c) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom), child: _Form(alarm: alarm)),
+      builder: (c) => Padding(padding: EdgeInsets.only(bottom: altBosluk(c)), child: _Form(alarm: alarm)),
     );
 
 class _Form extends ConsumerStatefulWidget {
@@ -126,7 +127,7 @@ class _FormState extends ConsumerState<_Form> {
         ),
         Wrap(spacing: 4, children: [
           for (var g = 1; g <= 7; g++)
-            FilterChip(label: Text(gunKisaAdlari[g - 1]), selected: _gunler & (1 << (g - 1)) != 0, onSelected: (_) => setState(() => _gunler ^= 1 << (g - 1))),
+            FilterChip(showCheckmark: false, labelPadding: EdgeInsets.zero, label: Text(gunKisaAdlari[g - 1]), selected: _gunler & (1 << (g - 1)) != 0, onSelected: (_) => setState(() => _gunler ^= 1 << (g - 1))),
         ]),
         const SizedBox(height: 4),
         Text(birKez == null ? '${gunlerMetni(_gunler)} ${saatMetni(_dk)}' : 'Bir kez: ${birKez.day}.${birKez.month} ${gunAdlari[birKez.weekday - 1]} ${saatMetni(_dk)}', style: theme.textTheme.bodySmall),

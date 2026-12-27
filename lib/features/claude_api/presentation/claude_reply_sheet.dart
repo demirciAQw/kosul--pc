@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/alt_bosluk.dart';
 import '../../anlik/anlik_providers.dart';
 import '../claude_providers.dart';
 import '../data/api_key_store.dart';
@@ -173,7 +174,7 @@ class _ClaudeReplySheetState extends ConsumerState<ClaudeReplySheet> {
     final theme = Theme.of(context);
     final hasText = _text.isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + altBosluk(context)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

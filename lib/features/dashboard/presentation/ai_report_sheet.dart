@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../core/di/core_providers.dart';
 import '../../../core/export/zip_writer.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../../curriculum/curriculum_providers.dart';
 import '../../curriculum/domain/curriculum.dart';
 import '../../library/domain/progress.dart';
@@ -154,7 +155,7 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
     final hazir = preview != null;
     return ListView(
       shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + altBosluk(context)),
       children: [
         Text('Yapay zekâ raporu', style: theme.textTheme.titleLarge),
         const SizedBox(height: 4),

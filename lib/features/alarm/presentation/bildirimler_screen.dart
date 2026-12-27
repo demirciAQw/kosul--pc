@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/routes.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../../koc/presentation/koc_mesaj_ayarlari_karti.dart';
 import '../../settings/domain/settings.dart';
 import '../../settings/settings_providers.dart';
@@ -45,7 +46,7 @@ class _BildirimlerScreenState extends ConsumerState<BildirimlerScreen> {
     Future<void> yaz(AlarmAyarlari y) => ref.read(alarmAyarlariProvider.notifier).guncelle(y);
     return Scaffold(
       appBar: AppBar(title: const Text('Bildirimler')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 32), children: [
+      body: ListView(padding: EdgeInsets.fromLTRB(16, 4, 16, 32 + altBosluk(context)), children: [
         const BildirimSagligiKarti(),
         const SizedBox(height: 8),
         OutlinedButton.icon(key: const Key('bildirim-dene'), onPressed: _bildirimDene, icon: const Icon(Icons.notifications_active_outlined), label: const Text('Bildirim dene')),

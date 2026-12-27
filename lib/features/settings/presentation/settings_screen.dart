@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/utils/alt_bosluk.dart';
 import '../../ekran/presentation/ekran_suresi_karti.dart';
 
 import '../../saglik/presentation/saglik_karti.dart';
@@ -52,7 +53,7 @@ class _SettingsBody extends ConsumerWidget {
     final theme = Theme.of(context);
     final s = settings;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+      padding: EdgeInsets.fromLTRB(16, 4, 16, 32 + altBosluk(context)),
       children: [
         _Section('Araçlar'),
         Card(

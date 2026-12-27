@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/palette.dart';
 import '../../../core/di/core_providers.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../alarm_providers.dart';
 import '../domain/alarm.dart';
 
@@ -111,7 +112,7 @@ class _SesListesi extends ConsumerWidget {
           onTap: () => sec(anahtar),
         );
 
-    return ListView(padding: const EdgeInsets.fromLTRB(8, 0, 8, 24), children: [
+    return ListView(padding: EdgeInsets.fromLTRB(8, 0, 8, 24 + altBosluk(context)), children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Row(children: [

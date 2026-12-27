@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/palette.dart';
 import '../../../core/di/core_providers.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../domain/calisma_saatleri.dart';
 import '../domain/takvim.dart';
 import '../takvim_providers.dart';
@@ -63,7 +64,7 @@ Future<void> calismaDuzenle(BuildContext context, {CalismaSaati? calisma}) => sh
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (c) => Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom), child: _Form(calisma: calisma)),
+      builder: (c) => Padding(padding: EdgeInsets.only(bottom: altBosluk(c)), child: _Form(calisma: calisma)),
     );
 
 class _Form extends ConsumerStatefulWidget {

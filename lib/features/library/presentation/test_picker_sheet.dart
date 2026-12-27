@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/text/turkish_text.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../domain/library.dart';
 import '../domain/progress.dart';
 import '../library_providers.dart';
@@ -82,7 +83,7 @@ class _TestPickerState extends ConsumerState<_TestPicker> {
           Flexible(
             child: rows.isEmpty
                 ? const Padding(padding: EdgeInsets.all(24), child: Text('Eşleşen test yok.'))
-                : ListView(shrinkWrap: true, padding: const EdgeInsets.only(bottom: 16), children: rows),
+                : ListView(shrinkWrap: true, padding: EdgeInsets.only(bottom: 16 + altBosluk(context)), children: rows),
           ),
         ],
       ),

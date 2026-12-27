@@ -24,6 +24,7 @@ class _Servis extends AlarmServisi {
 void main() {
   testWidgets('baştan iki alarm: Ders ve Uyanma, sesleri yok; uyanma açılınca sessizliği söylenir; yenisi eklenir', (t) async {
     t.view.physicalSize = const Size(1080, 3200);
+    t.view.padding = t.view.viewPadding = const FakeViewPadding(bottom: 144); // üç düğmeli gezinme çubuğu
     addTearDown(t.view.reset);
     late AppDatabase db;
     await t.runAsync(() async {
@@ -61,6 +62,7 @@ void main() {
 
     await t.tap(find.byKey(const Key('alarm-ekle')));
     await otur();
+    expect(t.getBottomLeft(find.byKey(const Key('alarm-kaydet'))).dy, lessThanOrEqualTo((3200 - 144) / t.view.devicePixelRatio), reason: 'düğme gezinme çubuğunun altında kalmaz');
     await t.tap(find.text('Diğer'));
     await t.enterText(find.byType(TextField), 'İlaç');
     await t.tap(find.byKey(const Key('alarm-kaydet')));

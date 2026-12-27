@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/di/core_providers.dart';
 import '../../../../core/text/turkish_text.dart';
+import '../../../../core/utils/alt_bosluk.dart';
 import '../../anlik_providers.dart';
 import '../../domain/anlik.dart';
 import '../../domain/mentions.dart';
@@ -109,7 +110,7 @@ class _TagPickerSheetState extends ConsumerState<_TagPickerSheet> {
     ];
     final exact = tags.any((t) => t.name == q);
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: altBosluk(context)),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
         child: Column(
@@ -199,7 +200,7 @@ class _PersonPickerSheetState extends ConsumerState<_PersonPickerSheet> {
     ];
     final exact = matchPerson(_ctrl.text, people) != null;
     return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.only(bottom: altBosluk(context)),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.7),
         child: Column(

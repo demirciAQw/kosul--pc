@@ -338,8 +338,17 @@ def yeni(apk):
     print('EKRAN', [t for t, _ in ekran()][:30])
     if not dokun('zilim', 6):
         dokun('Show roots|Kökleri göster')
-        dokun('^Downloads|^İndirilenler|^Audio$')
-        dokun('zilim', 6)
+        time.sleep(2)
+        print('KÖKLER', [t for t, _ in ekran()][:30])
+        dokun('^Downloads|^İndirilenler')
+        time.sleep(2)
+        if not dokun('zilim', 6):
+            dokun('^Search')
+            time.sleep(1)
+            sh('input text zilim; input keyevent KEYCODE_ENTER')
+            time.sleep(3)
+            resim('dosya-arama')
+            dokun(r'^zilim\.ogg', 6)
     time.sleep(3)
     sonuc('kendi ses dosyası eklendi ve seçildi', bul('zilim.ogg', 8) is not None)
     resim('ders-alarmi')
@@ -351,6 +360,9 @@ def yeni(apk):
     # İleri saatli bir alarm telefon yeniden başlayınca yeniden kuruluyor mu.
     dokun('^Ayarlar')
     alarm_ekrani()
+    # Üç düğmeli gezinme çubuğu: en alttaki düğme çubuğun altında kalmamalı.
+    sh('cmd overlay enable com.android.internal.systemui.navbar.threebutton')
+    time.sleep(4)
     dokun('^Alarm ekle$')
     time.sleep(2)
     resim('yeni-alarm-ekle')

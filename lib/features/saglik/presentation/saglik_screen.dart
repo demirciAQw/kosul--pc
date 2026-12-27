@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/database/health_tables.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../domain/saglik.dart';
 import '../saglik_providers.dart';
 
@@ -153,7 +154,7 @@ class _SaglikDuzeltSayfasiState extends ConsumerState<SaglikDuzeltSayfasi> {
           child: TextField(key: Key(anahtar), controller: c, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ad)),
         );
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + altBosluk(context)),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('${saglikGunAdi(widget.gun.gun)} sabahı biten gece', style: theme.textTheme.titleMedium),
         const SizedBox(height: 12),

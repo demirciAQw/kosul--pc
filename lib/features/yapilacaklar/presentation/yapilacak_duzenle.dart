@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/core_providers.dart';
+import '../../../core/utils/alt_bosluk.dart';
 import '../domain/yapilacak.dart';
 import '../yapilacak_providers.dart';
 
@@ -12,7 +13,7 @@ Future<void> yapilacakDuzenle(BuildContext context, WidgetRef ref, {Yapilacak? y
       showDragHandle: true,
       useSafeArea: true,
       builder: (c) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
+        padding: EdgeInsets.only(bottom: altBosluk(c)),
         child: _Form(yapilacak: yapilacak),
       ),
     );
