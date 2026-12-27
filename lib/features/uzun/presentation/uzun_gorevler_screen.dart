@@ -7,6 +7,7 @@ import '../../../app/routes.dart';
 import '../../../core/di/core_providers.dart';
 import '../../koc/domain/koc_istek.dart' show anaKanal;
 import '../../koc/koc_providers.dart';
+import '../data/uzun_gorev_deposu.dart';
 import '../domain/uzun_gorev.dart';
 import '../uzun_providers.dart';
 import 'uzun_gorev_ekle.dart';
@@ -79,9 +80,14 @@ class UzunGorevScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Uzun vadeli görev'), actions: [
         PopupMenuButton<String>(
           onSelected: (s) async {
-            final kapat = Navigator.of(context);
+            final kapat = Navigator.of(context), mesaj = ScaffoldMessenger.of(context);
+            final eski = g.durum;
             await depo.guncelle(id, durum: UzunDurum.iptal);
             kapat.pop();
+            mesaj.showSnackBar(SnackBar(
+              content: Text('"${g.baslik}" kaldırıldı'),
+              action: SnackBarAction(label: 'Geri al', onPressed: () => depo.guncelle(id, durum: eski, bekledigi: eski == UzunDurum.bekliyor ? g.bekledigi : null)),
+            ));
           },
           itemBuilder: (_) => const [PopupMenuItem(value: 'sil', child: Text('Kaldır'))],
         ),
@@ -131,7 +137,7 @@ class UzunGorevScreen extends ConsumerWidget {
           Expanded(child: Text('Adımlar', style: theme.textTheme.titleMedium)),
           TextButton.icon(
             key: const Key('uzun-adim-ekle'),
-            onPressed: () async {
+            onPressed: g.adimlar.length >= UzunGorevDeposu.enCokAdim ? null : () async {
               final m = await _sor(context, 'Yeni adım');
               if (m != null) await adimlar([...g.adimlar, UzunAdim(m)]);
             },

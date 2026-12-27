@@ -62,7 +62,7 @@ class AlarmDeposu {
           anahtar: Value(anahtar),
           zaman: Value(zaman),
           gunler: Value(gunler),
-          dk: Value(dk),
+          dk: Value(zaman == null ? dk : zaman.hour * 60 + zaman.minute),
           metin: Value(metin.trim()),
           ses: Value(ses),
           durum: Value(durum.anahtar),
@@ -140,6 +140,10 @@ class AlarmDeposu {
         final a = await ayarOku();
         if (a.ses == k) await ayarYaz(a.copyWith(ses: sesYok));
       });
+
+  /// Ders alarmının sesi seçilince: çalışma saatlerinin 10.5'ten kalan ayrı sesleri kalkar.
+  Future<void> dersSesleriniBirak() => (_db.update(_db.alarmlar)..where((t) => t.anahtar.isNotNull() & t.ses.isNotNull()))
+      .write(AlarmlarCompanion(ses: const Value(null), updatedAt: Value(_clock())));
 
   Future<void> sil(Iterable<String> ids) => (_db.delete(_db.alarmlar)..where((t) => t.id.isIn(ids))).go();
 

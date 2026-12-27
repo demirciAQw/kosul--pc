@@ -134,7 +134,8 @@ class AlarmAyarlari {
         odevDk: odevDk ?? this.odevDk,
       );
 
-  /// 2: ses seçilmeden sessizdir. 1 (10.5) robot sesini kendiliğinden seçiyordu; o seçim taşınmaz.
+  /// 2: ses seçilmeden sessizdir. 1 (10.5) "Otur, çalış"ı kendiliğinden seçiyordu: yalnız o taşınmaz,
+  /// öğrencinin seçtiği başka ses kalır.
   static const _surum = 2;
 
   String toJson() => jsonEncode({
@@ -160,7 +161,7 @@ class AlarmAyarlari {
       int say(Object? v, int yok, int enAz, int enCok) => v is num ? v.toInt().clamp(enAz, enCok) : yok;
       return AlarmAyarlari(
         dersAcik: j['ders'] != false,
-        ses: j['v'] == _surum ? sesCoz(j['ses']) : sesYok,
+        ses: j['v'] == _surum || (j['ses'] != AlarmSesi.otur.anahtar && j['sesli'] != false) ? sesCoz(j['ses']) : sesYok,
         titresim: j['titresim'] != false,
         flas: j['flas'] != false,
         sessizdeCal: j['sessizde'] == true,
@@ -227,6 +228,9 @@ class AlarmCalisi {
   final int sureSn;
 
   AlarmCalisi sesle(String s) => AlarmCalisi(zaman: zaman, alarmId: alarmId, baslik: baslik, metin: metin, ses: s, bas: bas, tur: tur, sureSn: sureSn);
+
+  /// Aynı dakikadaki öbür alarmla tek çalış olur: sesi yoksa onunkini alır.
+  AlarmCalisi birlestir(AlarmCalisi o) => ses == sesYok ? sesle(o.ses) : this;
 }
 
 /// Bir çalışma saatinin alarm anahtarı: etütte haftalık (her gün için aynı), tek çalışmada kendisi.
@@ -285,14 +289,23 @@ List<AlarmCalisi> alarmCalislari({
       }
     }
   }
-  // Aynı dakikaya düşenler tek kez çalar; uyanma alarmı öbürüne yenilmez.
-  final gorulen = <int>{};
-  int oncelik(AlarmCalisi c) => (c.tur == AlarmTuru.uyanma ? 0 : 2) + (c.ses == sesYok ? 1 : 0);
-  return (out
-        ..sort((x, y) {
-          final z = (x.zaman.millisecondsSinceEpoch ~/ 60000).compareTo(y.zaman.millisecondsSinceEpoch ~/ 60000);
-          return z != 0 ? z : oncelik(x).compareTo(oncelik(y));
-        })).where((c) => gorulen.add(c.zaman.millisecondsSinceEpoch ~/ 60000)).toList();
+  // Aynı dakikaya düşenler tek kez çalar. Uyanma alarmı ve oturum sürerken susmayan alarm (saati
+  // çalışma saatine bağlı olmayan) kazanır; kazananın sesi yoksa öbürününkiyle çalar.
+  int oncelik(AlarmCalisi c) => c.tur == AlarmTuru.uyanma ? 0 : c.bas == null ? 1 : 2;
+  int dakika(AlarmCalisi c) => c.zaman.millisecondsSinceEpoch ~/ 60000;
+  out.sort((x, y) {
+    final z = dakika(x).compareTo(dakika(y));
+    return z != 0 ? z : oncelik(x).compareTo(oncelik(y));
+  });
+  final tek = <AlarmCalisi>[];
+  for (final c in out) {
+    if (tek.isNotEmpty && dakika(tek.last) == dakika(c)) {
+      tek.last = tek.last.birlestir(c);
+    } else {
+      tek.add(c);
+    }
+  }
+  return tek;
 }
 
 /// Çalışma saatinden önceki bildirimler: (zaman, başlık, metin). Alarmı açık olan saat hariç

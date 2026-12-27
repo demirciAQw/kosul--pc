@@ -244,7 +244,7 @@ object KocumAlarmlar {
     fun engel(c: Context, a: JSONObject): String? {
         val simdi = System.currentTimeMillis()
         if (simdi - a.optLong("zaman") > GEC_MS) return "geç kaldı, atlandı"
-        if (simdi < susBitis(c)) return "bugün susturulmuştu"
+        if (dersMi(a) && simdi < susBitis(c)) return "bugün susturulmuştu"
         if (a.optLong("bas") > 0 && oturumAcik(c)) return "zaten çalışıyordun"
         val m = c.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 24 && !m.areNotificationsEnabled()) return "bildirimler kapalı"
@@ -284,7 +284,7 @@ object KocumAlarmlar {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
             .putExtra("baslik", a.optString("baslik"))
             .putExtra("metin", a.optString("metin"))
-            .putExtra("uyanma", uyanma(a))
+            .putExtra("ders", dersMi(a))
         val tam = PendingIntent.getActivity(c, 1, ekran, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val kapat = yayin(c, KAPAT)
         @Suppress("DEPRECATION")
@@ -300,13 +300,16 @@ object KocumAlarmlar {
             .setContentIntent(kapat)
             .addAction(Notification.Action.Builder(null, "Kapat", kapat).build())
         // Uykulu bir dokunuş günün bütün alarmlarını susturmasın.
-        if (!uyanma(a)) b.addAction(Notification.Action.Builder(null, "Bugün sustur", yayin(c, BUGUN_SUS)).build())
+        if (dersMi(a)) b.addAction(Notification.Action.Builder(null, "Bugün sustur", yayin(c, BUGUN_SUS)).build())
         if (canli) b.setFullScreenIntent(tam, true)
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         return b.build()
     }
 
     fun uyanma(a: JSONObject): Boolean = a.optString("tur") == "uyanma"
+
+    /// "Bugün sustur" yalnız ders alarmlarını susturur; öğrencinin ayrıca kurduğu alarm çalar.
+    fun dersMi(a: JSONObject): Boolean = a.optString("tur", "ders") == "ders"
 
     /// Arka kameranın flaşı; yoksa null.
     fun flasKamerasi(c: Context): String? = try {
@@ -364,6 +367,8 @@ class KocumAlarmServisi : Service() {
     private var flas: String? = null
     private var yanik = false
     private var bitti = false
+    private var calan: JSONObject? = null
+    private var siradaki: JSONObject? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -375,12 +380,29 @@ class KocumAlarmServisi : Service() {
         } catch (t: Throwable) {
             JSONObject()
         }
+        val c = calan
+        // Uyanma alarmı çalarken gelen başka alarm onu susturmaz: bitince çalar.
+        if (c != null && KocumAlarmlar.uyanma(c) && !KocumAlarmlar.uyanma(a)) {
+            siradaki = a
+            onde(c)
+            return START_NOT_STICKY
+        }
+        basla(a)
+        return START_NOT_STICKY
+    }
+
+    private fun onde(a: JSONObject) {
         val b = KocumAlarmlar.bildirim(this, a, true)
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(KocumAlarmlar.NO, b, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
             startForeground(KocumAlarmlar.NO, b)
         }
+    }
+
+    private fun basla(a: JSONObject) {
+        calan = a
+        onde(a)
         el.removeCallbacksAndMessages(null)
         sustur()
         val ayar = a.optJSONObject("ayar") ?: KocumAlarmlar.ayar(this)
@@ -395,7 +417,6 @@ class KocumAlarmServisi : Service() {
         if (sesCikar(a, ayar)) cal(a)
         KocumAlarmlar.kayit(this, a.optString("baslik"), "çaldı: titreşim " + (if (titresen != null) "var" else "yok") + ", flaş " + (if (yanik) "var" else "yok") + ", ses " + (if (calar != null || tts != null) "var" else "yok"))
         el.postDelayed({ kapat() }, sn * 1000L)
-        return START_NOT_STICKY
     }
 
     /// Saniyede bir kez yanar. Kamera meşgulse (video çekiliyor) sessizce vazgeçer.
@@ -543,9 +564,17 @@ class KocumAlarmServisi : Service() {
 
     fun kapat() {
         if (bitti) return
-        bitti = true
         el.removeCallbacksAndMessages(null)
         sustur()
+        calan = null
+        val s = siradaki
+        siradaki = null
+        if (s != null) {
+            KocumAlarmEkrani.canli?.finish()
+            basla(s)
+            return
+        }
+        bitti = true
         KocumAlarmEkrani.canli?.finish()
         @Suppress("DEPRECATION")
         stopForeground(true)
@@ -617,7 +646,7 @@ class KocumAlarmEkrani : Activity() {
         l.addView(yazi(i.getStringExtra("metin") ?: "", 20f, Color.rgb(200, 210, 230)))
         val en = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         l.addView(dugme("Kapat", 30f, 72) { KocumAlarmlar.kapat(this) }, en)
-        if (!i.getBooleanExtra("uyanma", false)) l.addView(dugme("Bugün sustur", 16f, 24) {
+        if (!i.getBooleanExtra("ders", true)) l.addView(dugme("Bugün sustur", 16f, 24) {
             KocumAlarmlar.sus(this, KocumAlarmlar.geceYarisi())
             KocumAlarmlar.kapat(this)
         }, en)

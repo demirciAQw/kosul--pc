@@ -293,15 +293,25 @@ class KocAracYurutucu {
     Future<KocAracCevabi> kuruldu(String id, String sozcuk) async {
       final son = await alarmlar.hepsi();
       final a = son.firstWhere((x) => x.id == id);
-      final sessiz = a.tur == AlarmTuru.uyanma && a.durum == AlarmDurumu.acik && alarmSesi(a, son, await alarmlar.ayarOku()) == sesYok;
+      final ayar = await alarmlar.ayarOku();
+      final sessiz = a.tur == AlarmTuru.uyanma && a.durum == AlarmDurumu.acik && alarmSesi(a, son, ayar) == sesYok;
+      // Çalmayacaksa söylenir: koç "kurdum" deyip bırakmasın.
+      final engel = a.durum != AlarmDurumu.acik
+          ? ''
+          : a.anahtar != null && !ayar.dersAcik
+              ? ' AMA ÇALMAZ: Ders alarmı kapalı, Alarmlar ekranından açılır.'
+              : ayar.susuyor(a.zaman ?? _clock())
+                  ? ' AMA ${gunAnahtariYaz(ayar.susBitis!)} gününe kadar ÇALMAZ: öğrenci bütün alarmları susturdu, Alarmlar ekranından açılır.'
+                  : '';
       final ne = '${a.tur.ad}: ${alarmMetni(a, const [], const []) ?? ''}';
-      return KocAracCevabi('$sozcuk: $id${sessiz ? '. Sesi seçili değil, yalnız titreşim ve flaş; ses Alarmlar ekranından seçilir' : ''}',
-          ozet: '$ne ($sozcuk${sessiz ? ', sesi yok' : ''})');
+      return KocAracCevabi('$sozcuk: $id${sessiz ? '. Sesi seçili değil, yalnız titreşim ve flaş; ses Alarmlar ekranından seçilir' : ''}$engel',
+          ozet: '$ne ($sozcuk${sessiz ? ', sesi yok' : ''}${engel.isEmpty ? '' : ', ama alarmlar susturulmuş'})');
     }
 
     if (idM != null) {
       final a = hepsi.where((x) => x.id == idM).firstOrNull;
       if (a == null) return KocAracCevabi('Alarm bulunamadı: $idM', hata: true);
+      if (!istendi) return const KocAracCevabi('Var olan alarm yalnız öğrenci isteyince değişir (istendi true).', hata: true);
       if (zaman != null || saat != null || maske != 0) {
         if (a.anahtar != null) return const KocAracCevabi('Bu alarmın saati çalışma saatinden gelir; calisma_yaz ya da takvim_guncelle ile değişir.', hata: true);
         // Yalnız saat ya da yalnız gün verildiyse öbürü eskisinden kalır; tek seferlikte gün aynı kalır.
@@ -309,21 +319,21 @@ class KocAracYurutucu {
         if (zaman == null && maske == 0 && z != null) {
           await alarmlar.saatYaz(a.id, zaman: DateTime(z.year, z.month, z.day, saat! ~/ 60, saat % 60));
         } else {
-          await alarmlar.saatYaz(a.id, zaman: zaman, gunler: maske == 0 ? a.gunler : maske, dk: saat ?? a.dk);
+          await alarmlar.saatYaz(a.id, zaman: zaman, gunler: maske == 0 ? a.gunler : maske, dk: saat ?? (z == null ? a.dk : z.hour * 60 + z.minute));
         }
       }
       final d = _sOrNull(g, 'durum');
-      final durum = d == null
-          ? (istendi ? AlarmDurumu.acik : null)
-          : switch (d) { 'acik' => istendi || a.durum == AlarmDurumu.acik ? AlarmDurumu.acik : AlarmDurumu.bekliyor, 'kapali' => AlarmDurumu.kapali, _ => throw ArgumentError('durum geçersiz.') };
-      await alarmlar.guncelle(a.id, durum: durum, metin: metin);
-      return kuruldu(a.id, durum == AlarmDurumu.kapali ? 'kapattım' : durum == AlarmDurumu.bekliyor ? 'onayını bekliyor' : 'kurdum');
+      final kapat = switch (d) { null || 'acik' => false, 'kapali' => true, _ => throw ArgumentError('durum geçersiz.') };
+      await alarmlar.guncelle(a.id, durum: kapat ? AlarmDurumu.kapali : AlarmDurumu.acik, metin: metin);
+      return kuruldu(a.id, kapat ? 'kapattım' : 'kurdum');
     }
 
     if (zaman == null && (saat == null || maske == 0)) throw ArgumentError('zaman ya da saat ile gunler gerekli.');
     for (final a in hepsi) {
       if (a.anahtar != null || a.zaman != zaman || (zaman == null && (a.gunler != maske || a.dk != saat))) continue;
       if (turM != null && a.tur != tur) continue;
+      // Öğrencinin kapattığı alarm, koçun yeni önerisinin yerine geçmez.
+      if (!istendi && a.durum == AlarmDurumu.kapali) continue;
       if (!istendi || a.durum == AlarmDurumu.acik) return KocAracCevabi('Zaten vardı: ${a.id}');
       await alarmlar.guncelle(a.id, durum: AlarmDurumu.acik, metin: metin);
       return kuruldu(a.id, 'kurdum');
@@ -340,7 +350,9 @@ class KocAracYurutucu {
     return istendi ? kuruldu(id, 'kurdum') : KocAracCevabi('Hazırlandı, onay bekliyor: $id');
   }
 
-  Future<KocAracCevabi> _uzunGorevYaz(Map<String, Object?> g) async {
+  Future<KocAracCevabi> _uzunGorevYaz(Map<String, Object?> g) => _db.transaction(() => _uzunYaz(g));
+
+  Future<KocAracCevabi> _uzunYaz(Map<String, Object?> g) async {
     final sonM = _sOrNull(g, 'son_tarih'), son = tarihCoz(sonM);
     if (sonM != null && sonM != 'yok' && son == null) throw ArgumentError('son_tarih YYYY-AA-GG olmalı.');
     final adimlar = [

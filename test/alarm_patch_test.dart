@@ -37,6 +37,9 @@ void main() {
     expect(k.contains(r'$'), isFalse);
     expect(k, contains('postDelayed({ kapat() }'));
     expect(k, contains('KEYCODE_VOLUME_DOWN'));
+    // Uyanma alarmı çalarken gelen alarm sıraya girer; "Bugün sustur" yalnız ders alarmlarını susturur.
+    expect(k, contains('siradaki = a'));
+    expect(k, contains('if (dersMi(a) && simdi < susBitis(c))'));
   });
 
   test('uygulamadaki her hazır sesin kaydı ve Kotlin karşılığı var', () {

@@ -46,11 +46,11 @@ class KocSoru {
 }
 
 /// Tek dokunuşluk cevaplar: öğrencinin mesajı olarak gider.
-List<String> hizliCevaplar(SoruOlayi o) => switch (o) {
+List<String> hizliCevaplar(KocSoru s) => switch (s.olay) {
       SoruOlayi.calisma => const ['Bitirdim', 'Yarım kaldı', 'Yapamadım'],
       SoruOlayi.yapilacak => const ['Kolaydı', 'Zorlandım', 'Yanlışlarım var'],
       SoruOlayi.oturum => const ['İyi geçti', 'Zorlandım', 'Yanlışlarım var'],
-      SoruOlayi.okul => const ['Bugün ödev yok'],
+      SoruOlayi.okul when s.metin.toLowerCase().contains('ödev') => const ['Bugün ödev yok'],
       _ => const [],
     };
 

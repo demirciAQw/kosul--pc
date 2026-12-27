@@ -47,7 +47,7 @@ class _KocSoruyorState extends ConsumerState<KocSoruyor> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hizli = hizliCevaplar(widget.soru.olay);
+    final hizli = hizliCevaplar(widget.soru);
     final gonderiyor = ref.watch(kocSohbetDenetleyiciProvider.select((d) => d.gonderiyor));
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [

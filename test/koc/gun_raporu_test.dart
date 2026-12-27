@@ -114,5 +114,7 @@ void main() {
     expect(okulSorusu('g', const ['Fizik'], odevVar: true)!.metin.toLowerCase(), isNot(contains('ödev')));
     expect(okulSorusu('g', const ['Fizik'], konuVar: true)!.metin.toLowerCase(), contains('ödev'));
     expect(okulSorusu('g', const ['Fizik'], konuVar: true, odevVar: true), isNull);
+    expect(hizliCevaplar(okulSorusu('g', const ['Fizik'])!), ['Bugün ödev yok']);
+    expect(hizliCevaplar(okulSorusu('g', const ['Fizik'], odevVar: true)!), isEmpty);
   });
 }

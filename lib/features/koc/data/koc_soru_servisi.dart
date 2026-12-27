@@ -192,7 +192,7 @@ class KocSoruServisi {
       takvim: takvim,
       konular: await _gunluk.konuDurumu(simdi),
       varOlanBilgi: {for (final r in bilgiler) BilgiTuru.coz(r.data['tur'] as String)},
-      uzun: [for (final g in await UzunGorevDeposu(_db).hepsi()) if (uzunSorulur(g, simdi)) g].take(1).toList(),
+      uzun: [for (final g in await UzunGorevDeposu(_db).hepsi()) if (uzunSorulur(g, simdi)) g],
       fotosuzDeneme: deneme.isEmpty ? null : (deneme.first.data['id'] as String, deneme.first.data['title'] as String),
     );
   }

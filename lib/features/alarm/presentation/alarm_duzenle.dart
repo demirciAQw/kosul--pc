@@ -46,10 +46,15 @@ class _FormState extends ConsumerState<_Form> {
     super.dispose();
   }
 
-  /// Gün seçilmediyse sıradaki [_dk] anı (bugün geçtiyse yarın).
+  /// Gün seçilmediyse: tek seferlik alarmın kendi günü; o an geçtiyse ya da alarm yeniyse sıradaki
+  /// [_dk] anı (bugün geçtiyse yarın).
   DateTime? get _birKez {
     if (_gunler != 0) return null;
     final now = ref.read(clockProvider)();
+    if (widget.alarm?.zaman case final z?) {
+      final ayniGun = DateTime(z.year, z.month, z.day, _dk ~/ 60, _dk % 60);
+      if (ayniGun.isAfter(now)) return ayniGun;
+    }
     final t = DateTime(now.year, now.month, now.day, _dk ~/ 60, _dk % 60);
     return t.isAfter(now) ? t : DateTime(now.year, now.month, now.day + 1, _dk ~/ 60, _dk % 60);
   }
@@ -124,7 +129,7 @@ class _FormState extends ConsumerState<_Form> {
             FilterChip(label: Text(gunKisaAdlari[g - 1]), selected: _gunler & (1 << (g - 1)) != 0, onSelected: (_) => setState(() => _gunler ^= 1 << (g - 1))),
         ]),
         const SizedBox(height: 4),
-        Text(birKez == null ? '${gunlerMetni(_gunler)} ${saatMetni(_dk)}' : 'Bir kez: ${gunAdlari[birKez.weekday - 1]} ${saatMetni(_dk)}', style: theme.textTheme.bodySmall),
+        Text(birKez == null ? '${gunlerMetni(_gunler)} ${saatMetni(_dk)}' : 'Bir kez: ${birKez.day}.${birKez.month} ${gunAdlari[birKez.weekday - 1]} ${saatMetni(_dk)}', style: theme.textTheme.bodySmall),
         TextField(controller: _metin, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Ne için? (isteğe bağlı)')),
         ListTile(
           key: const Key('alarm-ses'),

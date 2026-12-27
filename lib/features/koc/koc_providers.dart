@@ -598,7 +598,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   }
 
   /// Alarmların koça giden özeti. Kapalı duran varsayılan uyanma alarmı yazılmaz.
-  static String _alarmMetni(List<Alarm> hepsi) {
+  static String _alarmMetni(List<Alarm> hepsi, AlarmAyarlari ayar, DateTime simdi) {
     final l = [for (final a in hepsi) if (a.id != uyanmaAlarmId || a.durum != AlarmDurumu.kapali) a];
     if (l.isEmpty) return '';
     final ders = [for (final a in l) if (a.anahtar != null) a.durum];
@@ -608,7 +608,9 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
           '[${a.id}] ${a.tur == AlarmTuru.diger ? '' : '${a.tur.anahtar} '}${alarmMetni(a, const [], const [])}${a.durum == AlarmDurumu.acik ? '' : a.durum == AlarmDurumu.bekliyor ? ' (onay bekliyor)' : ' (kapalı)'}',
     ];
     return [
-      if (ders.isNotEmpty) 'çalışma saatleri: ${ders.where((d) => d == AlarmDurumu.acik).length} açık, ${ders.where((d) => d == AlarmDurumu.bekliyor).length} onay bekliyor',
+      if (ayar.susuyor(simdi)) 'öğrenci ${gunAnahtariYaz(ayar.susBitis!)} gününe kadar hepsini susturdu',
+      if (!ayar.dersAcik) 'Ders alarmı kapalı: çalışma saatlerinde alarm çalmaz, yalnız bildirim gelir'
+      else if (ders.isNotEmpty) 'çalışma saatleri: ${ders.where((d) => d == AlarmDurumu.acik).length} açık, ${ders.where((d) => d == AlarmDurumu.bekliyor).length} onay bekliyor',
       ...kendi.take(8),
     ].join('; ');
   }
@@ -643,7 +645,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       yapilacaklar: await ref.read(yapilacakDeposuProvider).hepsi(),
       uzun: uzunGorevOzeti(await ref.read(uzunGorevDeposuProvider).hepsi(), simdi),
       calismaSaatleri: calismaSaatiOzeti(calismaSaatleri(takvim, await ref.read(oturumPlaniDeposuProvider).hepsi(bas: gunMetni(gun)), gun, gunSayisi: 2), simdi),
-      alarm: _alarmMetni(await ref.read(alarmDeposuProvider).hepsi()),
+      alarm: _alarmMetni(await ref.read(alarmDeposuProvider).hepsi(), await ref.read(alarmDeposuProvider).ayarOku(), simdi),
       konular: konuDurumOzeti(await gunluk.konuDurumu(simdi)),
       gunluk: gunlukOzeti(await gunluk.son(bas: gunMetni(gun.subtract(const Duration(days: 6))), kocIcin: true)),
       sorular: [for (final q in gecilen) '- ${tarihSaatMetni(q.zaman ?? simdi)}: ${q.metin}'].join('\n'),
@@ -931,8 +933,9 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   static ({KocMesaj mesaj, Set<String> cevaplar, Set<String> ardi})? _sonTur(List<KocMesaj> hepsi, [String? mesajId]) {
     final yer = hepsi.lastIndexWhere((m) => m.rol == 'ogrenci');
     if (yer < 0 || (mesajId != null && hepsi[yer].id != mesajId)) return null;
-    final sonra = hepsi.sublist(yer + 1);
-    if (sonra.any((m) => m.kaynak == kocIslemKaynagi || m.kaynak == 'bildirim' || m.kaynak == kocRaporKaynagi)) return null;
+    // Günün raporu araya düşmüş olabilir: tura ait değildir, silinmez.
+    final sonra = [for (final m in hepsi.sublist(yer + 1)) if (m.kaynak != kocRaporKaynagi) m];
+    if (sonra.any((m) => m.kaynak == kocIslemKaynagi || m.kaynak == 'bildirim')) return null;
     return (mesaj: hepsi[yer], cevaplar: {for (final m in sonra) if (m.rol == 'koc') m.id}, ardi: {for (final m in sonra) m.id});
   }
 

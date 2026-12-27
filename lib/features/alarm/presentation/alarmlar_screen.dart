@@ -219,7 +219,9 @@ class DersAlarmiScreen extends ConsumerWidget {
               onTap: () async {
                 final s = await alarmSesiSec(context, simdiki: ayar.ses);
                 // Ses silinmiş olabilir: ayar yeniden okunur.
-                if (s != null) await yaz((await depo.ayarOku()).copyWith(ses: s));
+                if (s == null) return;
+                await depo.dersSesleriniBirak();
+                await yaz((await depo.ayarOku()).copyWith(ses: s));
               },
             ),
             ListTile(leading: const Icon(Icons.play_arrow_rounded), title: const Text('Dene'), onTap: () => alarmDene(ref, AlarmTuru.ders, ayar.ses)),
@@ -234,6 +236,7 @@ class DersAlarmiScreen extends ConsumerWidget {
               key: ValueKey('alarm-${a.id}'),
               contentPadding: EdgeInsets.zero,
               title: Text(m),
+              subtitle: a.ses == null ? null : Text('Kendi sesi: ${sesAdi(a.ses!, dosyalar)}'),
               value: a.durum == AlarmDurumu.acik,
               onChanged: (v) async {
                 await depo.guncelle(a.id, durum: v ? AlarmDurumu.acik : AlarmDurumu.kapali);

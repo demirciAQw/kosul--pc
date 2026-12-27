@@ -94,6 +94,9 @@ void main() {
     // 10.5 robot sesini kendiliğinden seçiyordu: güncelleyende de ses seçilmeden gelir, öbür ayarlar kalır.
     final eski = AlarmAyarlari.ayristir('{"ses":"kocum_robot_otur","titresim":true,"sesli":true,"once":10}');
     expect((eski.ses, eski.onceDk, eski.flas, eski.dersAcik), (sesYok, 10, true, true));
+    // Öğrencinin 10.5'te kendi seçtiği başka ses kalır; sesi kapattıysa kapalı kalır.
+    expect(AlarmAyarlari.ayristir('{"ses":"kocum_zil","sesli":true}').ses, 'kocum_zil');
+    expect(AlarmAyarlari.ayristir('{"ses":"kocum_zil","sesli":false}').ses, sesYok);
   });
 
   group('türler ve sesler', () {
@@ -112,6 +115,16 @@ void main() {
         Alarm(id: 'u', gunler: 1, dk: 9 * 60, durum: AlarmDurumu.acik, tur: AlarmTuru.uyanma),
       ], gun: 1);
       expect(l.single.alarmId, 'u');
+    });
+
+    test('aynı dakikada: kazananın sesi yoksa öbürününkiyle çalar; oturum sürerken susan ders saati öbürünü yutmaz', () {
+      final l = calis(const [
+        Alarm(id: 'u', gunler: 1, dk: 9 * 60, durum: AlarmDurumu.acik, tur: AlarmTuru.uyanma),
+        Alarm(id: 'a', gunler: 1, dk: 9 * 60, durum: AlarmDurumu.acik, ses: 'kocum_zil'),
+        Alarm(id: 'e', anahtar: 'etut:e', durum: AlarmDurumu.acik, ses: 'kocum_gong'),
+        Alarm(id: 'd', gunler: 1, dk: 18 * 60 + 55, durum: AlarmDurumu.acik),
+      ], gun: 1);
+      expect([for (final c in l) (c.alarmId, c.ses, c.bas)], [('u', 'kocum_zil', null), ('d', 'kocum_gong', null)]);
     });
 
     test('ders alarmı kapalıysa çalışma saatinde alarm çalmaz, bildirim gelir; uyanma alarmı çalar', () {

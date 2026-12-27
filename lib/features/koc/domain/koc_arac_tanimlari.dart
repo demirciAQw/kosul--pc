@@ -202,7 +202,7 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   ClaudeToolDef(
     name: 'alarm_kur',
     description: 'zaman once, or saat + gunler weekly. istendi true when the student asked for it or agreed: it is set at once, no confirmation. '
-        'Without it the phone asks them Yes or No. id (from "Alarmlar") changes or switches an existing one. '
+        'Without it the phone asks them Yes or No. id (from "Alarmlar") changes or switches an existing one, only when asked (istendi true). '
         'Study slots get their alarms by themselves, so add one for them only if asked',
     inputSchema: _obj({
       'id': _str,

@@ -214,15 +214,30 @@ void main() {
       await calistir('alarm_kur', {'id': kisaKimlik(id), 'saat': '07:15', 'istendi': true});
       var a = (await y.alarmlar.hepsi()).single;
       expect((a.dk, a.gunler, a.durum), (435, gunMaskesi([1, 2]), AlarmDurumu.acik));
-      await calistir('alarm_kur', {'id': kisaKimlik(id), 'durum': 'kapali'});
+      await calistir('alarm_kur', {'id': kisaKimlik(id), 'saat': '05:00'}, hata: true); // istenmeden değişmez
+      await calistir('alarm_kur', {'id': kisaKimlik(id), 'durum': 'kapali', 'istendi': true});
       a = (await y.alarmlar.hepsi()).single;
       expect((a.dk, a.durum), (435, AlarmDurumu.kapali));
-      // İstenmeden yeniden açmak yine telefonda sorulur.
-      await calistir('alarm_kur', {'id': kisaKimlik(id), 'durum': 'acik'});
-      expect((await y.alarmlar.hepsi()).single.durum, AlarmDurumu.bekliyor);
+      // Aynı saate istenmeden yapılan öneri yeni satırdır: Hayır, öğrencinin kapattığını silmez.
+      await calistir('alarm_kur', {'saat': '07:15', 'gunler': [1, 2]});
+      final l = await y.alarmlar.hepsi();
+      expect([for (final x in l) x.durum], unorderedEquals([AlarmDurumu.kapali, AlarmDurumu.bekliyor]));
+      await y.alarmlar.cevapla([for (final x in l) if (x.durum == AlarmDurumu.bekliyor) x], false);
+      expect((await y.alarmlar.hepsi()).single.id, id);
       final ders = await y.alarmlar.ekle(anahtar: 'etut:e');
       await calistir('alarm_kur', {'id': ders, 'saat': '08:00', 'istendi': true}, hata: true);
       await calistir('alarm_kur', {'id': 'yok', 'istendi': true}, hata: true);
+    });
+
+    test('tek seferlik alarm haftalığa çevrilince saati kalır; susturulmuşsa ya da ders alarmı kapalıysa çalmayacağı söylenir', () async {
+      await calistir('alarm_kur', {'zaman': '2026-12-23T07:00', 'istendi': true});
+      final id = (await y.alarmlar.hepsi()).single.id;
+      await calistir('alarm_kur', {'id': id, 'gunler': [1, 2, 3, 4, 5], 'istendi': true});
+      final a = (await y.alarmlar.hepsi()).single;
+      expect((a.zaman, a.gunler, a.dk), (null, haftaIci, 420));
+      await y.alarmlar.ayarYaz(AlarmAyarlari(susBitis: DateTime(2026, 12, 25)));
+      expect(await calistir('alarm_kur', {'zaman': '2026-12-24T09:00', 'istendi': true}), contains('ÇALMAZ'));
+      expect(await calistir('alarm_kur', {'zaman': '2026-12-26T09:00', 'istendi': true}), isNot(contains('ÇALMAZ')));
     });
 
     test('haftalık uyanma alarmı kapalı duran varsayılan satıra yazılır, ikincisi açılmaz', () async {
