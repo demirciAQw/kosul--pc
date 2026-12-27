@@ -374,7 +374,7 @@ void main() {
     Future<void> kalem(AppDatabase d, String id, String tur, String baslik, int bas, int bit) => d.into(d.takvimKalemleri).insert(
         TakvimKalemleriCompanion.insert(id: id, tur: tur, baslik: baslik, gunler: 127, baslangicDk: bas, bitisDk: bit, createdAt: _simdi, updatedAt: _simdi));
 
-    test('okul çıkışı ve çalışma saati olay olur; bugün okul kaydı varsa bugünkü düşer', () async {
+    test('okul çıkışı ve çalışma saati olay olur; konu yazıldıysa ödev sorulur, ödev de yazıldıysa bugünkü düşer', () async {
       final d = await _open();
       await kalem(d, 'm', 'ders', 'Matematik', 8 * 60 + 30, 9 * 60 + 10);
       await kalem(d, 'f', 'ders', 'Fizik', 14 * 60, 14 * 60 + 40);
@@ -385,6 +385,12 @@ void main() {
       expect([for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.metin].first, allOf(contains('Matematik'), contains('Fizik'), contains('Kimya')));
       expect([for (final o in l) if (o.sablon == MesajSablonu.calismaSonrasi) (o.zaman, o.anahtar)].first, (DateTime(2026, 11, 30, 20, 2), 'calisma:etut:e:2026-11-30'));
       await d.into(d.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(id: 'o', tarih: DateTime(2026, 11, 30, 12), ders: 'Fizik', konu: 'Optik', createdAt: _simdi, updatedAt: _simdi));
+      final odev = [for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o].first;
+      expect((odev.zaman, odev.metin.toLowerCase()), (DateTime(2026, 11, 30, 15), contains('ödev')));
+      Future<void> ekle(String id, int saat) => d.into(d.yapilacaklar).insert(YapilacaklarCompanion.insert(id: id, baslik: 'x', tur: const Value('odev'), createdAt: DateTime(2026, 11, 30, saat), updatedAt: _simdi));
+      await ekle('sabah', 7); // okuldan önce yazılan, bugünün ödevi değildir
+      expect([for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first, DateTime(2026, 11, 30, 15));
+      await ekle('teneffus', 10);
       expect([for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first, DateTime(2026, 12, 1, 15));
     });
 

@@ -1,9 +1,12 @@
+import 'dart:math' show min;
+
 import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../takvim/data/oturum_plani_deposu.dart';
 import '../../takvim/data/takvim_deposu.dart';
 import '../../takvim/domain/calisma_saatleri.dart';
+import '../../takvim/domain/takvim.dart';
 import '../domain/koc_mesaj_ayarlari.dart';
 import '../domain/koc_mesaj_kurallari.dart';
 import '../domain/koc_sorular.dart';
@@ -58,7 +61,7 @@ class KocMesajGirdiOkuyucu {
     );
     final takvim = await _takvim.hepsi();
     final gun = DateTime(simdi.year, simdi.month, simdi.day);
-    final yazildi = await okulYazilanlar(_db, gun);
+    final yazildi = await okulYazilanlar(_db, gun, takvim);
     final olaylar = <KocOlay>[];
     void ekle(DateTime t, KocSoru s) => olaylar.add(KocOlay(t, olayinSablonu(s.olay), s.metin, s.anahtar));
 
@@ -108,13 +111,15 @@ Future<List<(DateTime, DateTime)>> oturumAraliklari(AppDatabase db, DateTime sim
         (_t(r.data['started_at']), r.data['ended_at'] == null ? _t(r.data['started_at']).add(const Duration(hours: 4)) : _t(r.data['ended_at'])),
     ];
 
-/// O gün için işlenen konu ve o gün eklenmiş ödev kaydı var mı (varsa bir daha sorulmaz).
-Future<({bool konu, bool odev})> okulYazilanlar(AppDatabase db, DateTime gun) async {
+/// O gün için işlenen konu ve ilk dersten sonra eklenmiş ödev kaydı var mı (varsa bir daha sorulmaz).
+/// Okula gitmeden yazılan ödev o günün ödevi sayılmaz.
+Future<({bool konu, bool odev})> okulYazilanlar(AppDatabase db, DateTime gun, List<TakvimKalemi> takvim) async {
+  final ilk = [for (final k in takvim) if (k.tur == TakvimTuru.ders && k.gunde(gun.weekday)) k.baslangicDk].fold(13 * 60, min);
   final sinir = [Variable.withInt(_sn(gun)), Variable.withInt(_sn(DateTime(gun.year, gun.month, gun.day + 1)))];
   final r = await db.customSelect(
     'SELECT EXISTS (SELECT 1 FROM okulda_islenen WHERE tarih >= ?1 AND tarih < ?2) AS konu, '
-    "EXISTS (SELECT 1 FROM yapilacaklar WHERE tur = 'odev' AND created_at >= ?1 AND created_at < ?2) AS odev",
-    variables: sinir,
+    "EXISTS (SELECT 1 FROM yapilacaklar WHERE tur = 'odev' AND created_at >= ?3 AND created_at < ?2) AS odev",
+    variables: [...sinir, Variable.withInt(_sn(DateTime(gun.year, gun.month, gun.day, ilk ~/ 60, ilk % 60)))],
   ).getSingle();
   return (konu: r.data['konu'] == 1, odev: r.data['odev'] == 1);
 }

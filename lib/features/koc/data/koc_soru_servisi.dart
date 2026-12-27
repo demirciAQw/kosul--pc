@@ -153,7 +153,7 @@ class KocSoruServisi {
     // Yalnız en sonuncusu: öncekilerin sonucunu koç sohbette sorar.
     final biten = saatler.reversed.where((c) => !c.bit.isAfter(simdi) && simdi.difference(c.bit) < const Duration(hours: 6)).firstOrNull;
     final cikis = okulCikisi(takvim, gun);
-    final yazildi = await okulYazilanlar(_db, gun);
+    final yazildi = await okulYazilanlar(_db, gun, takvim);
     final okul = cikis != null && !simdi.isBefore(cikis.add(okulDonusPayi)) && simdi.difference(cikis) < const Duration(hours: 8)
         ? okulSorusu(gunAnahtariYaz(gun), okulDersleri(takvim, gun), konuVar: yazildi.konu, odevVar: yazildi.odev)
         : null;
