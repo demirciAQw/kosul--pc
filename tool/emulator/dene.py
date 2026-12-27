@@ -70,7 +70,16 @@ def ekran():
 def bul(desen, sure=15, kaydir=0):
     son = time.time() + sure
     while True:
-        for t, m in ekran():
+        l = ekran()
+        # Emülatörün başka uygulaması takılırsa penceresi bizimkini örter.
+        if any("isn't responding" in t for t, _ in l):
+            for t, m in l:
+                if t == 'Close app':
+                    print('BAŞKA UYGULAMA TAKILDI', l[0][0], flush=True)
+                    sh(f'input tap {m[0]} {m[1]}')
+            time.sleep(2)
+            continue
+        for t, m in l:
             if re.search(desen, t):
                 return t, m
         if kaydir > 0:
@@ -276,6 +285,9 @@ def yeni(apk):
     kur(apk)
     ac()
     hosgeldin()
+    if bul('^Geç$', 1):
+        sonuc('hoş geldin ekranı geçildi', False)
+        sys.exit(1)
     p = bul('^Allow$|^İzin ver$', 25)
     resim('yeni-izin')
     sonuc('yeni: açılışta bildirim izni soruluyor', p is not None, str(p))
@@ -369,7 +381,7 @@ time.sleep(3)
 adb('wait-for-device')
 sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0')
 # Rapor gece verilmez: saat gündüze alınır.
-sh('settings put global auto_time 0; settings put system screen_off_timeout 600000; setprop persist.sys.timezone Europe/Istanbul; date 122809002026.00')
+sh('settings put global hide_error_dialogs 1; settings put global auto_time 0; settings put system screen_off_timeout 600000; setprop persist.sys.timezone Europe/Istanbul; date 122809002026.00')
 print('SAAT', sh('date'))
 eski(sys.argv[1])
 yeni(sys.argv[2])
