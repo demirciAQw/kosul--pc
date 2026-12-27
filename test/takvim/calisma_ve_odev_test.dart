@@ -124,6 +124,7 @@ void main() {
     final kutu = t.widget<Checkbox>(find.byType(Checkbox));
     expect((kutu.value, kutu.activeColor), (true, KocumColors.blue));
     await t.pumpWidget(const SizedBox());
+    await otur(); // sorgu akışları sahte saatte kapanır; beklenmezse veritabanı kapanamaz
   });
 
   group('eski sabit program', () {

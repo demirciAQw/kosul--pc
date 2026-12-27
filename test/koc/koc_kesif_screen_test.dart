@@ -14,20 +14,25 @@ void main() {
     t.view.physicalSize = const Size(1080, 2280);
     t.view.devicePixelRatio = 3;
     addTearDown(t.view.reset);
-    final db = AppDatabase(NativeDatabase.memory());
-    await db.customSelect('SELECT 1').get();
-    for (final (i, konu) in ['Gazlar', 'Çözünürlük', 'Asit baz'].indexed) {
-      await db.into(db.questionCards).insert(QuestionCardsCompanion.insert(
-          id: 'q$i', status: 'wrong', origin: 'independent', sourceName: 'Föy', subject: 'AYT Kimya', difficulty: 5, createdAt: DateTime(2026, 12, 20 + i), searchText: '', topicText: Value(konu)));
-    }
+    late AppDatabase db;
+    await t.runAsync(() async {
+      db = AppDatabase(NativeDatabase.memory());
+      await db.customSelect('SELECT 1').get();
+      for (final (i, konu) in ['Gazlar', 'Çözünürlük', 'Asit baz'].indexed) {
+        await db.into(db.questionCards).insert(QuestionCardsCompanion.insert(
+            id: 'q$i', status: 'wrong', origin: 'independent', sourceName: 'Föy', subject: 'AYT Kimya', difficulty: 5, createdAt: DateTime(2026, 12, 20 + i), searchText: '', topicText: Value(konu)));
+      }
+    });
+    addTearDown(() => db.close());
     final c = ProviderContainer(overrides: [
       appDatabaseProvider.overrideWithValue(db),
       clockProvider.overrideWithValue(() => DateTime(2026, 12, 27, 18)),
       kocSohbetBakimiProvider.overrideWithValue(null),
     ]);
     Future<void> bekle() async {
-      for (var i = 0; i < 8; i++) {
-        await t.pump(const Duration(milliseconds: 60));
+      for (var i = 0; i < 6; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+        await t.pump(const Duration(milliseconds: 80));
       }
     }
 
@@ -57,13 +62,12 @@ void main() {
     await t.tap(find.text('Bu soruda nerede yanlış yaptım?'));
     await bekle();
     expect(t.widget<TextField>(find.byType(TextField)).controller!.text, 'Bu soruda nerede yanlış yaptım?');
-    expect(await db.select(db.kocSohbet).get(), isEmpty);
+    expect(await t.runAsync(() => db.select(db.kocSohbet).get()), isEmpty);
 
     await t.pumpWidget(const SizedBox());
-    await t.pump(const Duration(milliseconds: 50));
+    await bekle();
     expect(c.read(kocKesifProvider), isNull);
     c.dispose();
-    await db.close();
-    await t.pump(const Duration(milliseconds: 50));
+    await bekle();
   });
 }
