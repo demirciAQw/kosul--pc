@@ -131,6 +131,7 @@ class _FormState extends ConsumerState<_Form> {
         ]),
         const SizedBox(height: 4),
         Text(birKez == null ? '${gunlerMetni(_gunler)} ${saatMetni(_dk)}' : 'Bir kez: ${birKez.day}.${birKez.month} ${gunAdlari[birKez.weekday - 1]} ${saatMetni(_dk)}', style: theme.textTheme.bodySmall),
+        const SizedBox(height: 12),
         TextField(controller: _metin, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(labelText: 'Ne için? (isteğe bağlı)')),
         ListTile(
           key: const Key('alarm-ses'),

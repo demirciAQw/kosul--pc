@@ -59,6 +59,7 @@ class _FormState extends ConsumerState<_Form> {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Yeni uzun vadeli görev', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 12),
         TextField(
           key: const Key('uzun-baslik'),
           controller: _baslik,
