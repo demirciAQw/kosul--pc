@@ -131,6 +131,48 @@ def eski(apk):
     print('eski kurulu alarmlar:', alarmlar())
 
 
+def akis():
+    """Bugün'deki işler: çalışma ekle, alarmına Evet de, ödev ekle, mavi tik ve koçun sorusu."""
+    print('==== AKIS')
+    sh('input keyevent KEYCODE_BACK')
+    time.sleep(1)
+    if not bul('Bugüne çalışma ekle', 4):
+        sh('input keyevent KEYCODE_BACK')
+    bosken = len(alarmlar())
+    sonuc('çalışma ekleme açılıyor', dokun('Bugüne çalışma ekle', 10, kaydir=2))
+    sh('input text Turev%stesti')
+    time.sleep(1)
+    resim('calisma-ekle')
+    dokun('^Kaydet$')
+    time.sleep(3)
+    evet = bul('^Evet$', 15)
+    resim('alarm-onay')
+    sonuc('alarm hazırlandı ama açılmadı, Evet/Hayır soruluyor', evet is not None and len(alarmlar()) <= bosken + 1, f'{bosken}->{len(alarmlar())}')
+    dokun('^Evet$')
+    time.sleep(3)
+    sonuc('Evet deyince menü kapandı, alarm kuruldu', bul('^Evet$', 1) is None and any('RTC' in a for a in alarmlar()))
+    sonuc('ödev ekleme açılıyor', dokun('Ödev ya da görev ekle', 5, kaydir=3))
+    sh('input text Kimya%sfoyu')
+    time.sleep(1)
+    resim('odev-ekle')
+    dokun('^Kaydet$')
+    time.sleep(2)
+    b = bul('Kimya foyu', 8, kaydir=2)
+    resim('odev-listede')
+    if b:
+        sh(f'input tap 110 {b[1][1]}')
+    time.sleep(4)
+    resim('odev-tik')
+    print('EKRAN', [t for t, _ in ekran()][:30])
+    sonuc('işaretleyince koç o işi soruyor', bul('Kimya foyu.*(tamam|bitmiş)', 8) is not None)
+    sh('input keyevent KEYCODE_BACK')
+    time.sleep(1)
+    for ad in ['Koç', 'Defter', 'Kitaplar', 'Deneme']:
+        dokun(f'^{ad}( /|$)', 4)
+        time.sleep(1.5)
+        resim(f'sekme-{ad.lower().replace("ç", "c")}')
+
+
 def yeni(apk):
     print('==== YENI SURUM')
     kur(apk)
@@ -204,6 +246,7 @@ def yeni(apk):
     time.sleep(2)
     once = [s for s in alarmlar() if s.startswith('RTC')]
     resim('yeni-alarm-listesi')
+    akis()
     adb('reboot')
     adb('wait-for-device', sure=180)
     for _ in range(60):

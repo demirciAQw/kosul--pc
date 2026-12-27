@@ -87,7 +87,8 @@ class _FormState extends ConsumerState<_Form> {
     super.initState();
     final now = ref.read(clockProvider)();
     final c = widget.calisma;
-    _gun = c?.bas ?? now;
+    // 23'ten sonra önerilen saat 00:00'dır: o yarının saatidir.
+    _gun = c?.bas ?? (now.hour == 23 ? DateTime(now.year, now.month, now.day + 1) : now);
     _bas = c != null ? c.bas.hour * 60 + c.bas.minute : ((now.hour + 1) % 24) * 60;
     _bit = c != null ? c.bit.hour * 60 + c.bit.minute : (_bas + 60) % 1440;
   }
