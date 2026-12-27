@@ -1,0 +1,346 @@
+// <kayit> bölümü: ayrıştırma, kısa kimlik, telefonda çalışan yeni kayıtlar, soru kesip deftere yazma,
+// önbellekteki bağlam ve turun baştan sona akışı (Claude yalnız sahte taşıyıcı).
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kocum/core/database/app_database.dart';
+import 'package:kocum/core/di/core_providers.dart';
+import 'package:kocum/core/ledger/ledger_service.dart';
+import 'package:kocum/features/alarm/alarm_providers.dart';
+import 'package:kocum/features/alarm/domain/alarm.dart';
+import 'package:kocum/features/anlik/data/anlik_repository_impl.dart';
+import 'package:kocum/features/claude_api/claude_providers.dart';
+import 'package:kocum/features/claude_api/data/api_key_store.dart';
+import 'package:kocum/features/claude_api/data/claude_client.dart';
+import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/data/koc_arac_yurutucu.dart';
+import 'package:kocum/features/koc/data/koc_araclari.dart';
+import 'package:kocum/features/koc/data/koc_gizli_deposu.dart';
+import 'package:kocum/features/koc/data/koc_soru_defteri.dart';
+import 'package:kocum/features/koc/domain/kisa_kimlik.dart';
+import 'package:kocum/features/koc/domain/koc_hakkimda_oneri.dart';
+import 'package:kocum/features/koc/domain/koc_kayit.dart';
+import 'package:kocum/features/koc/domain/koc_v10_baglam.dart';
+import 'package:kocum/features/koc/koc_providers.dart';
+import 'package:kocum/features/library/data/library_data.dart';
+import 'package:kocum/features/library/domain/library.dart';
+import 'package:kocum/features/takvim/data/takvim_deposu.dart';
+import 'package:kocum/features/takvim/domain/takvim.dart';
+import 'package:kocum/features/yapilacaklar/data/yapilacak_deposu.dart';
+
+import 'istek_yardimci.dart';
+import 'koc_cizelge_test.dart' show KlasorMedya, pngBayt;
+
+final _simdi = DateTime(2026, 12, 22, 21); // Salı
+
+class _Tasiyici implements ClaudeTransport {
+  final kuyruk = <String>[];
+  final istekler = <Map<String, dynamic>>[];
+  @override
+  Future<ClaudeHttpResponse> send(ClaudeRequest request, {required Duration connectTimeout}) async {
+    istekler.add(jsonDecode(request.body) as Map<String, dynamic>);
+    String ev(Object o) => 'event: ${(o as Map)['type']}\ndata: ${jsonEncode(o)}\n\n';
+    final body = ev({'type': 'message_start', 'message': {'model': 'claude-sonnet-5-5', 'usage': {'input_tokens': 10, 'output_tokens': 1}}}) +
+        ev({'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': kuyruk.isEmpty ? 'Tamam.' : kuyruk.removeAt(0)}}) +
+        ev({'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {'output_tokens': 20}});
+    return ClaudeHttpResponse(status: 200, headers: const {}, body: Stream.value(utf8.encode(body)));
+  }
+}
+
+void main() {
+  group('ayrıştırma (saf)', () {
+    test('satır satır, çok satırlı ve liste içindeki nesneler; bozuk satır boş adla, yarım satır atılır', () {
+      final l = kayitlariAyikla('Metin {süslü} burada.\n<kayit>\n'
+          '{"a":"gunluk_yaz","metin":"tırnak \\" ve } içeride"}\n'
+          '[{"a":"x","l":[{"b":1}]},\n {"a":"y",\n  "c":2}]\n'
+          '{"a":"bozuk",}\n'
+          '{"a":"yarim","m":"kes');
+      expect([for (final k in l) k.ad], ['gunluk_yaz', 'x', 'y', '']);
+      expect(l.first.girdi, {'metin': 'tırnak " ve } içeride'});
+      expect(l[1].girdi, {'l': [{'b': 1}]});
+      expect(kayitlariAyikla('düz metin {"a":"x"}'), isEmpty);
+    });
+
+    test('ekranda hiç görünmez: kapanmış, kapanmamış ve yeni başlayan etiket', () {
+      expect(onerisizMetin('Selam.\n<kayit>\n{"a":"x"}\n</kayit>'), 'Selam.');
+      expect(onerisizMetin('Selam.\n<kayit>\n{"a":"x"'), 'Selam.');
+      expect(onerisizMetin('Selam.\n<kay'), 'Selam.');
+      expect(onerisizMetin('Selam.\n<'), 'Selam.');
+      expect(onerisizMetin('3 < 5 ve x<y'), '3 < 5 ve x<y');
+      expect(kayitYaziyor('a <kayit>{'), isTrue);
+      expect(kayitYaziyor('a <kayit>{}</kayit>'), isFalse);
+    });
+
+    test('kısa kimlik: metindeki kimlikler kısalır, dosya yolundaki kalır', () {
+      const id = '01a2b7d1-8f2f-7a3f-8aa1-82a70dcabd9e';
+      expect(kisaKimlik(id), 'cabd9e');
+      expect(kimlikleriKisalt('- [$id] Ders; Eklendi: $id. Ek: koc/$id.jpg'), '- [cabd9e] Ders; Eklendi: cabd9e. Ek: koc/$id.jpg');
+      expect(kisaKimlik('k1'), 'k1');
+    });
+
+    test('kutu: pay eklenir, anlamsızı atılır; aynı soru örtüşmeden tanınır', () {
+      expect(kutuCoz([100, 200, 500, 400]), [88, 188, 512, 412]);
+      expect(kutuCoz([0, 0, 1000, 1000]), isNull); // tamamı
+      expect(kutuCoz([500, 200, 490, 400]), isNull);
+      expect(kutuCoz('x'), isNull);
+      expect(ayniKutu([100, 100, 500, 300], [110, 90, 505, 310]), isTrue);
+      expect(ayniKutu([100, 100, 500, 300], [100, 320, 500, 600]), isFalse);
+      expect(ayniKutu(null, [1, 1, 2, 2]), isFalse);
+    });
+
+    test('önbellekteki bağlam: eklenen satır bölüm adıyla söylenir, silinen ya da değişen baştan gönderir', () {
+      const e = '## Takvim\n- a\n- b\n\n## Bilgi\n- x';
+      expect(yavasEk(e, e), '');
+      expect(yavasEk(e, '## Takvim\n- a\n- b\n- c\n\n## Bilgi\n- x\n- y'), 'Yeni, Takvim\n- c\nYeni, Bilgi\n- y');
+      expect(yavasEk(e, '## Takvim\n- a\n\n## Bilgi\n- x'), isNull);
+      expect(yavasEk(e, '## Takvim\n- a\n- B\n\n## Bilgi\n- x'), isNull);
+      expect(yavasEk(e, '$e\n- ${'z' * 2000}'), isNull);
+    });
+  });
+
+  group('kayıtlar', () {
+    late AppDatabase d;
+    late KocAracYurutucu y;
+    late Directory kok;
+    late KlasorMedya medya;
+    final kesilen = <(List<int>?, int?)>[];
+
+    setUp(() async {
+      kesilen.clear();
+      d = AppDatabase(NativeDatabase.memory());
+      kok = await Directory.systemTemp.createTemp('koc_kayit');
+      medya = KlasorMedya(kok);
+      y = KocAracYurutucu(
+        db: d,
+        araclar: KocAraclari(d, kanal: 'uygulama', clock: () => _simdi),
+        takvim: TakvimDeposu(d, clock: () => _simdi),
+        yapilacak: YapilacakDeposu(d, clock: () => _simdi),
+        kutuphane: DriftLibraryRepository(d),
+        anlik: DriftAnlikRepository(d),
+        gizli: KocGizliDeposu(d, clock: () => _simdi),
+        medya: medya,
+        kirp: (yol, kutu, {sayfa}) async {
+          kesilen.add((kutu, sayfa));
+          final f = File('${kok.path}/kesik${kesilen.length}.png');
+          await f.writeAsBytes(pngBayt);
+          return f.path;
+        },
+        clock: () => _simdi,
+      );
+    });
+    tearDown(() async {
+      await d.close();
+      await kok.delete(recursive: true);
+    });
+
+    Future<String> calistir(String ad, Map<String, Object?> g, {bool hata = false}) async {
+      final c = await y.calistir(ad, g, oturum: 'koc:t', mesajId: 'm1');
+      expect(c.hata, hata, reason: '$ad: ${c.metin}');
+      return c.metin;
+    }
+
+    test('uzun ödev ve her günkü iş; aynı ödev iki kez yazılmaz; kısa kimlikle güncellenir', () async {
+      final m = await calistir('yapilacak_ekle', {'baslik': 'Edebiyat dönem ödevi', 'tur': 'odev', 'baslangic': '2026-12-23', 'son_tarih': '2027-01-10'});
+      expect(m, matches(RegExp(r'^Eklendi: [0-9a-f]{6}$')));
+      expect(await calistir('yapilacak_ekle', {'baslik': 'edebiyat dönem ödevi', 'tur': 'odev', 'baslangic': '2026-12-23', 'son_tarih': '2027-01-10'}), startsWith('Zaten vardı'));
+      final kisa = m.split(' ').last;
+      await calistir('yapilacak_guncelle', {'id': kisa, 'her_gun': true, 'bugun_yapildi': true});
+      final r = (await YapilacakDeposu(d).hepsi()).single;
+      expect((r.baslangic, r.sonTarih, r.herGun, r.bitenGunler), (DateTime(2026, 12, 23), DateTime(2027, 1, 10), true, {'2026-12-22'}));
+      expect((await y.calistir('yapilacak_ekle', {'baslik': 'x', 'tur': 'odev', 'baslangic': '2026-12-23', 'son_tarih': '2026-12-20'}, oturum: 't')).hata, isTrue);
+    });
+
+    test('çalışma saati: etüdün işi ve sonucu; tek seferlik çalışma bir kez açılır; kitap adıyla bulunur', () async {
+      final etut = await TakvimDeposu(d).ekle(tur: TakvimTuru.etut, baslik: 'Akşam etüdü', gunler: gunMaskesi([2]), baslangicDk: 1110, bitisDk: 1200);
+      await DriftLibraryRepository(d).save(Book(id: 'k1', title: '345 TYT Matematik', examType: 'TYT', subject: 'Matematik', pageCount: 0, avgQuestionsPerPage: 0, createdAt: _simdi));
+      await calistir('calisma_yaz', {'id': kisaKimlik(etut), 'gun': '2026-12-22', 'ne': 'Türev testi 5', 'ders': 'TYT Matematik', 'kitap': '345 tyt matematik'});
+      await calistir('calisma_yaz', {'id': kisaKimlik(etut), 'gun': '2026-12-22', 'durum': 'yarim', 'sonuc': '12 soru çözdü'});
+      for (var i = 0; i < 2; i++) {
+        await calistir('calisma_yaz', {'gun': '2026-12-23', 'baslangic': '17:00', 'bitis': '18:00', 'ne': 'Fizik föyü'});
+      }
+      final l = await y.planlar.hepsi(bas: '2026-12-22');
+      expect([for (final p in l) (p.gun, p.takvimId == null, p.ne, p.kitapId, p.durum.name, p.sonuc)], [
+        ('2026-12-22', false, 'Türev testi 5', 'k1', 'yarim', '12 soru çözdü'),
+        ('2026-12-23', true, 'Fizik föyü', null, 'planli', null),
+      ]);
+      await calistir('calisma_yaz', {'id': kisaKimlik(etut), 'gun': '2026-12-23', 'ne': 'x'}, hata: true); // çarşamba etüt yok
+      await calistir('calisma_yaz', {'gun': '2026-12-23', 'ne': 'x'}, hata: true);
+    });
+
+    test('koçun alarmı açılmaz, onay bekler; aynısı ikinci kez kurulmaz', () async {
+      await calistir('alarm_kur', {'saat': '06:45', 'gunler': [1, 2], 'metin': 'Kalk'});
+      expect(await calistir('alarm_kur', {'saat': '06:45', 'gunler': [1, 2]}), startsWith('Zaten vardı'));
+      await calistir('alarm_kur', {'zaman': '2026-12-23T07:00'});
+      expect({for (final a in await y.alarmlar.hepsi()) a.durum}, {AlarmDurumu.bekliyor});
+      await calistir('alarm_kur', {'zaman': '2026-12-20T07:00'}, hata: true); // geçmiş
+      await calistir('alarm_kur', {'saat': '07:00'}, hata: true);
+    });
+
+    test('koçun takvimi: yazar, geleceğe yazmaz, gün gün okur; konu durumu bulur', () async {
+      await calistir('okulda_islenen_yaz', {'tarih': '2026-12-15', 'ders': 'AYT Matematik', 'konu': 'Türev'});
+      expect(await calistir('okulda_islenen_yaz', {'tarih': '2026-12-15', 'ders': 'AYT Matematik', 'konu': 'türev', 'not_aldi': true}), startsWith('Zaten vardı'));
+      await calistir('gunluk_yaz', {'gun': '2026-12-22', 'ders': 'AYT Matematik', 'konu': 'Türev', 'tur': 'zorlandi', 'metin': 'teğet denklemi', 'kaynak': 'ogrenci_dedi'});
+      await calistir('gunluk_yaz', {'gun': '2026-12-23', 'tur': 'gun', 'metin': 'x', 'kaynak': 'cikarim'}, hata: true);
+      final m = await calistir('gunluk_oku', {'bas': '2026-12-14', 'bit': '2026-12-22'});
+      expect(m, contains('2026-12-15:\n- AYT Matematik · Okulda: Türev'));
+      expect(m, contains('Zorlandı: Türev: teğet denklemi (sen söyledin)'));
+      expect(await calistir('gunluk_oku', {'bas': '2026-12-22', 'bit': '2026-12-22'}), contains('Çizelge:'));
+      await calistir('gunluk_oku', {'bas': '2026-10-01', 'bit': '2026-12-22'}, hata: true);
+      expect(await calistir('konu_durumu', {'konu': 'türev'}), contains('Türev'));
+      expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'koc_gunluk' AND kaynak = 'claude'").get(), isNotEmpty);
+    });
+
+    test('soru: kutusu kesilir, tarifi yazılır, aynı soru ikinci kez kaydedilmez, geri alınır', () async {
+      final ek = await medya.importFile((File('${kok.path}/a.jpg')..writeAsBytesSync(pngBayt)).path, bucket: 'koc');
+      await y.sohbet.ekle(rol: 'ogrenci', metin: 'bunları yapamadım', ekler: [ek]);
+      Map<String, Object?> s(List<int> kutu, String ozet) =>
+          {'ek': ek, 'kutu': kutu, 'ders': 'AYT Kimya', 'durum': 'bos', 'konu': 'Çözünürlük', 'beceri': 'Kçç hesabı', 'hata': 'birim karıştırma', 'ozet': ozet, 'dogru_cevap': 'C'};
+      await calistir('soru_kaydet', s([50, 60, 950, 400], 'Doymuş çözeltide iyon derişimi'));
+      await calistir('soru_kaydet', s([50, 420, 950, 800], 'Ortak iyon etkisi'));
+      expect(await calistir('soru_kaydet', s([55, 65, 940, 405], 'aynısı')), startsWith('Bu soru zaten defterde'));
+      expect(kesilen.map((k) => k.$1), [
+        [38, 48, 962, 412],
+        [38, 408, 962, 812],
+      ]);
+      final kartlar = await d.select(d.questionCards).get();
+      expect(kartlar, hasLength(2));
+      expect(kartlar.map((k) => (k.subject, k.topicText, k.correctAnswer)).toSet(), {('AYT Kimya', 'Çözünürlük', 'C')});
+
+      // Az token: arama telefonda, koça tek satır döner.
+      final l = await calistir('soru_listele', {'ara': 'ortak iyon'});
+      expect(l.split('\n'), hasLength(1));
+      expect(l, contains('boş · AYT Kimya · Çözünürlük | Kçç hesabı | birim karıştırma | Ortak iyon etkisi'));
+      expect(await calistir('soru_listele', {'ara': 'türev'}), 'Bu ölçütlere uyan soru yok.');
+
+      // Geri al: koçun bu turda yaptıkları birlikte gider.
+      await LedgerService(d).undoSession('koc:t');
+      expect(await d.select(d.questionCards).get(), isEmpty);
+      expect(await KocSoruDefteri(d).kayitli(ek, [38, 48, 962, 412], null), isNull);
+    });
+
+    test('PDF sorusu: sayfasıyla kesilir; kesilemeyen PDF kaydedilmez', () async {
+      final ek = await medya.importFile((File('${kok.path}/a.pdf')..writeAsStringSync('%PDF')).path, bucket: 'koc');
+      await y.sohbet.ekle(rol: 'ogrenci', metin: 'test', ekler: [ek]);
+      final g = {'ek': ek, 'sayfa': 3, 'kutu': [50, 60, 480, 400], 'ders': 'TYT Fizik', 'durum': 'yanlis', 'konu': 'Hareket', 'ozet': 'Ortalama hız'};
+      await calistir('soru_kaydet', g);
+      expect(kesilen.single.$2, 3);
+      final kirpicisiz = KocAracYurutucu(
+          db: d, araclar: y.araclar, takvim: y.takvim, yapilacak: y.yapilacak, kutuphane: y.kutuphane, anlik: y.anlik, gizli: y.gizli, medya: medya, clock: () => _simdi);
+      expect((await kirpicisiz.calistir('soru_kaydet', {...g, 'sayfa': 4}, oturum: 't')).hata, isTrue);
+    });
+
+    test('soru güncelle: yalnız koçun tarifi yazılırsa öğrenciye satır yok; durum değişir', () async {
+      await d.into(d.questionCards).insert(QuestionCardsCompanion.insert(
+          id: '01a2b7d1-8f2f-7a3f-8aa1-82a70dcabd9e', status: 'blank', origin: 'independent', sourceName: 'x', subject: 'TYT Matematik', difficulty: 5, createdAt: _simdi, questionImage: const Value('questions/a.webp')));
+      final c = await y.calistir('soru_guncelle', {'id': 'cabd9e', 'beceri': 'oran', 'ozet': 'Yaş problemi'}, oturum: 't');
+      expect((c.hata, c.ozet), (false, null));
+      await calistir('soru_guncelle', {'id': 'cabd9e', 'durum': 'yanlis', 'neden': 'calculation'});
+      final k = (await d.select(d.questionCards).get()).single;
+      expect((k.status, k.reason), ('wrong', 'calculation'));
+      expect(await calistir('soru_listele', {'ara': 'yaş problem'}), contains('[cabd9e] 22.12 yanlış'));
+    });
+
+    test('soru göster: gizli ve olmayan soru listeye girmez', () async {
+      for (final id in ['s1', 's2', 's3']) {
+        await d.into(d.questionCards).insert(QuestionCardsCompanion.insert(id: id, status: 'wrong', origin: 'independent', sourceName: 'x', subject: 'TYT Matematik', difficulty: 5, createdAt: _simdi));
+      }
+      await y.gizli.ekle('question_cards', 's2');
+      await calistir('soru_goster', {'idler': ['s1', 's2', 'yok', 's3'], 'sec': 's3'});
+      expect((y.gosterilen!.idler, y.gosterilen!.sec), (['s1', 's3'], 's3'));
+      await calistir('soru_goster', {'idler': ['s2']}, hata: true);
+    });
+  });
+
+  group('tur', () {
+    late AppDatabase db;
+    late _Tasiyici tr;
+    late ProviderContainer c;
+    var simdi = _simdi;
+
+    setUp(() async {
+      simdi = _simdi;
+      db = AppDatabase(NativeDatabase.memory());
+      await db.customSelect('SELECT 1').get();
+      tr = _Tasiyici();
+      c = ProviderContainer(overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        apiKeyStoreProvider.overrideWithValue(FakeApiKeyStore(const ApiKey('sk-ant-api03-DENEME-1234567890abcd'))),
+        claudeClientProvider.overrideWithValue(ClaudeClient(transport: tr)),
+        clockProvider.overrideWithValue(() => simdi = simdi.add(const Duration(seconds: 1))),
+        kocSohbetBakimiProvider.overrideWithValue(null),
+      ]);
+      c.listen(kocSohbetDenetleyiciProvider, (_, __) {});
+      c.listen(kocAyarlarProvider, (_, __) {});
+      await c.read(kocAyarlarProvider.future);
+    });
+    tearDown(() async {
+      c.dispose();
+      await db.close();
+    });
+    Future<void> yaz(String m) => c.read(kocSohbetDenetleyiciProvider.notifier).gonder(m);
+
+    test('kayıtlar tek istekle yazılır, sohbette görünmez; bozuk olanı koç sonraki mesajda görür', () async {
+      tr.kuyruk.add('Eline sağlık.\n<kayit>\n'
+          '{"a":"yapilacak_ekle","baslik":"Biyoloji 25 soru","tur":"odev","son_tarih":"2026-12-23"}\n'
+          '{"a":"gunluk_yaz","gun":"2026-12-22","ders":"AYT Fizik","tur":"yapti","metin":"föy bitti","kaynak":"ogrenci_dedi"}\n'
+          '{"a":"takip_ekle","soru":"x"}\n'
+          '{"a":"olmayan"}\n</kayit>');
+      await yaz('föyü bitirdim, yarına biyoloji var');
+      expect(tr.istekler, hasLength(1));
+      final l = await c.read(kocSohbetDeposuProvider).hepsi();
+      expect([for (final m in l) (m.kaynak, m.metin)], [
+        ('ben', 'föyü bitirdim, yarına biyoloji var'),
+        ('claude', 'Eline sağlık.'),
+        (kocIslemKaynagi, '• Yapılacaklara ekledim: Biyoloji 25 soru'),
+      ]);
+      expect((await db.select(db.kocGunluk).get()).single.metin, 'föy bitti');
+      expect(await db.select(db.kocTakipler).get(), isEmpty);
+      await yaz('tamam');
+      final b = baglami(tr.istekler.last);
+      expect(b, contains('- takip_ekle: girdi.sorulacak gerekli'));
+      expect(b, contains('- olmayan: böyle bir kayıt yok'));
+      await yaz('peki');
+      expect(baglami(tr.istekler.last), isNot(contains('Kaydedilemeyenler')));
+    });
+
+    test('yeni bilgi önbellekteki bağlamı bozmaz: eklenen ayrıca gider; silinince baştan yazılır', () async {
+      final takvim = TakvimDeposu(db);
+      final id = await takvim.ekle(tur: TakvimTuru.ders, baslik: 'Fizik', gunler: 1, baslangicDk: 540, bitisDk: 580);
+      await yaz('a');
+      await takvim.ekle(tur: TakvimTuru.ders, baslik: 'Kimya', gunler: 2, baslangicDk: 540, bitisDk: 580);
+      await yaz('b');
+      expect(jsonEncode(tr.istekler[1]['system']), jsonEncode(tr.istekler[0]['system']));
+      expect(baglami(tr.istekler[1]), contains('- Ders: Kimya, Sal 09:00–09:40'));
+      await db.customStatement('DELETE FROM takvim_kalemleri WHERE id = ?', [id]);
+      await yaz('c');
+      final sistem = jsonEncode(tr.istekler[2]['system']);
+      expect(sistem, contains('Kimya'));
+      expect(sistem, isNot(contains('Ders: Fizik')));
+      expect(baglami(tr.istekler[2]), isNot(contains('Yeni, Takvim')));
+    });
+
+    test('koçun alarmı ve gösterdiği sorular: alarm onay bekler, cevap Claude\'a mesaj göndermez; keşif açılır', () async {
+      for (final id in ['s1', 's2']) {
+        await db.into(db.questionCards).insert(QuestionCardsCompanion.insert(id: id, status: 'wrong', origin: 'independent', sourceName: 'x', subject: 'AYT Kimya', difficulty: 5, createdAt: _simdi, topicText: const Value('Gazlar')));
+      }
+      var istek = 0;
+      c.listen(kocKesifIstegiProvider, (_, __) => istek++);
+      tr.kuyruk.add('İkisine bakalım.\n<kayit>{"a":"soru_goster","idler":["s1","s2"],"sec":"s2","baslik":"Gazlar"}\n{"a":"alarm_kur","saat":"06:45","gunler":[1,2,3,4,5]}</kayit>');
+      await yaz('kimya yanlışlarım');
+      expect(istek, 1);
+      expect(c.read(kocKesifProvider)!.sec, 's2');
+      final alarmlar = c.read(alarmDeposuProvider);
+      await alarmlar.cevapla(await alarmlar.hepsi(), true);
+      expect(tr.istekler, hasLength(1));
+      c.read(kocKesifProvider.notifier).sec('s1');
+      await yaz('bu soru');
+      final b = baglami(tr.istekler.last);
+      expect(b, contains('## Ekranda (öğrencinin baktığı soru)\n[s1] 22.12 yanlış · AYT Kimya · Gazlar'));
+      expect(b, contains('## Alarmlar\n1 açık'));
+    });
+  });
+}

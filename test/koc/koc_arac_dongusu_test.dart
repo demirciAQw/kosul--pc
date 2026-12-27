@@ -60,7 +60,7 @@ void main() {
         kurallar: 'K',
         degisken: 'D',
         mesajlar: const [KocTur('user', 'yarın kimya ödevim var')],
-        araclar: kocAracTanimlari,
+        araclar: kocOkumaAraclari,
         aracCalistir: (ad, g) async {
           calisan.add((ad, g));
           return const KocAracCevabi('Eklendi: y1', ozet: 'Yapılacaklara ekledim: Kimya 20 soru');
@@ -71,7 +71,10 @@ void main() {
     expect(calisan.single.$1, 'yapilacak_ekle');
     expect(calisan.single.$2, {'baslik': 'Kimya 20 soru', 'tur': 'odev'});
     expect(tr.istekler, hasLength(2));
-    expect((tr.istekler.first['tools'] as List).map((t) => t['name']), contains('takvim_ekle'));
+    expect((tr.istekler.first['tools'] as List).map((t) => t['name']), contains('soru_listele'));
+    // Sona işaret yalnız araç adımında konur.
+    expect(tr.istekler.first.containsKey('cache_control'), isFalse);
+    expect(tr.istekler[1]['cache_control'], {'type': 'ephemeral'});
     final ikinci = tr.istekler[1]['messages'] as List;
     final asistan = ikinci[ikinci.length - 2] as Map;
     expect(asistan['role'], 'assistant');
@@ -98,7 +101,7 @@ void main() {
       kurallar: 'K',
       degisken: 'D',
       mesajlar: const [KocTur('user', 'x')],
-      araclar: kocAracTanimlari,
+      araclar: kocOkumaAraclari,
       aracCalistir: (ad, g) async {
         cagrildi = true;
         return const KocAracCevabi('?');
@@ -135,7 +138,7 @@ void main() {
       kurallar: 'K',
       degisken: 'D',
       mesajlar: const [KocTur('user', 'şu soru', gorseller: [g])],
-      araclar: kocAracTanimlari,
+      araclar: kocOkumaAraclari,
       aracCalistir: (ad, girdi) async => const KocAracCevabi('soru', gorseller: [KocGorsel(mediaType: 'image/webp', base64: 'WFla')]),
     ));
     final ilk = (tr.istekler.first['messages'] as List).first as Map;

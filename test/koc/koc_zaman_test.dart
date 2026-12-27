@@ -121,10 +121,16 @@ void main() {
       expect(r.mesajlar[4].metin, contains('metin 4'));
     });
 
-    test('sistem istemi zamanı anlatır ve sabittir', () {
-      expect(kocSistemIstemi, contains('## Zaman'));
-      expect(kocSistemIstemi, contains('Yanıtına <zaman> satırı ya da saat damgası YAZMA'));
-      expect(kocSistemIstemi, contains('Söylenen süreyi mesaj saatleriyle karşılaştır'));
+    test('önbellek süresi öğrencinin mesaj aralarından seçilir', () {
+      List<DateTime> l(List<int> dk) {
+        var t = utc(26, 6);
+        return [t, for (final d in dk) t = t.add(Duration(minutes: d))];
+      }
+
+      expect(birSaatOnbellek(l([20, 30])), isTrue); // az veri: bir saat
+      expect(birSaatOnbellek(l([1, 2, 1, 3, 2, 1])), isFalse); // hep peş peşe
+      expect(birSaatOnbellek(l([20, 2, 35, 15, 200, 40, 3])), isTrue);
+      expect(birSaatOnbellek(l([300, 600, 400, 700, 200, 90])), isFalse); // hep çok seyrek
     });
   });
 
@@ -144,9 +150,9 @@ void main() {
       final o = ozetlenecekler(g, bas);
       expect([for (final x in o) x.mesajlar.length], [10, 10]);
       final r = kocIstekKur(gecmis: g, ozet: 'Ö', ozetler: {o.first.anahtar: '- Türev konuşuldu'}, yerel: istanbul);
-      expect(r.degisken, contains('## Bu sohbetin eskisi'));
-      expect(r.degisken, contains('### 2026-12-01 Salı 09:00–12:00\n- Türev konuşuldu'));
-      expect(r.degisken, contains('(özeti yok; gerekirse sohbet_oku ile bak)'));
+      expect(r.yavas, contains('## Bu sohbetin eskisi'));
+      expect(r.yavas, contains('### 2026-12-01 Salı 09:00–12:00\n- Türev konuşuldu'));
+      expect(r.yavas, contains('(özeti yok; gerekirse sohbet_oku ile bak)'));
       expect(r.mesajlar.first.metin, contains('metin 20'));
       // Pencerenin ilk mesajı da öncekiyle arasını bilir.
       expect(r.mesajlar.first.metin, contains('öğrencinin önceki mesajından 40 dk sonra'));
@@ -156,15 +162,15 @@ void main() {
       final g = uzun(45);
       final eski = {for (final o in ozetlenecekler(g, pencereBasi(g))) o.anahtar: 'SIZAN-OZET'};
       final gizli = kocIstekKur(gecmis: g, ozet: 'Ö', ozetler: eski, gizli: const GizliKume({'koc_sohbet:2'}), yerel: istanbul);
-      expect(gizli.degisken, isNot(contains('SIZAN-OZET')));
-      expect(kocIstekKur(gecmis: g, ozet: 'Ö', ozetler: eski, yerel: istanbul).degisken, contains('SIZAN-OZET'));
+      expect(gizli.yavas, isNot(contains('SIZAN-OZET')));
+      expect(kocIstekKur(gecmis: g, ozet: 'Ö', ozetler: eski, yerel: istanbul).yavas, contains('SIZAN-OZET'));
     });
 
     test('çok uzun sohbette en çok $enCokOzet özet, öncesinin sayısı yazar', () {
       final g = uzun(200);
       final o = ozetlenecekler(g, pencereBasi(g));
       expect(o, hasLength(enCokOzet));
-      expect(kocIstekKur(gecmis: g, ozet: 'Ö', yerel: istanbul).degisken, contains('(Bundan önce 100 mesaj daha var.)'));
+      expect(kocIstekKur(gecmis: g, ozet: 'Ö', yerel: istanbul).yavas, contains('(Bundan önce 100 mesaj daha var.)'));
     });
 
     test('özet girdisi saatlidir; sohbet adı ilk mesajdan çıkar', () {

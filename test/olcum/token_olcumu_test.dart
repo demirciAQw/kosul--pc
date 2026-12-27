@@ -30,17 +30,6 @@ String _metin(String m) => _sse([
       {'type': 'message_stop'},
     ]);
 
-String _arac(List<(String, Map<String, Object?>)> l) => _sse([
-      _bas,
-      for (final (i, (ad, g)) in l.indexed) ...[
-        {'type': 'content_block_start', 'index': i, 'content_block': {'type': 'tool_use', 'id': 'toolu_$i', 'name': ad, 'input': <String, Object?>{}}},
-        {'type': 'content_block_delta', 'index': i, 'delta': {'type': 'input_json_delta', 'partial_json': jsonEncode(g)}},
-        {'type': 'content_block_stop', 'index': i},
-      ],
-      {'type': 'message_delta', 'delta': {'stop_reason': 'tool_use'}, 'usage': {'output_tokens': 1}},
-      {'type': 'message_stop'},
-    ]);
-
 class _Tasiyici implements ClaudeTransport {
   final kuyruk = <String>[];
   final istekler = <(String, String)>[];
@@ -86,11 +75,12 @@ void main() {
     await tur('1-ilk-kisa', 'şimdi ne çalışayım', Duration.zero, [_metin(cevap)]);
     await tur('2-kisa-2dk', 'peki föyde takılırsam', const Duration(minutes: 2), [_metin(cevap)]);
     await tur('3-aracli-20dk', 'föyü bitirdim, yarına biyolojiden 25 soru ödev var', const Duration(minutes: 20), [
-      _arac([
-        ('cizelge_yaz', {'baslangic': '2026-12-22T19:40', 'bitis': '2026-12-22T19:50', 'tur': 'etut', 'aciklama': 'momentum föyü', 'ders': 'AYT Fizik', 'kaynak': 'ogrenci_dedi', 'guven': 2}),
-        ('yapilacak_ekle', {'baslik': 'Biyoloji 25 soru', 'tur': 'odev', 'ders': 'AYT Biyoloji', 'son_tarih': '2026-12-23'}),
-      ]),
-      _metin(cevap),
+      // Kayıtlar cevabın içinde gelir: ikinci istek yok.
+      _metin("""$cevap
+<kayit>
+{"a":"cizelge_yaz","baslangic":"2026-12-22T19:40","bitis":"2026-12-22T19:50","tur":"etut","aciklama":"momentum föyü","ders":"AYT Fizik","kaynak":"ogrenci_dedi","guven":2}
+{"a":"yapilacak_ekle","baslik":"Biyoloji 25 soru","tur":"odev","ders":"AYT Biyoloji","son_tarih":"2026-12-23"}
+</kayit>"""),
     ]);
     await tur('4-kisa-40dk', 'biraz sıkıldım ya', const Duration(minutes: 40), [_metin(cevap)]);
     await tur('5-kisa-3sa', 'yatmadan ne yapayım', const Duration(hours: 3), [_metin(cevap)]);
@@ -99,6 +89,7 @@ void main() {
     for (final (i, (ad, govde)) in tr.istekler.indexed) {
       File('${k.path}/${i.toString().padLeft(2, '0')}_$ad.json').writeAsStringSync(govde);
     }
-    expect(tr.istekler.where((x) => x.$1 != 'haiku'), hasLength(6));
+    expect(tr.istekler.where((x) => x.$1 != 'haiku'), hasLength(5));
+    expect((await db.select(db.yapilacaklar).get()).map((y) => y.baslik), contains('Biyoloji 25 soru'));
   });
 }

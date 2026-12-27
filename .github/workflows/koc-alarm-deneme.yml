@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parca: [cozumleme, koc, kalan]
+        parca: [cozumleme, koc, kalan, olcum]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -31,7 +31,7 @@ jobs:
           set -o pipefail
           case "${{ matrix.parca }}" in
             cozumleme) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "^ *(error|warning) •|issues found" ;;
-            koc) flutter test --reporter failures-only test/koc test/olcum test/claude_api 2>&1 | tail -400 ;;
+            koc) flutter test --reporter failures-only test/koc test/claude_api 2>&1 | tail -400 ;;
             kalan) flutter test --reporter failures-only $(ls -d test/*/ test/*_test.dart | grep -v 'test/koc/\|test/olcum/\|test/claude_api/\|test/helpers/\|test/fixtures/') 2>&1 | tail -400 ;;
             olcum) flutter test --reporter expanded test/olcum && tar cz -C build olcum | base64 -w 160 | sed 's/^/OLCUM:/' ;;
           esac

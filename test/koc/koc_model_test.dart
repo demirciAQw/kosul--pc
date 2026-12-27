@@ -140,7 +140,7 @@ void main() {
         },
         {'role': 'system', 'content': 'DEGISKEN'},
       ]);
-      expect(j['cache_control'], {'type': 'ephemeral'});
+      expect(j.containsKey('cache_control'), isFalse);
       expect(j.containsKey('thinking'), isFalse);
       expect(j.containsKey('temperature'), isFalse);
       expect(y.metin, 'Selam dostum');
@@ -152,13 +152,19 @@ void main() {
     test('önbellek: ikinci turun başı birinci turunkiyle bayt bayt aynı; en çok 4 işaret', () {
       final m = ClaudeCoachModel(client: ClaudeClient(), anahtar: () async => key);
       Map<String, dynamic> kur(List<KocTur> t, String d) =>
-          jsonDecode(m.istekKur(key, KocIstek(kurallar: 'K', degisken: d, proje: 'P', mesajlar: t)).body) as Map<String, dynamic>;
+          jsonDecode(m.istekKur(key, KocIstek(kurallar: 'K', degisken: d, yavas: 'Y', birSaat: true, proje: 'P', mesajlar: t)).body) as Map<String, dynamic>;
       final bir = kur(const [KocTur('user', 'a')], 'saat 10');
       final iki = kur(const [KocTur('user', 'a'), KocTur('assistant', 'b'), KocTur('user', 'c')], 'saat 11');
       expect(iki['system'], bir['system']);
       Object isaretsiz(Object c) => c is List ? [for (final b in c) {...(b as Map)}..remove('cache_control')] : [{'type': 'text', 'text': c}];
       expect(isaretsiz((iki['messages'] as List).first['content'] as Object), isaretsiz((bir['messages'] as List).first['content'] as Object));
-      expect(RegExp('cache_control').allMatches(jsonEncode(iki)).length, 4);
+      // Proje sonu, seyrek bağlam ve son soru; hepsi bir saatlik.
+      expect((iki['system'] as List).map((b) => ((b as Map)['text'], b['cache_control'])), [
+        ('K', null),
+        ('P', {'type': 'ephemeral', 'ttl': '1h'}),
+        ('Y', {'type': 'ephemeral', 'ttl': '1h'}),
+      ]);
+      expect(RegExp('cache_control').allMatches(jsonEncode(iki)).length, 3);
     });
 
     test('model konuşma içi system mesajını kabul etmezse eski düzenle bir kez daha gider', () async {
