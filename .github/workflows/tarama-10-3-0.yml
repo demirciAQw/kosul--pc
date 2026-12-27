@@ -1,4 +1,4 @@
-# "Koçum (deneme)" 10.3.0 APK'sının (Actions run 52021788942) içinde sıkıntılı bilgi arar.
+# "Koçum (deneme)" 10.3.0 APK'sının (Actions run 52072319541) içinde sıkıntılı bilgi arar.
 # HİÇBİR ŞEY YAYINLAMAZ (yalnız okuma izni). Günlüğe gizli değer yazılmaz, yalnız tür ve yer.
 name: Deneme APK taramasi 10.3.0
 
@@ -17,8 +17,8 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      KAYNAK_RUN: '52021788942'
-      KAYNAK_SHA: 07e278e2fd42e5add38f396f1a969a4daea56083
+      KAYNAK_RUN: '52072319541'
+      KAYNAK_SHA: 7a14096aecffc4c2bc35af5b5662fe83194bcae0
     steps:
       - uses: actions/checkout@v4
 
