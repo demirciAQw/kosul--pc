@@ -79,6 +79,12 @@ def bul(desen, sure=15, kaydir=0):
         time.sleep(.5)
 
 
+def kutular():
+    """Ekrandaki işaret kutularının (sol kenar, orta y) yerleri."""
+    sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml')
+    return [tuple(map(int, m)) for m in re.findall(r'checkable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /sdcard/u.xml'))]
+
+
 def dokun(desen, sure=15, kaydir=0):
     b = bul(desen, sure, kaydir)
     if not b:
@@ -149,10 +155,8 @@ def eski(apk):
 def akis():
     """Bugün'deki işler: çalışma ekle, alarmına Evet de, ödev ekle, mavi tik ve koçun sorusu."""
     print('==== AKIS')
-    sh('input keyevent KEYCODE_BACK')
-    time.sleep(1)
-    if not bul('Bugüne çalışma ekle', 4):
-        sh('input keyevent KEYCODE_BACK')
+    sh(f'am force-stop {P}')
+    ac()
     bosken = len(alarmlar())
     sonuc('çalışma ekleme açılıyor', dokun('Bugüne çalışma ekle', 10, kaydir=2))
     sh('input text Turev%stesti')
@@ -174,14 +178,17 @@ def akis():
     time.sleep(2)
     b = bul('Kimya foyu', 8, kaydir=2)
     resim('odev-listede')
-    if b:
+    k = kutular()
+    print('KUTULAR', k)
+    if k:
+        x1, y1, x2, y2 = k[-1]
+        sh(f'input tap {(x1 + min(x2, x1 + 130)) // 2} {(y1 + y2) // 2}')
+    elif b:
         sh(f'input tap 110 {b[1][1]}')
     time.sleep(4)
     resim('odev-tik')
     print('EKRAN', [t for t, _ in ekran()][:30])
     sonuc('işaretleyince koç o işi soruyor', bul('Kimya foyu.*(tamam|bitmiş)', 8) is not None)
-    sh('input keyevent KEYCODE_BACK')
-    time.sleep(1)
     for ad in ['Koç', 'Defter', 'Kitaplar', 'Deneme']:
         dokun(f'^{ad}( /|$)', 4)
         time.sleep(1.5)
@@ -254,8 +261,10 @@ def yeni(apk):
     resim('yeni-son')
     print('EKRAN', [t for t, _ in ekran()][:40])
     # İleri saatli bir alarm telefon yeniden başlayınca yeniden kuruluyor mu.
+    dokun('^Ayarlar')
+    dokun('Bildirimler ve alarmlar', 10, kaydir=4)
     dokun('^Alarm$')
-    time.sleep(1)
+    time.sleep(2)
     resim('yeni-alarm-ekle')
     dokun('^Kur$')
     time.sleep(2)
