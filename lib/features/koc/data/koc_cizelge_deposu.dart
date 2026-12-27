@@ -208,9 +208,9 @@ class KocCizelgeDeposu {
     return id;
   }
 
-  /// Takibi kapatır (cevap alındı ya da gereksizleşti). Satır silinmez.
+  /// Takibi kapatır (cevap alındı ya da gereksizleşti); sorulmuş ve cevaplanmış olabilir. Satır silinmez.
   Future<bool> takipKapat(String id, {String? sonuc}) async {
-    final n = await (_db.update(_db.kocTakipler)..where((t) => t.id.equals(id) & t.durum.equals('acik'))).write(KocTakiplerCompanion(
+    final n = await (_db.update(_db.kocTakipler)..where((t) => t.id.equals(id) & t.durum.equals('kapandi').not())).write(KocTakiplerCompanion(
       durum: const Value('kapandi'),
       sonuc: Value(sonuc),
       kapandiAt: Value(_sn(_clock())),
@@ -218,10 +218,10 @@ class KocCizelgeDeposu {
     return n > 0;
   }
 
-  /// Soru yine geçiştirildi: sayacı artırır, yeni saate erteler.
+  /// Soru yine geçiştirildi: sayacı artırır, yeni saate erteler (yeniden sorulur).
   Future<bool> takipErtele(String id, DateTime sorulacak) async {
     final n = await _db.customUpdate(
-      "UPDATE koc_takipler SET sayac = sayac + 1, sorulacak = ? WHERE id = ? AND durum = 'acik'",
+      "UPDATE koc_takipler SET sayac = sayac + 1, sorulacak = ?, durum = 'acik', sonuc = NULL, kapandi_at = NULL WHERE id = ? AND durum != 'kapandi'",
       variables: [Variable<int>(_sn(sorulacak)), Variable<String>(id)],
       updates: {_db.kocTakipler},
     );

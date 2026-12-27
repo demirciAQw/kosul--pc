@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/alarm/presentation/bildirim_alarm_screen.dart';
 import '../features/anlik/presentation/anlik_screens.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/ledger/presentation/ledger_screens.dart';
@@ -10,6 +11,7 @@ import '../features/koc/presentation/gizli_kayitlar_screen.dart';
 import '../features/koc/presentation/hakkimda_screen.dart';
 import '../features/koc/presentation/koc_proje_screen.dart';
 import '../features/koc/presentation/koc_screen.dart';
+import '../features/koc/presentation/koc_takvimi_screen.dart';
 import '../features/koc/presentation/okuma_gunlugu_screen.dart';
 import '../features/library/presentation/book_detail_screen.dart';
 import '../features/library/presentation/books_screen.dart';
@@ -142,6 +144,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.newPlan, builder: (context, state) => const CreatePlanScreen()),
       GoRoute(path: AppRoutes.sessions, builder: (context, state) => const SessionHistoryScreen()),
       GoRoute(path: AppRoutes.settings, builder: (context, state) => const SettingsScreen()),
+      GoRoute(path: AppRoutes.bildirimler, builder: (context, state) => const BildirimAlarmScreen()),
+      GoRoute(path: AppRoutes.kocTakvimi, builder: (context, state) => const KocTakvimiScreen()),
       GoRoute(path: AppRoutes.tools, builder: (context, state) => const ToolsScreen()),
       GoRoute(path: AppRoutes.practiceTest, builder: (context, state) => const PracticeTestScreen()),
       GoRoute(path: AppRoutes.claudeChanges, builder: (context, state) => const ClaudeChangesScreen()),

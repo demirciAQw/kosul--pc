@@ -19,6 +19,7 @@ import '../domain/koc_hakkimda_oneri.dart';
 import '../domain/koc_istek.dart';
 import '../domain/koc_markdown.dart';
 import '../domain/koc_zaman.dart';
+import '../../alarm/presentation/alarm_onay.dart';
 import '../koc_providers.dart';
 import 'koc_gizle.dart';
 import 'koc_logo.dart';
@@ -383,6 +384,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
         ],
       ),
       body: Column(children: [
+        const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 0), child: AlarmOnayCubugu()),
         const _UstKartlar(),
         Expanded(
           child: bos

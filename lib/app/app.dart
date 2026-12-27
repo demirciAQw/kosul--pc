@@ -5,6 +5,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/di/core_providers.dart';
+import '../core/notifications/reminder_service.dart' show gitOnEki;
+import '../features/alarm/alarm_providers.dart';
 import '../features/ekran/ekran_providers.dart';
 import '../features/saglik/saglik_providers.dart';
 import '../features/koc/koc_bildirim_servisi.dart';
@@ -17,6 +19,7 @@ import '../features/settings/domain/settings.dart';
 import '../features/settings/settings_providers.dart';
 import '../features/study_session/domain/study_session.dart';
 import '../features/study_session/study_session_providers.dart';
+import '../features/welcome/welcome_providers.dart';
 import '../features/welcome/welcome_screen.dart';
 import '../core/startup_trace.dart';
 import 'router.dart';
@@ -66,6 +69,8 @@ class _KocumAppState extends ConsumerState<KocumApp> {
       runningSessionProvider,
       (previous, next) {
         if (!next.hasValue) return;
+        // Oturum sürerken çalışma alarmı çalmaz.
+        if (ref.read(alarmAktifProvider)) unawaited(ref.read(alarmServisiProvider).oturum(next.value != null));
         final chronometer = ref.read(sessionChronometerProvider);
         final session = next.value;
         if (session == null) {
@@ -125,12 +130,17 @@ class _KocumAppState extends ConsumerState<KocumApp> {
     _kocYenidenPlanla();
     unawaited(ref.read(ekranSuresiniOlcProvider)());
     unawaited(ref.read(saglikEsitleProvider)());
+    // Bildirim izni ilk açılışta BİR KEZ istenir: koçun soruları açık gelir ama izin yalnız bir
+    // anahtar çevrilince isteniyordu, bu yüzden hiçbiri gelmiyordu.
+    ref.listenManual(welcomeSeenProvider, (_, next) {
+      if (next.value == true) unawaited(ref.read(bildirimIzniniIsteProvider)());
+    }, fireImmediately: true);
   }
 
   void _kocYenidenPlanla({bool hemen = false}) {
     if (!ref.read(kocBildirimAktifProvider)) return;
     _kocTimer?.cancel();
-    void yap() => unawaited(ref.read(kocYenidenPlanlaProvider)());
+    void yap() => unawaited(ref.read(kocYenidenPlanlaProvider)(sor: !hemen));
     if (hemen) {
       yap();
     } else {
@@ -138,8 +148,13 @@ class _KocumAppState extends ConsumerState<KocumApp> {
     }
   }
 
-  /// `koc:<id>` yükü: Koç sohbetini açar.
+  /// `koc:<id>` yükü: Koç sohbetini açar. `git:<yol>`: o sayfayı.
   void _kocYuku(String? yuk) {
+    if (yuk != null && yuk.startsWith(gitOnEki)) {
+      final yol = yuk.substring(gitOnEki.length);
+      if (mounted) yol == AppRoutes.home ? ref.read(routerProvider).go(yol) : ref.read(routerProvider).push(yol);
+      return;
+    }
     final id = _kocYukSuzgeci.yeniKimlik(yuk);
     if (id == null || !mounted) return;
     ref.read(routerProvider).go('${AppRoutes.koc}?bildirim=${Uri.encodeQueryComponent(id)}');

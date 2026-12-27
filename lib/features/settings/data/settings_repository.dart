@@ -21,7 +21,16 @@ class SettingsRepository {
     }
   }
 
-  Future<void> save(AppSettings s) => _db.into(_db.appMeta).insertOnConflictUpdate(
-        AppMetaCompanion.insert(metaKey: _key, metaValue: jsonEncode(s.toJson())),
-      );
+  Future<void> save(AppSettings s) async {
+    final json = s.toJson();
+    // Eski sürümün sabit programı takvime taşınana kadar korunur (sabit_program_tasima.dart).
+    final row = await (_db.select(_db.appMeta)..where((m) => m.metaKey.equals(_key))).getSingleOrNull();
+    if (row != null && row.metaValue.contains('"fixedSchedule"')) {
+      try {
+        final eski = (jsonDecode(row.metaValue) as Map)['fixedSchedule'];
+        if (eski is String && eski.trim().isNotEmpty) json['fixedSchedule'] = eski;
+      } catch (_) {}
+    }
+    await _db.into(_db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: _key, metaValue: jsonEncode(json)));
+  }
 }

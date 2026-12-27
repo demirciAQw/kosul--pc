@@ -38,6 +38,8 @@ abstract final class AppRoutes {
   static String person(String id) => '/kisiler/$id';
   static const tags = '/etiketler';
   static const settings = '/settings';
+  static const bildirimler = '/settings/bildirimler';
+  static const kocTakvimi = '/koc/takvim';
   static String note(String id) => '/notes/$id';
   static String book(String id) => '/books/$id';
   static String bookTest(String bookId, String nodeId) => '/books/$bookId/tests/$nodeId';

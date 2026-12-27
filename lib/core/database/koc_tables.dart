@@ -2,12 +2,12 @@
 ///
 /// SENKRON (deftere girer, kablosuz eşitlemede taşınır): `koc_sohbet`, `koc_hakkimda`, `koc_gizli`,
 /// `koc_kanallar`, `koc_bilgiler` (şema 29: bilgi deposu; koçun yazdığı geri alınabilsin diye),
-/// `koc_projeler` (şema 31).
+/// `koc_projeler` (şema 31), `koc_gunluk` ve `oturum_planlari`, `soru_ozetleri`, `alarmlar` (şema 33).
 /// YEREL (deftere, eşitlemeye ve bilgisayara birleştirmeye girmez): [kocLocalTables]. Yerel
 /// tablolar yedek ZIP'e girer (tüm veritabanı); API anahtarı hiçbirinde YOKTUR.
 library;
 
-const kocSyncTables = {'koc_sohbet', 'koc_hakkimda', 'koc_gizli', 'koc_kanallar', 'koc_bilgiler', 'koc_projeler'};
+const kocSyncTables = {'koc_sohbet', 'koc_hakkimda', 'koc_gizli', 'koc_kanallar', 'koc_bilgiler', 'koc_projeler', 'koc_gunluk', 'oturum_planlari', 'soru_ozetleri', 'alarmlar'};
 
 /// `ekran_suresi` (şema 27): telefondan okunan kullanım ölçümü, cihaza özel.
 /// `koc_cizelge`, `koc_takipler` (şema 27): koçun gizli çalışma notları; öğrenciye gösterilmez,

@@ -18,6 +18,8 @@ import 'core/notifications/reminder_service.dart';
 import 'core/notifications/session_chronometer.dart';
 import 'core/startup_trace.dart';
 import 'features/curriculum/data/curriculum_data.dart';
+import 'features/takvim/data/sabit_program_tasima.dart';
+import 'features/takvim/data/takvim_deposu.dart';
 
 /// Kompozisyon kökü: asenkron altyapı burada kurulur ve DI'a verilir.
 Future<void> main() async {
@@ -45,6 +47,10 @@ Future<void> main() async {
   final media = await LocalMediaStorage.open();
   final onbellek = await getApplicationCacheDirectory();
   await dbReady;
+  // Eski sürümün "haftalık sabit program" metni (ya da eski yedek) takvime taşınır; yoksa bir okuma.
+  try {
+    await sabitProgramiTasi(database, TakvimDeposu(database));
+  } catch (_) {}
   final chronometer = SessionChronometer();
   final reminders = ReminderService();
 

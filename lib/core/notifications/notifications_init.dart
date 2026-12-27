@@ -27,3 +27,14 @@ Future<String?> launchPayload(FlutterLocalNotificationsPlugin plugin) async {
   final p = d.notificationResponse?.payload;
   return p == null || p.isEmpty ? null : p;
 }
+
+/// Tam zamanlı bildirim izni varsa dakikasında, yoksa yaklaşık zamanında (pil tasarrufu birkaç dakika
+/// kaydırabilir) gelir.
+Future<AndroidScheduleMode> zamanlamaModu(FlutterLocalNotificationsPlugin plugin) async {
+  try {
+    final tam = await plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.canScheduleExactNotifications();
+    return tam == true ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle;
+  } catch (_) {
+    return AndroidScheduleMode.inexactAllowWhileIdle;
+  }
+}

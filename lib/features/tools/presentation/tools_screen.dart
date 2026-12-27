@@ -31,6 +31,8 @@ import '../../planning/planning_providers.dart';
 import '../../question_bank/domain/card_progress_bulk.dart';
 import '../../question_bank/question_bank_providers.dart';
 import '../../settings/settings_providers.dart';
+import '../../takvim/domain/sabit_program.dart';
+import '../../takvim/takvim_providers.dart';
 import '../../study_session/study_session_providers.dart';
 import '../data/full_export.dart';
 import '../full_backup.dart';
@@ -100,7 +102,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
           label: 'Paket #$number${full ? ' (tüm veri)' : (since == null ? ' (ilk paket)' : '')}',
         ),
         findings: ref.read(deepAnalysisProvider).value?.findings ?? const [],
-        fixedSchedule: settings?.fixedSchedule ?? '',
+        fixedSchedule: takvimRaporMetni(await ref.read(takvimDeposuProvider).hepsi()),
         results: ref.read(testResultsProvider).value ?? const {},
         questionTexts: ocrQuestionTextsWithFigures(ref.read(ocrRecordsProvider).value ?? const {},
             tags: ref.read(autoTagsProvider)),
@@ -355,6 +357,14 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                     ),
                     const Divider(indent: 72),
                     tile(
+                      Icons.event_note_outlined,
+                      KocumColors.amber,
+                      'Koçun takvimi',
+                      'Koçun ders ders tuttuğu notlar ve eksik konuların',
+                      () => context.push(AppRoutes.kocTakvimi),
+                    ),
+                    const Divider(indent: 72),
+                    tile(
                       Icons.auto_fix_high_outlined,
                       KocumColors.green,
                       'Koçun değişiklikleri',
@@ -454,7 +464,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                   Icons.settings_outlined,
                   KocumColors.grey700,
                   'Ayarlar',
-                  'Hatırlatıcılar ve haftalık sabit program',
+                  'Bildirimler, alarmlar, koç ve görünüm',
                   () => context.push(AppRoutes.settings),
                 ),
               ),

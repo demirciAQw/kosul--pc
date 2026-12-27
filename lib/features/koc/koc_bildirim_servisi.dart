@@ -5,19 +5,21 @@ import '../../core/notifications/notifications_init.dart';
 import '../takvim/domain/takvim.dart';
 import 'domain/koc_mesaj_ayarlari.dart';
 import 'domain/koc_mesaj_kurallari.dart';
+import 'domain/koc_sorular.dart';
 import 'data/koc_bildirim_deposu.dart';
 import 'data/koc_mesaj_girdi_okuyucu.dart';
 import 'data/koc_sohbet_deposu.dart';
+import 'data/koc_soru_servisi.dart';
 
 /// (Flutter eklentisi kullandığı için `data/` dışında: `data` saf Dart kalır, hijyen testi denetler.)
 ///
 /// Koç mesajlarını yerel bildirim olarak planlar (arka plan işi YOK: uygulama açılınca ve veri
 /// değişince yeniden planlanır). Metinler şablonla yerelde üretilir; LLM çağrısı yok.
 ///
-/// Zamanlama `inexactAllowWhileIdle` (tam alarm izni istenmez; birkaç dakika kayabilir).
+/// Tam zaman izni varsa dakikasında, yoksa yaklaşık zamanında ([zamanlamaModu]).
 /// Bildirim numaraları [ilkNo]..[ilkNo]+9; yeniden planlamada önce hepsi iptal edilir.
 /// Yatma hatırlatması AYRI, sessiz kanalda (`kocum_koc_yatma`, düşük önem): ses/titreşim yok,
-/// ekranı açtırmaz; öbür mesajlar `kocum_koc` kanalında.
+/// ekranı açtırmaz; sorular `kocum_koc_soru` kanalında.
 // ignore: prefer_initializing_formals
 class KocBildirimServisi {
   KocBildirimServisi({
@@ -28,9 +30,9 @@ class KocBildirimServisi {
     required Future<KocMesajAyarlari> Function() ayarOku,
     DateTime Function()? clock,
     Future<List<TakvimKalemi>> Function()? takvimOku,
-    Future<Map<String, String>> Function()? cesitOku,
+    KocSoruServisi? sorular,
   })  : _takvimOku = takvimOku,
-        _cesitOku = cesitOku,
+        _sorular = sorular,
         _plugin = plugin ?? FlutterLocalNotificationsPlugin(),
         _bildirimler = bildirimler,
         _girdi = girdiOkuyucu,
@@ -48,32 +50,29 @@ class KocBildirimServisi {
   /// Haftalık takvim: ders, etüt, uyku ve yemek saatlerine mesaj düşmez (yatma mesajı hariç).
   final Future<List<TakvimKalemi>> Function()? _takvimOku;
 
-  /// Haiku'nun yeniden yazdığı metinler (şablon metni → çeşit). Yoksa şablon gider.
-  final Future<Map<String, String>> Function()? _cesitOku;
+  /// Dokunulan soru buradan sorulmuş sayılır (cevap bekler). Yoksa yalnız sohbete düşer.
+  final KocSoruServisi? _sorular;
 
-  Future<List<PlanlananMesaj>> _takvimeUydur(List<PlanlananMesaj> plan) async {
+  Future<List<PlanlananMesaj>> _takvimeUydur(List<PlanlananMesaj> plan, KocMesajAyarlari ayar) async {
     final takvim = await _takvimOku?.call() ?? const <TakvimKalemi>[];
-    final cesit = await _cesitOku?.call() ?? const <String, String>{};
     final sonuc = <PlanlananMesaj>[];
     for (final m in plan) {
       var zaman = m.zaman;
       if (m.sablon != MesajSablonu.yatma && kocSessizMi(takvim, zaman)) {
-        // Olay mesajı (okul dönüşü, oturum sonrası, takip) düşmez: sessiz blok bitince gider (en çok 2 kaydırma, aynı gün).
-        if (!_olaySablonlari.contains(m.sablon)) continue;
+        // Soru düşmez: sessiz blok bitince gider (en çok 2 kaydırma, aynı gün).
         for (var i = 0; i < 2 && kocSessizMi(takvim, zaman); i++) {
           final bitis = _sessizBitisi(takvim, zaman);
           if (bitis == null) break;
           zaman = bitis.add(const Duration(minutes: 5));
         }
         if (kocSessizMi(takvim, zaman) || zaman.day != m.zaman.day) continue;
+        final dk = zaman.hour * 60 + zaman.minute;
+        if (sessizMi(dk, ayar.sessizBasla, ayar.sessizBit)) continue;
       }
-      final metin = cesit[m.metin] ?? m.metin;
-      sonuc.add(zaman == m.zaman && metin == m.metin ? m : PlanlananMesaj(zaman: zaman, sablon: m.sablon, metin: metin, neden: m.neden));
+      sonuc.add(zaman == m.zaman ? m : PlanlananMesaj(zaman: zaman, sablon: m.sablon, metin: m.metin, neden: m.neden));
     }
     return sonuc;
   }
-
-  static const _olaySablonlari = {MesajSablonu.okulDonusu, MesajSablonu.oturumSonrasi, MesajSablonu.takip};
 
   /// [t] anını kapsayan sessiz takvim kalemlerinin en geç bitişi.
   static DateTime? _sessizBitisi(List<TakvimKalemi> takvim, DateTime t) {
@@ -91,17 +90,17 @@ class KocBildirimServisi {
 
   static const ilkNo = 5200;
   static const enCok = 10;
-  static const kanal = 'kocum_koc';
+  static const kanal = 'kocum_koc_soru';
   static const yatmaKanali = 'kocum_koc_yatma';
   static const yukOnEki = 'koc:';
 
   static const _normal = NotificationDetails(
     android: AndroidNotificationDetails(
       kanal,
-      'Koç mesajları',
-      channelDescription: 'Koçtan kısa, veriye dayalı mesajlar',
-      importance: Importance.defaultImportance,
-      priority: Priority.defaultPriority,
+      'Koçun soruları',
+      channelDescription: 'Koçun sana sorduğu kısa sorular',
+      importance: Importance.high,
+      priority: Priority.high,
     ),
   );
   static const _yatma = NotificationDetails(
@@ -142,7 +141,7 @@ class KocBildirimServisi {
 
   /// Yeniden planlama TEK SIRADA çalışır (iç içe çağrılar birbirini ezmez); her çağrı güncel ayarı okur.
   /// Önce yalnız hâlâ bekleyen ve zamanı GELECEKTE olan koç bildirimleri iptal edilir (gösterilmiş ya da
-  /// zamanı gelmiş olana dokunulmaz); ayar açık ve izin varsa önümüzdeki 48 saatin mesajları kurulur.
+  /// zamanı gelmiş olana dokunulmaz); ayar açık ve izin varsa önümüzdeki 72 saatin mesajları kurulur.
   /// Numaralar 5200–5209 içinde döngüsel verilir (gösterilmiş bildirimin numarası hemen yeniden kullanılmaz).
   Future<List<PlanlananMesaj>> yenidenPlanla() {
     final f = _son.then((_) => _planla());
@@ -169,8 +168,9 @@ class KocBildirimServisi {
     await _bildirimler.eskiIptalleriSil(simdi);
     final ayar = await _ayarOku();
     if (!ayar.acik || !await izinVar()) return const [];
-    final plan = (await _takvimeUydur(kocMesajPlani(await _girdi.oku(simdi: simdi, ayar: ayar)))).take(enCok - kullanilan.length).toList();
+    final plan = (await _takvimeUydur(kocMesajPlani(await _girdi.oku(simdi: simdi, ayar: ayar)), ayar)).take(enCok - kullanilan.length).toList();
     var n = await _bildirimler.sonNo() ?? (ilkNo + enCok - 1);
+    final mod = plan.isEmpty ? AndroidScheduleMode.inexactAllowWhileIdle : await zamanlamaModu(_plugin);
     for (final m in plan) {
       do {
         n = ilkNo + ((n - ilkNo + 1) % enCok);
@@ -182,26 +182,17 @@ class KocBildirimServisi {
         m.metin,
         tz.TZDateTime.from(m.zaman, tz.UTC),
         m.sablon == MesajSablonu.yatma ? _yatma : _normal,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        androidScheduleMode: mod,
         payload: '$yukOnEki$id',
       );
     }
     return plan;
   }
 
-  /// Çeşitlendirme için şablon metinleri (çeşit uygulanmamış) ve son 7 günde gönderilenler. Bunlar
-  /// Claude'a gider: sağlıktan türeyen mesaj (kısa uyku) HİÇ girmez.
-  Future<({List<String> plan, List<String> gonderilen})> cesitGirdisi() async {
-    final ayar = await _ayarOku();
-    final plan = [for (final m in kocMesajPlani(await _girdi.oku(simdi: _clock(), ayar: ayar)).take(enCok)) if (!saglikTurevSablonlari.contains(m.sablon.anahtar)) m.metin];
-    final gonderilen = [for (final b in (await _bildirimler.sonGunler(gun: 7)).reversed) if (b.durum == 'gonderildi' && !saglikTurevSablonlari.contains(b.sablon)) b.metin];
-    return (plan: plan, gonderilen: gonderilen);
-  }
-
   /// Ayarlar önizlemesi: şu an planlanacak mesajlar (kuruma yapmaz).
   Future<List<PlanlananMesaj>> onizle() async {
     final ayar = await _ayarOku();
-    return (await _takvimeUydur(kocMesajPlani(await _girdi.oku(simdi: _clock(), ayar: ayar)))).take(enCok).toList();
+    return (await _takvimeUydur(kocMesajPlani(await _girdi.oku(simdi: _clock(), ayar: ayar)), ayar)).take(enCok).toList();
   }
 
   /// Yükten bildirim kimliği: `koc:<id>` → `<id>`; başka yük null.
@@ -213,6 +204,12 @@ class KocBildirimServisi {
     final b = await _bildirimler.bul(id);
     if (b == null) return;
     await _bildirimler.acildiYaz(id, _clock());
+    // Olay sorusu: sorulmuş sayılır ve cevap bekler. Uygulama açıkken zaten sorulduysa metni
+    // sohbettedir, ikinci kez düşmez.
+    if (sablonunOlayi(b.sablon) case final olay? when _sorular != null && b.neden.contains(':')) {
+      await _sorular.sor(KocSoru(id: b.neden.startsWith('koc:') ? b.neden.split(':')[1] : '', olay: olay, anahtar: b.neden, metin: b.metin));
+      return;
+    }
     await _sohbet.ekle(rol: 'koc', metin: sabitSablonMetni(b.sablon) ?? b.metin, kaynak: 'bildirim', bildirimId: id, zaman: b.zaman, id: 'b-$id', yoksaEkle: true);
   }
 

@@ -16,7 +16,8 @@ import '../../mock_exam/domain/mock_exam.dart';
 import '../../mock_exam/mock_exam_providers.dart';
 import '../../question_bank/domain/question_card.dart';
 import '../../question_bank/question_bank_providers.dart';
-import '../../settings/settings_providers.dart';
+import '../../takvim/domain/sabit_program.dart';
+import '../../takvim/takvim_providers.dart';
 import '../dashboard_providers.dart';
 import '../domain/ai_report.dart';
 import '../../ocr/ocr_providers.dart';
@@ -64,7 +65,7 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
         now: ref.read(clockProvider)(),
         options: _o,
         findings: ref.read(deepAnalysisProvider).value?.findings ?? const [],
-        fixedSchedule: ref.read(settingsProvider).value?.fixedSchedule ?? '',
+        fixedSchedule: takvimRaporMetni(ref.read(takvimProvider).value ?? const []),
         results: ref.read(testResultsProvider).value ?? const {},
         questionTexts: ocrQuestionTextsWithFigures(ref.read(ocrRecordsProvider).value ?? const {},
             tags: ref.read(autoTagsProvider)),
@@ -145,6 +146,7 @@ class _AiReportSheetState extends ConsumerState<_AiReportSheet> {
     final theme = Theme.of(context);
     final cards = ref.watch(allQuestionsProvider).value ?? const <QuestionCard>[];
     final subjects = {for (final c in cards) c.subject}.toList()..sort();
+    ref.watch(takvimProvider);
     ref.watch(reportCardProgressProvider); // öğrenme özeti hazır olsun
     ref.watch(kocGizliProvider); // gizli liste canlı kalsın; yüklenince rapor kurulur
     ref.watch(ocrRecordsProvider);

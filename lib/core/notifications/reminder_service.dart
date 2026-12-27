@@ -6,8 +6,10 @@ import 'notifications_init.dart';
 /// Günlük hatırlatıcılar (tekrar zamanı, çalışma zamanı).
 ///
 /// Saat dilimi adı gerekmesin diye seçilen yerel saat UTC'ye çevrilip her gün
-/// aynı anda tekrarlanır. "Yaklaşık zamanında" modu kullanılır: ek izin ekranı
-/// çıkmaz, Android pil tasarrufu için birkaç dakika kaydırabilir.
+/// aynı anda tekrarlanır. Tam zaman izni varsa dakikasında gelir ([zamanlamaModu]).
+/// `git:<yol>` yükü: bildirime dokununca açılacak sayfa.
+const gitOnEki = 'git:';
+
 class ReminderService {
   ReminderService([FlutterLocalNotificationsPlugin? plugin]) : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
@@ -37,30 +39,46 @@ class ReminderService {
     return await android?.requestNotificationsPermission() ?? true;
   }
 
-  /// Yapılacak hatırlatmaları: 5300–5339 (tek seferlik).
-  static const yapilacakIlkId = 5300;
-  static const yapilacakEnCok = 40;
+  /// Ödev/görev hatırlatmaları ve çalışma saati hatırlatmaları (tek seferlik).
+  static const yapilacakIlkId = 5400;
+  static const calismaIlkId = 5500;
+  static const enCok = 40;
 
-  /// Açık yapılacakların gelecekteki hatırlatmalarını baştan kurar (eskiler iptal edilir).
-  /// [hatirlatmalar]: (zaman, başlık), zamana göre sıralı verilmesi gerekmez.
-  Future<void> yapilacaklariKur(List<(DateTime, String)> hatirlatmalar) async {
+  /// 10.4 ve öncesinin yapılacak numaraları; 5300 koçun cevap servisinindir.
+  static const _eskiIlkId = 5300;
+
+  /// Bir türün gelecekteki hatırlatmalarını baştan kurar: (zaman, başlık, metin). [git]: dokununca
+  /// açılacak sayfa.
+  Future<void> topluKur(int ilkId, List<(DateTime, String, String)> hatirlatmalar, {required String git}) async {
     await init();
-    for (var i = 0; i < yapilacakEnCok; i++) {
-      await _plugin.cancel(yapilacakIlkId + i);
+    for (final p in await _plugin.pendingNotificationRequests()) {
+      if ((p.id >= ilkId && p.id < ilkId + enCok) || (p.id >= _eskiIlkId && p.id < _eskiIlkId + enCok)) await _plugin.cancel(p.id);
     }
     final now = DateTime.now();
     final l = [for (final h in hatirlatmalar) if (h.$1.isAfter(now)) h]..sort((a, b) => a.$1.compareTo(b.$1));
-    for (var i = 0; i < l.length && i < yapilacakEnCok; i++) {
+    final mod = await zamanlamaModu(_plugin);
+    for (var i = 0; i < l.length && i < enCok; i++) {
       await _plugin.zonedSchedule(
-        yapilacakIlkId + i,
-        'Yapılacak',
+        ilkId + i,
         l[i].$2,
+        l[i].$3,
         tz.TZDateTime.from(l[i].$1, tz.UTC),
-        _details,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        ilkId == calismaIlkId ? _calisma : _details,
+        androidScheduleMode: mod,
+        payload: '$gitOnEki$git',
       );
     }
   }
+
+  static const _calisma = NotificationDetails(
+    android: AndroidNotificationDetails(
+      'kocum_calisma',
+      'Çalışma saati hatırlatması',
+      channelDescription: 'Çalışma saatinden birkaç dakika önce',
+      importance: Importance.high,
+      priority: Priority.high,
+    ),
+  );
 
   /// [hour]:[minute] (yerel saat) için her gün tekrarlayan bildirim kurar.
   Future<void> scheduleDaily({
@@ -80,7 +98,7 @@ class ReminderService {
       body,
       tz.TZDateTime.from(next, tz.UTC),
       _details,
-      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      androidScheduleMode: await zamanlamaModu(_plugin),
       matchDateTimeComponents: DateTimeComponents.time,
     );
   }
@@ -95,8 +113,8 @@ class ReminderService {
     await init();
     await _plugin.show(
       _testId,
-      'Hatırlatıcılar çalışıyor',
-      'Seçtiğin saatte böyle bir bildirim gelecek.',
+      'Bildirimler çalışıyor',
+      'Koçun soruları ve hatırlatmalar böyle gelecek.',
       _details,
     );
   }

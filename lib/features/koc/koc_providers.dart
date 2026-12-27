@@ -11,6 +11,10 @@ import '../../core/media/media_storage.dart';
 import '../claude_api/claude_providers.dart';
 import '../claude_api/domain/claude_error.dart';
 import '../settings/settings_providers.dart' show reminderServiceProvider;
+import '../../core/notifications/reminder_service.dart';
+import '../../app/routes.dart';
+import '../alarm/alarm_providers.dart';
+import '../alarm/domain/alarm.dart';
 import '../anlik/anlik_providers.dart';
 import '../ekran/ekran_providers.dart';
 import '../library/library_providers.dart';
@@ -18,7 +22,9 @@ import '../notes/notes_providers.dart';
 import '../question_bank/question_bank_providers.dart';
 import '../saglik/domain/saglik.dart';
 import '../saglik/saglik_providers.dart';
+import '../takvim/domain/calisma_saatleri.dart';
 import '../takvim/takvim_providers.dart';
+import '../yapilacaklar/domain/yapilacak.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
 import 'data/koc_arac_yurutucu.dart';
 import 'data/koc_bekleyen_deposu.dart';
@@ -26,7 +32,6 @@ import 'data/koc_bilgi_deposu.dart';
 import 'data/koc_cizelge_deposu.dart';
 import 'data/koc_dosya_deposu.dart';
 import 'data/koc_kanal_deposu.dart';
-import 'data/koc_mesaj_cesitlendirici.dart';
 import 'data/koc_proje_deposu.dart';
 import 'data/koc_sohbet_bakimi.dart';
 import 'domain/koc_arac_tanimlari.dart';
@@ -45,6 +50,8 @@ import 'data/koc_bildirim_deposu.dart';
 import 'koc_arka_plan.dart';
 import 'koc_bildirim_servisi.dart';
 import 'data/koc_mesaj_girdi_okuyucu.dart';
+import 'data/koc_gunluk_deposu.dart';
+import 'data/koc_soru_servisi.dart';
 import 'data/koc_ayar_deposu.dart';
 import 'data/koc_gizli_deposu.dart';
 import 'data/koc_hakkimda_deposu.dart';
@@ -58,6 +65,9 @@ import 'domain/koc_istek.dart';
 import 'domain/koc_kullanim.dart';
 import 'domain/koc_mesaj_ayarlari.dart';
 import 'domain/koc_mesaj_kurallari.dart';
+import 'domain/koc_gunluk.dart';
+import 'domain/koc_sorular.dart';
+import 'domain/konu_durumu.dart';
 
 export 'domain/koc_istek.dart' show kocIslemKaynagi;
 
@@ -257,16 +267,29 @@ final kocBildirimServisiProvider = Provider<KocBildirimServisi>((ref) {
     ayarOku: () => ref.read(kocAyarDeposuProvider).mesajOku(varsayilanAcik: ref.read(kocMesajVarsayilanAcikProvider)),
     clock: ref.watch(clockProvider),
     takvimOku: () => ref.read(takvimDeposuProvider).hepsi(),
-    cesitOku: () => ref.read(kocMesajCesitlendiriciProvider).oku(),
+    sorular: ref.watch(kocSoruServisiProvider),
   );
 });
 
-/// Bildirim metinlerini günde iki kez Haiku ile çeşitlendirir (anahtar yoksa şablon gider).
-final kocMesajCesitlendiriciProvider = Provider((ref) => KocMesajCesitlendirici(
-      db: ref.watch(appDatabaseProvider),
-      haiku: ClaudeHaikuIstemcisi(client: ref.watch(claudeClientProvider), anahtar: ref.watch(claudeAnahtarOkuyucuProvider)),
+/// Koçun kendiliğinden sorduğu sorular (Claude'a istek gitmez).
+final kocSoruServisiProvider = Provider<KocSoruServisi>((ref) => KocSoruServisi(
+      ref.watch(appDatabaseProvider),
+      sohbet: ref.watch(kocSohbetDeposuProvider),
+      ayarOku: () => ref.read(kocAyarDeposuProvider).mesajOku(varsayilanAcik: ref.read(kocMesajVarsayilanAcikProvider)),
       clock: ref.watch(clockProvider),
+      ids: ref.watch(idGeneratorProvider),
     ));
+
+/// Cevap bekleyen soru (Bugün'deki kart); yoksa null.
+final kocBekleyenSoruProvider = StreamProvider<KocSoru?>((ref) => ref.watch(kocSoruServisiProvider).izle());
+
+final kocGunlukDeposuProvider = Provider((ref) => KocGunlukDeposu(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider), ids: ref.watch(idGeneratorProvider)));
+
+/// Koçun takvimi değişince yeni değer (ekran tazelensin).
+final kocGunlukSurumProvider = StreamProvider.autoDispose<int>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  return db.customSelect('SELECT COALESCE(SUM(updated_at), 0) + COUNT(*) AS n FROM koc_gunluk', readsFrom: {db.kocGunluk}).watchSingle().map((r) => r.read<int>('n'));
+});
 
 final kocOzetDeposuProvider = Provider((ref) => KocOzetDeposu(ref.watch(appDatabaseProvider)));
 
@@ -277,31 +300,44 @@ final kocSohbetBakimiProvider = Provider<KocSohbetBakimi?>((ref) => KocSohbetBak
       haiku: ClaudeHaikuIstemcisi(client: ref.watch(claudeClientProvider), anahtar: ref.watch(claudeAnahtarOkuyucuProvider)),
     ));
 
-/// Koç mesajlarını yeniden planlar (Android + hata yutulur: planlama uygulamayı bozmaz).
-final kocYenidenPlanlaProvider = Provider<Future<void> Function()>((ref) => () async {
+/// Uygulama açılınca ve veri değişince (yalnız Android): sorulacak bir şey varsa sorar, sonra
+/// bildirimleri, alarmları ve hatırlatmaları yeniden kurar. Her adımın hatası yutulur: planlama
+/// uygulamayı bozmaz. [sor] false: uygulama arkaya gidiyor, yeni soru sorulmaz.
+final kocYenidenPlanlaProvider = Provider<Future<void> Function({bool sor})>((ref) => ({bool sor = true}) async {
+      Future<void> dene(Future<void> Function() f) async {
+        try {
+          await f();
+        } catch (_) {}
+      }
+
       if (!ref.read(kocBildirimAktifProvider)) return;
-      final servis = ref.read(kocBildirimServisiProvider);
-      try {
-        await servis.yenidenPlanla();
-      } catch (_) {}
-      // Yapılacakların hatırlatmaları (koç mesaj ayarından bağımsız; öğrenci ya da koç kurdu).
-      try {
-        await ref.read(reminderServiceProvider).yapilacaklariKur([
-          for (final y in await ref.read(yapilacakDeposuProvider).hepsi())
-            if (y.acik && y.hatirlat != null) (y.hatirlat!, y.baslik),
-        ]);
-      } catch (_) {}
-      // Günde iki kez metinler çeşitlenir; günlük sınır doluysa istek gitmez.
-      try {
-        final ayar = await ref.read(kocAyarDeposuProvider).oku();
-        if (sinirDoldu(await ref.read(kocKullanimDeposuProvider).bugun(), ayar.gunlukSinir)) return;
-        final g = await servis.cesitGirdisi();
-        final token = await ref.read(kocMesajCesitlendiriciProvider).gerekirseUret(metinler: g.plan, sonGonderilenler: g.gonderilen);
-        if (token != null) {
-          await ref.read(kocKullanimDeposuProvider).ekle(token);
-          await servis.yenidenPlanla();
-        }
-      } catch (_) {}
+      if (sor) await dene(() async => await ref.read(kocSoruServisiProvider).guncelle());
+      await dene(() async => await ref.read(kocBildirimServisiProvider).yenidenPlanla());
+      await dene(ref.read(alarmlariKurProvider));
+      await dene(ref.read(hatirlatmalariKurProvider));
+    });
+
+/// Ödev/görev ve çalışma saati hatırlatmaları (koç sorularından bağımsız).
+final hatirlatmalariKurProvider = Provider<Future<void> Function()>((ref) => () async {
+      final servis = ref.read(reminderServiceProvider);
+      final simdi = ref.read(clockProvider)();
+      final ayar = await ref.read(alarmDeposuProvider).ayarOku();
+      await servis.topluKur(
+        ReminderService.yapilacakIlkId,
+        hatirlatmaBildirimleri(yapilacakHatirlatmalari(await ref.read(yapilacakDeposuProvider).hepsi(), simdi, saatDk: ayar.odevDk)),
+        git: AppRoutes.yapilacaklar,
+      );
+      final gun = DateTime(simdi.year, simdi.month, simdi.day);
+      await servis.topluKur(
+        ReminderService.calismaIlkId,
+        calismaHatirlatmalari(
+          saatler: calismaSaatleri(await ref.read(takvimDeposuProvider).hepsi(), await ref.read(oturumPlaniDeposuProvider).hepsi(bas: gunAnahtariYaz(gun)), gun, gunSayisi: 7),
+          alarmlar: await ref.read(alarmDeposuProvider).hepsi(),
+          simdi: simdi,
+          ayar: ayar,
+        ),
+        git: AppRoutes.home,
+      );
     });
 
 class KocMesajAyarlariNotifier extends AsyncNotifier<KocMesajAyarlari> {
@@ -336,9 +372,11 @@ final kocMesajVeriDegisimiProvider = StreamProvider<String>((ref) {
         '(SELECT COUNT(*) || \':\' || COALESCE(SUM(is_done), 0) FROM plan_tasks) || \'/\' || (SELECT COUNT(*) FROM study_plans WHERE completed_at IS NULL) || \'/\' || '
         '(SELECT COUNT(*) FROM koc_sohbet) || \'/\' || (SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM yapilacaklar) || \'/\' || '
         '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM takvim_kalemleri) || \'/\' || '
-        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(sorulacak), 0) FROM koc_takipler WHERE durum = \'acik\') || \'/\' || '
+        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(sorulacak), 0) || \':\' || COALESCE(SUM(durum IN (\'acik\', \'soruldu\')), 0) FROM koc_takipler) || \'/\' || '
+        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM oturum_planlari) || \'/\' || '
+        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM alarmlar) || \'/\' || (SELECT COUNT(*) FROM okulda_islenen) || \'/\' || '
         '(SELECT COUNT(*) FROM mock_exams) || \'/\' || (SELECT COUNT(*) FROM question_cards WHERE mock_exam_id IS NOT NULL) AS koc_mesaj_degisim',
-        readsFrom: {db.anlikNotes, db.studySessions, db.planTasks, db.studyPlans, db.kocSohbet, db.yapilacaklar, db.takvimKalemleri, db.kocTakipler, db.mockExams, db.questionCards},
+        readsFrom: {db.anlikNotes, db.studySessions, db.planTasks, db.studyPlans, db.kocSohbet, db.yapilacaklar, db.takvimKalemleri, db.kocTakipler, db.oturumPlanlari, db.alarmlar, db.okuldaIslenen, db.mockExams, db.questionCards},
       )
       .watchSingle()
       .map((r) => r.read<String>('koc_mesaj_degisim'));
@@ -620,6 +658,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       if (k != anaKanal) await ref.read(kocKanalDeposuProvider).dokun(k);
       // Koç mesajına cevap: bugünkü cevapsız bildirimler `cevaplandi` olur (yerel, istek yok).
       await kocCevapIsle(ref.read(kocBildirimDeposuProvider), ref.read(clockProvider)());
+      // Koçun soruları ana kanala düşer; başka sohbette yazmak onları cevaplamış saymaz.
+      if (k == anaKanal) await ref.read(kocSoruServisiProvider).cevaplandi();
       await _cevapla(k, mesaj, ekBaglam: ekBaglam, adlanacak: adlanacak);
     } catch (e) {
       state = state.copyWith(hata: () => _hataMetni(e));

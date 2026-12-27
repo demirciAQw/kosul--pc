@@ -68,6 +68,10 @@ part 'app_database.g.dart';
   KocDosyalar,
   KocBilgiler,
   KocProjeler,
+  OturumPlanlari,
+  KocGunluk,
+  SoruOzetleri,
+  Alarmlar,
 ])
 class AppDatabase extends _$AppDatabase {
   /// Testlerde: `AppDatabase(NativeDatabase.memory())`
@@ -105,11 +109,14 @@ class AppDatabase extends _$AppDatabase {
   /// v30: kayıt etiketlerinde kişi adı kalmaz (`ogrenci`, `ogrenci_dedi`); veri aynı kalır.
   /// v31: koç projeleri (koc_projeler, senkron); sohbetlerde proje ve sabitleme.
   /// v32: günlük sağlık özetinde egzersiz (yerel; defter dışı).
+  /// v33: çalışma saatlerinin içeriği (oturum_planlari) ve koçun takvimi (koc_gunluk), soruların
+  /// koç için tarifi (soru_ozetleri) ve sesli alarmlar, senkron;
+  /// yapılacaklarda başlangıç, her gün ve hatırlatma; koç sorularında olay ve anahtar.
   @override
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 32;
+  static const kSchemaVersion = 33;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -335,6 +342,19 @@ class AppDatabase extends _$AppDatabase {
             if (!await _hasColumn('saglik_gunluk', 'egzersiz_dk')) await m.addColumn(saglikGunluk, saglikGunluk.egzersizDk);
             if (!await _hasColumn('saglik_gunluk', 'egzersiz_ozet')) await m.addColumn(saglikGunluk, saglikGunluk.egzersizOzet);
           }
+          if (from < 33) {
+            await m.createTable(oturumPlanlari);
+            await m.createTable(kocGunluk);
+            await m.createTable(soruOzetleri);
+            await m.createTable(alarmlar);
+            await _createV33Indexes();
+            for (final c in [yapilacaklar.baslangic, yapilacaklar.herGun, yapilacaklar.bitenGunler, yapilacaklar.hatirlatma]) {
+              if (!await _hasColumn('yapilacaklar', c.name)) await m.addColumn(yapilacaklar, c);
+            }
+            for (final c in [kocTakipler.olay, kocTakipler.anahtar]) {
+              if (!await _hasColumn('koc_takipler', c.name)) await m.addColumn(kocTakipler, c);
+            }
+          }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);
         },
@@ -403,6 +423,11 @@ class AppDatabase extends _$AppDatabase {
     await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_cizelge_bas ON koc_cizelge(baslangic)');
     await customStatement('CREATE INDEX IF NOT EXISTS ix_okulda_islenen_tarih ON okulda_islenen(tarih)');
     await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_takip_durum ON koc_takipler(durum, sorulacak)');
+  }
+
+  Future<void> _createV33Indexes() async {
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_oturum_plani_gun ON oturum_planlari(gun)');
+    await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_gunluk_gun ON koc_gunluk(gun)');
   }
 
   Future<void> _createSolvedIndexes() async {

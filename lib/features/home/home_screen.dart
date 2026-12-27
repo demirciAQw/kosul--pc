@@ -5,12 +5,18 @@ import 'package:go_router/go_router.dart';
 import '../../app/routes.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/di/core_providers.dart';
+import '../alarm/alarm_providers.dart';
+import '../alarm/presentation/alarm_onay.dart';
 import '../anlik/presentation/sleep_card.dart';
 import '../koc/domain/koc_istek.dart';
 import '../koc/koc_providers.dart';
+import '../koc/presentation/koc_soruyor.dart';
+import '../takvim/domain/calisma_saatleri.dart';
 import '../takvim/domain/takvim.dart';
+import '../takvim/presentation/calisma_duzenle.dart';
 import '../takvim/takvim_providers.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
+import '../yapilacaklar/presentation/yapilacak_duzenle.dart';
 import '../yapilacaklar/presentation/yapilacak_satiri.dart';
 import '../library/presentation/library_sheet.dart';
 import '../planning/domain/planning.dart';
@@ -103,6 +109,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               children: [
+                const _BildirimKapaliKarti(),
+                const KocSoruyorKarti(),
+                const AlarmOnayCubugu(),
                 if (running != null) _RunningCard(session: running) else const _StartCard(),
                 if (pending.isNotEmpty) ...[
                   const SizedBox(height: 8),
@@ -370,7 +379,14 @@ class _BugunTakvimKarti extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final hepsi = ref.watch(takvimProvider).value ?? const <TakvimKalemi>[];
-    final bugun = gununKalemleri(hepsi, simdi);
+    final planlar = ref.watch(oturumPlanlariProvider).value ?? const <OturumPlani>[];
+    final calismalar = calismaSaatleri(hepsi, planlar, simdi);
+    // Takvimin kalemleri ve bugünün tek seferlik çalışmaları, saat sırasıyla.
+    final bugun = <(int, TakvimKalemi?, CalismaSaati?)>[
+      for (final k in gununKalemleri(hepsi, simdi)) (k.baslangicDk, k, calismalar.where((c) => c.takvimId == k.id).firstOrNull),
+      for (final c in calismalar)
+        if (c.takvimId == null) (c.bas.hour * 60 + c.bas.minute, null, c),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
     final dk = simdi.hour * 60 + simdi.minute;
     final bos = bosAraliklar(hepsi, simdi);
     final siradakiBos = bos.where((b) => b.$2 > dk).firstOrNull;
@@ -385,10 +401,17 @@ class _BugunTakvimKarti extends ConsumerWidget {
               ToneIcon(Icons.calendar_month_rounded, color: KocumColors.blue),
               const SizedBox(width: 10),
               Expanded(child: Text('${gunAdlari[simdi.weekday - 1]} programı', style: theme.textTheme.titleMedium)),
+              IconButton(
+                key: const Key('calisma-ekle'),
+                tooltip: 'Bugüne çalışma ekle',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => calismaDuzenle(context),
+                icon: const Icon(Icons.add_rounded),
+              ),
               const Icon(Icons.chevron_right_rounded),
             ]),
             const SizedBox(height: 8),
-            if (hepsi.isEmpty)
+            if (hepsi.isEmpty && bugun.isEmpty)
               Text(
                 'Takvimin boş. Ders, etüt, yemek ve uyku saatlerini ekle, ders programının fotoğrafını çek ya da koça söyle. '
                 'Koç bu saatlerde seni rahatsız etmez.',
@@ -397,8 +420,11 @@ class _BugunTakvimKarti extends ConsumerWidget {
             else if (bugun.isEmpty)
               Text('Bugün için kalem yok.', style: theme.textTheme.bodyMedium)
             else
-              for (final k in bugun)
-                _TakvimSatiri(kalem: k, simdi: k.kapsar(simdi), gecti: !k.geceyiGecer && k.bitisDk <= dk),
+              for (final (_, k, c) in bugun)
+                if (c != null)
+                  CalismaSatiri(calisma: c, simdi: simdi)
+                else
+                  _TakvimSatiri(kalem: k!, simdi: k.kapsar(simdi), gecti: !k.geceyiGecer && k.bitisDk <= dk),
             if (siradakiBos != null) ...[
               const SizedBox(height: 6),
               Text(
@@ -408,6 +434,27 @@ class _BugunTakvimKarti extends ConsumerWidget {
             ],
           ]),
         ),
+      ),
+    );
+  }
+}
+
+/// Bildirimler telefonda kapalıysa tek satır uyarı; kapalı değilse hiçbir şey.
+class _BildirimKapaliKarti extends ConsumerWidget {
+  const _BildirimKapaliKarti();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(bildirimSagligiProvider).value;
+    if (s == null || s.bildirim) return const SizedBox.shrink();
+    return Card(
+      key: const Key('bildirim-kapali'),
+      child: ListTile(
+        leading: const ToneIcon(Icons.notifications_off_outlined, color: KocumColors.red),
+        title: const Text('Bildirimler kapalı'),
+        subtitle: const Text('Koçun soruları, hatırlatmalar ve alarmlar gelmez. Açmak için dokun.'),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () => context.push(AppRoutes.bildirimler),
       ),
     );
   }
@@ -457,14 +504,16 @@ Color takvimTuruRengi(TakvimTuru t) => switch (t) {
       TakvimTuru.diger => KocumColors.grey700,
     };
 
-/// Açık yapılacaklar: en çok dört madde, işaretlenince biter.
+/// Bugünün işleri: başlamış açıklar ve bugün bitirilenler (mavi tikli kalır), en çok altı madde.
 class _YapilacaklarKarti extends ConsumerWidget {
   const _YapilacaklarKarti();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final acik = ref.watch(acikYapilacaklarProvider);
+    final simdi = ref.watch(clockProvider)();
+    final hepsi = ref.watch(bugununIsleriProvider);
+    final acik = [for (final y in hepsi) if (!y.isaretli(simdi)) y];
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
@@ -474,21 +523,28 @@ class _YapilacaklarKarti extends ConsumerWidget {
             child: Row(children: [
               ToneIcon(Icons.checklist_rounded, color: KocumColors.green),
               const SizedBox(width: 10),
-              Expanded(child: Text('Yapılacaklar', style: theme.textTheme.titleMedium)),
+              Expanded(child: Text('Ödevler ve görevler', style: theme.textTheme.titleMedium)),
               Text(acik.isEmpty ? '' : '${acik.length}', style: theme.textTheme.labelLarge),
+              IconButton(
+                key: const Key('yapilacak-ekle'),
+                tooltip: 'Ödev ya da görev ekle',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => yapilacakDuzenle(context, ref),
+                icon: const Icon(Icons.add_rounded),
+              ),
               const Icon(Icons.chevron_right_rounded),
             ]),
           ),
-          if (acik.isEmpty)
+          if (hepsi.isEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 4),
               child: Text('Açık iş yok. Ödevini koça yazarsan o ekler.',
                   style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
             )
           else
-            for (final y in acik.take(4)) YapilacakSatiri(yapilacak: y, sik: true),
-          if (acik.length > 4)
-            TextButton(onPressed: () => context.push(AppRoutes.yapilacaklar), child: Text('Tümü (${acik.length})')),
+            for (final y in hepsi.take(6)) YapilacakSatiri(yapilacak: y, sik: true),
+          if (hepsi.length > 6)
+            TextButton(onPressed: () => context.push(AppRoutes.yapilacaklar), child: Text('Tümü (${acik.length} açık)')),
         ]),
       ),
     );

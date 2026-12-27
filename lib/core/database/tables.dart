@@ -1229,6 +1229,13 @@ class Yapilacaklar extends Table {
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get bittiAt => dateTime().nullable()();
 
+  /// Şema 33: ne zaman başlanacak (uzun ödev), her gün yapılacak mı, yapılan günler
+  /// (JSON, `["2026-12-27"]`) ve hatırlatma biçimi: otomatik | kapali.
+  DateTimeColumn get baslangic => dateTime().nullable()();
+  BoolColumn get herGun => boolean().withDefault(const Constant(false))();
+  TextColumn get bitenGunler => text().withDefault(const Constant('[]'))();
+  TextColumn get hatirlatma => text().withDefault(const Constant('otomatik'))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -1292,7 +1299,8 @@ class OkuldaIslenen extends Table {
 
 /// Koçun takip soruları (YEREL, şema 27): geçiştirilen ya da sonra sorulacak sorular.
 /// `sorulacak`: epoch sn, bu saatten sonra sorulur. `durum`: acik | kapandi.
-/// `sayac`: kaç kez soruldu. Bildirim olarak da gider (sessiz saatlere denk gelmez).
+/// `sayac`: kaç kez soruldu. Şema 33: `durum` ayrıca `soruldu` (sohbete düştü, cevap bekliyor),
+/// `cevaplandi` ve `gecti` (öğrenci "şimdi değil" dedi) olur. Bildirim olarak da gider (sessiz saatlere denk gelmez).
 @DataClassName('KocTakipRow')
 class KocTakipler extends Table {
   TextColumn get id => text()();
@@ -1304,6 +1312,98 @@ class KocTakipler extends Table {
   TextColumn get sonuc => text().nullable()();
   IntColumn get createdAt => integer()();
   IntColumn get kapandiAt => integer().nullable()();
+
+  /// Şema 33: koçun kendi kendine sorduğu soruların olayı (koc | oturum | calisma | yapilacak |
+  /// okul | deneme | merak) ve aynı olayın iki kez sorulmaması için anahtarı (`oturum:<id>`).
+  TextColumn get olay => text().withDefault(const Constant('koc'))();
+  TextColumn get anahtar => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Çalışma saatinde ne yapılacağı ve ne olduğu (şema 33, senkron). Haftalık takvimdeki bir etüdün
+/// o günkü hâli ([takvimId] dolu) ya da tek seferlik çalışma. `durum`: planli | tamam | yarim |
+/// yapilmadi. `sonuc`: öğrencinin anlattığı (beyan; ölçüm değildir). `kaynak`: ben | koc.
+@DataClassName('OturumPlaniRow')
+@TableIndex(name: 'ix_oturum_plani_gun', columns: {#gun})
+class OturumPlanlari extends Table {
+  TextColumn get id => text()();
+  TextColumn get gun => text()(); // YYYY-AA-GG
+  IntColumn get baslangicDk => integer()();
+  IntColumn get bitisDk => integer()();
+  TextColumn get takvimId => text().nullable()();
+  TextColumn get ne => text().withDefault(const Constant(''))();
+  TextColumn get ders => text().nullable()();
+  TextColumn get kitapId => text().nullable()();
+  TextColumn get durum => text().withDefault(const Constant('planli'))();
+  TextColumn get sonuc => text().nullable()();
+  TextColumn get kaynak => text().withDefault(const Constant('ben'))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Koçun kendi takvimi (şema 33, senkron): gün gün, ders ders kısa notlar. Öğrencinin takviminden
+/// ayrıdır; yalnız Araçlar'dan görünür. `tur`: yapti | yapmadi | zorlandi | duzeldi | gun (günün genel
+/// notu) | not. Okulda işlenenler `okulda_islenen`dedir. `kaynak`: ogrenci_dedi | olculdu | cikarim.
+/// [bagli]: dayandığı kayıt, `tablo:kimlik` (ör. `study_sessions:…`).
+@DataClassName('KocGunlukRow')
+@TableIndex(name: 'ix_koc_gunluk_gun', columns: {#gun})
+class KocGunluk extends Table {
+  TextColumn get id => text()();
+  TextColumn get gun => text()(); // YYYY-AA-GG
+  TextColumn get ders => text().nullable()();
+  TextColumn get konu => text().nullable()();
+  TextColumn get tur => text().withDefault(const Constant('not'))();
+  TextColumn get metin => text()();
+  TextColumn get kaynak => text().withDefault(const Constant('ogrenci_dedi'))();
+  TextColumn get bagli => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Sesli alarmlar (şema 33, senkron). [anahtar] doluysa saati bir çalışma saatinden gelir: `etut:<takvimId>`
+/// (o etüdün her günü) ya da `plan:<oturum_planlari.id>`; saat takvimle birlikte kayar. Boşsa
+/// [zaman] (tek sefer) ya da [gunler] + [dk] (haftalık). `durum`: bekliyor (koç ya da uygulama
+/// hazırladı, öğrenci daha Evet demedi: ÇALMAZ) | acik | kapali.
+@DataClassName('AlarmRow')
+class Alarmlar extends Table {
+  TextColumn get id => text()();
+  TextColumn get anahtar => text().nullable()();
+  DateTimeColumn get zaman => dateTime().nullable()();
+  IntColumn get gunler => integer().withDefault(const Constant(0))();
+  IntColumn get dk => integer().withDefault(const Constant(0))();
+  TextColumn get metin => text().withDefault(const Constant(''))();
+
+  /// Boş: ayardaki varsayılan ses.
+  TextColumn get ses => text().nullable()();
+  TextColumn get durum => text().withDefault(const Constant('bekliyor'))();
+  TextColumn get kaynak => text().withDefault(const Constant('ben'))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Sorunun KOÇ için kısa tarifi (şema 33, senkron): öğrencinin gördüğü etiketlerden ayrıdır. Koç
+/// "kimyada şu konudaki yanlışlarım" denince fotoğraf açmadan bununla arar. [id] = `question_cards.id`
+/// (yabancı anahtar yok: eşitlemede satır, karttan önce gelebilir). Gizli kartın tarifi koça gitmez.
+@DataClassName('SoruOzetiRow')
+class SoruOzetleri extends Table {
+  TextColumn get id => text()();
+  TextColumn get konu => text().withDefault(const Constant(''))();
+  TextColumn get beceri => text().withDefault(const Constant(''))();
+  TextColumn get hata => text().withDefault(const Constant(''))();
+  TextColumn get ozet => text()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
 
   @override
   Set<Column> get primaryKey => {id};

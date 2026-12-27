@@ -7,15 +7,15 @@ import 'dart:convert';
 
 const kocMesajAnahtari = 'koc.mesaj';
 
-/// Sıklık: günlük aday zaman sayısı (az 1, normal 2, sık 3). Günlük tavan = min(3, değer + 1).
+/// Sıklık: günde en çok kaç soru bildirim olarak gider. Sorular olaydan doğar; bu yalnız tavandır.
 enum MesajSikligi {
-  az('az', 1),
-  normal('normal', 2),
-  sik('sik', 3);
+  az('az', 2),
+  normal('normal', 5),
+  sik('sik', 10);
 
-  const MesajSikligi(this.anahtar, this.deger);
+  const MesajSikligi(this.anahtar, this.gunlukTavan);
   final String anahtar;
-  final int deger;
+  final int gunlukTavan;
 
   static MesajSikligi coz(Object? a) => values.firstWhere((s) => s.anahtar == a, orElse: () => normal);
 }
@@ -39,7 +39,6 @@ class KocMesajAyarlari {
     this.sessizBit = 7 * 60,
     this.yatma,
     this.susBitis,
-    this.gunlukHedefDk = 120,
   });
 
   final bool acik;
@@ -54,7 +53,6 @@ class KocMesajAyarlari {
 
   /// "3 gün sus": bu ana kadar hiçbir mesaj yok.
   final DateTime? susBitis;
-  final int gunlukHedefDk;
 
   KocMesajAyarlari copyWith({
     bool? acik,
@@ -63,7 +61,6 @@ class KocMesajAyarlari {
     int? sessizBit,
     int? Function()? yatma,
     DateTime? Function()? susBitis,
-    int? gunlukHedefDk,
   }) =>
       KocMesajAyarlari(
         acik: acik ?? this.acik,
@@ -72,7 +69,6 @@ class KocMesajAyarlari {
         sessizBit: sessizBit ?? this.sessizBit,
         yatma: yatma != null ? yatma() : this.yatma,
         susBitis: susBitis != null ? susBitis() : this.susBitis,
-        gunlukHedefDk: gunlukHedefDk ?? this.gunlukHedefDk,
       );
 
   /// "3 gün sus": şimdi + 72 saat.
@@ -87,7 +83,6 @@ class KocMesajAyarlari {
         'sessiz_bit': sessizBit,
         'yatma': yatma,
         'sus_bitis': susBitis?.millisecondsSinceEpoch,
-        'gunluk_hedef_dk': gunlukHedefDk,
       });
 
   /// Bozuk/eksik JSON varsayılana düşer. [varsayilanAcik]: kayıt yoksa ya da `acik` yoksa kullanılır.
@@ -98,7 +93,6 @@ class KocMesajAyarlari {
       final j = jsonDecode(json);
       if (j is! Map) return taban;
       int? dk(Object? v) => v is int && v >= 0 && v < 1440 ? v : null;
-      final hedef = j['gunluk_hedef_dk'];
       final sus = j['sus_bitis'];
       return KocMesajAyarlari(
         acik: j['acik'] is bool ? j['acik'] as bool : varsayilanAcik,
@@ -107,7 +101,6 @@ class KocMesajAyarlari {
         sessizBit: dk(j['sessiz_bit']) ?? taban.sessizBit,
         yatma: dk(j['yatma']),
         susBitis: sus is int ? DateTime.fromMillisecondsSinceEpoch(sus) : null,
-        gunlukHedefDk: hedef is int && hedef > 0 && hedef <= 1440 ? hedef : taban.gunlukHedefDk,
       );
     } on FormatException {
       return taban;

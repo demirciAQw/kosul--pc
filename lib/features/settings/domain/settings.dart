@@ -8,7 +8,6 @@ class AppSettings {
     this.studyReminder = false,
     this.studyTime = const TimeOfDay(hour: 17, minute: 30),
     this.themeMode = ThemeMode.system,
-    this.fixedSchedule = '',
     this.booksDeadline,
     this.fastPhotos = false,
     this.warmCamera = true,
@@ -26,10 +25,6 @@ class AppSettings {
   final TimeOfDay studyTime;
 
   final ThemeMode themeMode;
-
-  /// Okul, kurs, dershane gibi sabit saatler (serbest metin). Yapay zekâ
-  /// programı bu saatlerin dışına kurar.
-  final String fixedSchedule;
 
   /// Hedef: sistemdeki tüm kitapları bu tarihe kadar bitirmek.
   final DateTime? booksDeadline;
@@ -55,7 +50,6 @@ class AppSettings {
     bool? studyReminder,
     TimeOfDay? studyTime,
     ThemeMode? themeMode,
-    String? fixedSchedule,
     DateTime? Function()? booksDeadline,
     bool? fastPhotos,
     bool? warmCamera,
@@ -69,7 +63,6 @@ class AppSettings {
         studyReminder: studyReminder ?? this.studyReminder,
         studyTime: studyTime ?? this.studyTime,
         themeMode: themeMode ?? this.themeMode,
-        fixedSchedule: fixedSchedule ?? this.fixedSchedule,
         booksDeadline: booksDeadline != null ? booksDeadline() : this.booksDeadline,
         fastPhotos: fastPhotos ?? this.fastPhotos,
         warmCamera: warmCamera ?? this.warmCamera,
@@ -84,7 +77,6 @@ class AppSettings {
         'studyReminder': studyReminder,
         'studyTime': _time(studyTime),
         'themeMode': themeMode.name,
-        'fixedSchedule': fixedSchedule,
         if (booksDeadline != null) 'booksDeadline': booksDeadline!.toIso8601String(),
         'fastPhotos': fastPhotos,
         'warmCamera': warmCamera,
@@ -102,7 +94,6 @@ class AppSettings {
       studyReminder: j['studyReminder'] is bool ? j['studyReminder'] as bool : d.studyReminder,
       studyTime: _parse(j['studyTime']) ?? d.studyTime,
       themeMode: ThemeMode.values.where((m) => m.name == j['themeMode']).firstOrNull ?? d.themeMode,
-      fixedSchedule: j['fixedSchedule'] is String ? j['fixedSchedule'] as String : d.fixedSchedule,
       booksDeadline: j['booksDeadline'] is String ? DateTime.tryParse(j['booksDeadline'] as String) : null,
       fastPhotos: j['fastPhotos'] == true,
       warmCamera: j['warmCamera'] != false,

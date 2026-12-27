@@ -15,7 +15,7 @@ String _zamanMetni(DateTime t, DateTime simdi) {
   return '$ad ${dkMetni(t.hour * 60 + t.minute)}';
 }
 
-/// Ayarlar: koçtan gelen mesajlar (yerel bildirim, şablonla; Claude'a gitmez). Koç kartının altında.
+/// Koçun kendiliğinden sorduğu sorular (yerel bildirim, şablonla; Claude'a gitmez).
 /// Her değişiklikte `kocMesajAyarlariProvider.guncelle` mesajları yeniden planlar.
 class KocMesajAyarlariKarti extends ConsumerWidget {
   const KocMesajAyarlariKarti({super.key});
@@ -49,34 +49,33 @@ class KocMesajAyarlariKarti extends ConsumerWidget {
     final simdi = ref.watch(clockProvider)();
     final onizleme = ref.watch(kocPlanOnizlemeProvider).value ?? const [];
     final susuyor = a.susuyor(simdi);
-    final hedefler = {60, 90, 120, 150, 180, 240, a.gunlukHedefDk}.toList()..sort();
 
     return Card(
       key: const Key('koc-mesaj-karti'),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Koçtan mesajlar', style: theme.textTheme.titleMedium),
+          Text('Koç sana sorsun', style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
-          Text('Kısa, tek cümlelik bildirimler; telefonda şablonla üretilir, Claude\'a gitmez. Bildirime dokunursan sohbet açılır. '
-              'Cevap vermezsen aynı gün tekrar sorulmaz.', style: theme.textTheme.bodySmall),
+          Text('Belli bir saati yok: oturumun, çalışma saatin ya da okulun bitince, bir işi işaretleyince ya da merak ettiği bir şey olunca sorar. '
+              'Sorular telefonda hazırlanır, sen cevap yazana kadar Claude\'a istek gitmez. Aynı şeyi ikinci kez sormaz.', style: theme.textTheme.bodySmall),
           SwitchListTile(
             key: const Key('koc-mesaj-ac'),
             contentPadding: EdgeInsets.zero,
-            title: const Text('Mesajlar açık'),
+            title: const Text('Sorular açık'),
             value: a.acik,
             onChanged: (v) => _ac(context, ref, a, v),
           ),
           if (a.acik) ...[
-            Text('Sıklık', style: theme.textTheme.labelLarge),
+            Text('Günde en çok kaç bildirim', style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             SegmentedButton<MesajSikligi>(
               key: const Key('koc-mesaj-siklik'),
               showSelectedIcon: false,
               segments: const [
-                ButtonSegment(value: MesajSikligi.az, label: Text('Az')),
-                ButtonSegment(value: MesajSikligi.normal, label: Text('Normal')),
-                ButtonSegment(value: MesajSikligi.sik, label: Text('Sık')),
+                ButtonSegment(value: MesajSikligi.az, label: Text('Az (2)')),
+                ButtonSegment(value: MesajSikligi.normal, label: Text('Normal (5)')),
+                ButtonSegment(value: MesajSikligi.sik, label: Text('Sık (10)')),
               ],
               selected: {a.siklik},
               onSelectionChanged: (s) => _guncelle(ref, a.copyWith(siklik: s.first)),
@@ -127,18 +126,6 @@ class KocMesajAyarlariKarti extends ConsumerWidget {
                 if (dk != null) await _guncelle(ref, a.copyWith(yatma: () => dk));
               },
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Günlük çalışma hedefi (dakika)'),
-              trailing: DropdownButton<int>(
-                key: const Key('koc-mesaj-hedef'),
-                value: a.gunlukHedefDk,
-                items: [for (final h in hedefler) DropdownMenuItem(value: h, child: Text('$h'))],
-                onChanged: (v) {
-                  if (v != null) _guncelle(ref, a.copyWith(gunlukHedefDk: v));
-                },
-              ),
-            ),
             const SizedBox(height: 4),
             if (susuyor)
               Row(children: [
@@ -159,10 +146,10 @@ class KocMesajAyarlariKarti extends ConsumerWidget {
                 ),
               ),
             const SizedBox(height: 12),
-            Text('Planlanan mesajlar', style: theme.textTheme.labelLarge),
+            Text('Sıradaki sorular', style: theme.textTheme.labelLarge),
             const SizedBox(height: 4),
             Column(key: const Key('koc-mesaj-onizleme'), crossAxisAlignment: CrossAxisAlignment.start, children: [
-              if (onizleme.isEmpty) Text('Önümüzdeki 48 saatte planlı mesaj yok.', style: theme.textTheme.bodySmall),
+              if (onizleme.isEmpty) Text('Önümüzdeki üç günde planlı soru yok.', style: theme.textTheme.bodySmall),
               for (final m in onizleme)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),

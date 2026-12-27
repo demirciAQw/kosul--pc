@@ -8,6 +8,7 @@
 //  - Sabit imza: android/key.properties varsa release APK onunla imzalanır
 //    (yoksa eskisi gibi hata ayıklama anahtarı kullanılır)
 //  - MainActivity tabanı ve güvenli anahtar deposu (tool/main_activity_patch.dart)
+//  - Sesli alarmlar (tool/alarm_patch.dart) ve ses kayıtları
 //  - Uyku ve hareket: Health Connect salt okuma kanalı (tool/health_patch.dart)
 //  - Eski eklentileri yeni Android SDK ile derleme
 //  - Release derlemede lintVital kapalı (tool/lint_patch.dart)
@@ -16,6 +17,7 @@
 import 'dart:io';
 
 import 'abi_patch.dart';
+import 'alarm_patch.dart';
 import 'camera_patch.dart';
 import 'cevap_servisi_patch.dart';
 import 'ekran_suresi_patch.dart';
@@ -55,6 +57,7 @@ void main() {
   _patchSecureStore();
   _patchEkranSuresi();
   _patchCevapServisi();
+  _patchAlarm();
   _patchHealth(kts, groovy, manifest);
   _patchR8(kts, groovy);
   _patchGece(kts, groovy);
@@ -144,6 +147,22 @@ void _patchCevapServisi() {
   }
   File('${activity.parent.path}/KocumCevap.kt').writeAsStringSync(cevapKotlin(pkg));
   activity.writeAsStringSync(patchCevapMainActivity(activity.readAsStringSync()));
+}
+
+/// Sesli alarmlar: Kotlin dosyası ve ses kayıtları (tool/android_ses). _patchMainActivityBase'den SONRA.
+void _patchAlarm() {
+  final activity = _mainActivity();
+  final pkg = activity == null ? null : packageOf(activity.readAsStringSync());
+  if (activity == null || pkg == null) {
+    stderr.writeln('Uyarı: MainActivity.kt bulunamadı; alarm eklenmedi.');
+    return;
+  }
+  File('${activity.parent.path}/KocumAlarm.kt').writeAsStringSync(alarmKotlin(pkg));
+  activity.writeAsStringSync(patchAlarmMainActivity(activity.readAsStringSync()));
+  final hedef = Directory('android/app/src/main/res/raw')..createSync(recursive: true);
+  for (final f in Directory('tool/android_ses/res/raw').listSync().whereType<File>()) {
+    f.copySync('${hedef.path}/${f.uri.pathSegments.last}');
+  }
 }
 
 /// Health Connect (salt okuma): bağımlılık, izinler, Kotlin kanalı. _patchMainActivityBase'den SONRA.
@@ -246,6 +265,8 @@ void _patchManifest(File file) {
   s = addLauncherQuery(addUsageStatsPermission(s));
   // Koç cevap yazarken uygulamadan çıkılınca kısa servis.
   s = addCevapServisi(s);
+  // Çalışma alarmları: tam zamanlı alarm, kısa ses servisi, kilit ekranında kapatma.
+  s = patchAlarmManifest(s);
   file.writeAsStringSync(s);
 }
 

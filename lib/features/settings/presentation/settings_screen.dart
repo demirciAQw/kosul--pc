@@ -6,7 +6,6 @@ import '../../ekran/presentation/ekran_suresi_karti.dart';
 
 import '../../saglik/presentation/saglik_karti.dart';
 import '../../koc/presentation/koc_ayarlar_karti.dart';
-import '../../koc/presentation/koc_mesaj_ayarlari_karti.dart';
 import '../../../app/palette.dart';
 import '../../../app/platform.dart';
 import '../../../app/routes.dart';
@@ -17,7 +16,7 @@ import '../domain/settings.dart';
 import '../../welcome/welcome_providers.dart';
 import '../settings_providers.dart';
 
-/// Ayarlar: hatırlatıcılar ve görünüm.
+/// Ayarlar: araçlar, koç, fotoğraf, görünüm. Bildirimler ve alarmlar kendi sayfasında.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -39,28 +38,14 @@ class _SettingsBody extends ConsumerWidget {
   const _SettingsBody({required this.settings});
   final AppSettings settings;
 
-  Future<void> _change(BuildContext context, WidgetRef ref, AppSettings next, {bool askPermission = false}) async {
+  Future<void> _change(BuildContext context, WidgetRef ref, AppSettings next) async {
     final messenger = ScaffoldMessenger.of(context);
-    if (askPermission) {
-      final granted = await ref.read(reminderServiceProvider).requestPermission();
-      if (!granted) {
-        messenger.showSnackBar(const SnackBar(
-          content: Text('Bildirim izni verilmedi. Telefonun ayarlarından Koçum için bildirimleri açabilirsin.'),
-        ));
-      }
-    }
     try {
       await ref.read(settingsProvider.notifier).change(next);
     } on Exception catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Hatırlatıcı kurulamadı: $e')));
     }
   }
-
-  Future<TimeOfDay?> _pickTime(BuildContext context, TimeOfDay initial) => showTimePicker(
-        context: context,
-        initialTime: initial,
-        helpText: 'Hatırlatma saati',
-      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -80,76 +65,22 @@ class _SettingsBody extends ConsumerWidget {
             onTap: () => context.push(AppRoutes.tools),
           ),
         ),
+        if (isAndroid)
+          Card(
+            child: ListTile(
+              key: const Key('settings-bildirim'),
+              leading: ToneIcon(Icons.notifications_active_outlined, color: KocumColors.amber),
+              title: const Text('Bildirimler ve alarmlar'),
+              subtitle: const Text('Bildirim gelmiyorsa nedeni, alarm sesleri, koçun soruları, hatırlatma saatleri'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => context.push(AppRoutes.bildirimler),
+            ),
+          ),
         // Claude API (anahtar yalnız Android Keystore / Linux 0600 dosyası).
         if (isAndroid || isLinuxDesktop) const ClaudeApiCard(),
         if (isAndroid || isLinuxDesktop) const KocAyarlarKarti(),
-        // Koçtan gelen yerel bildirimler yalnızca Android'de (masaüstünde yok).
-        if (isAndroid) const KocMesajAyarlariKarti(),
         if (isAndroid) const EkranSuresiKarti(),
         if (isAndroid) const SaglikKarti(),
-        _Section('Hatırlatıcılar'),
-        Card(
-          child: Column(
-            children: [
-              SwitchListTile(
-                secondary: const ToneIcon(Icons.replay_rounded, color: KocumColors.red),
-                title: const Text('Tekrar hatırlatıcısı'),
-                subtitle: const Text('Tekrar zamanı gelen soruları her gün hatırlat'),
-                value: s.reviewReminder,
-                onChanged: (on) => _change(context, ref, s.copyWith(reviewReminder: on), askPermission: on),
-              ),
-              ListTile(
-                enabled: s.reviewReminder,
-                leading: const SizedBox(width: 40),
-                title: const Text('Saat'),
-                trailing: Text(s.reviewTime.format(context), style: theme.textTheme.titleMedium),
-                onTap: () async {
-                  final t = await _pickTime(context, s.reviewTime);
-                  if (t != null && context.mounted) await _change(context, ref, s.copyWith(reviewTime: t));
-                },
-              ),
-              const Divider(indent: 16, endIndent: 16),
-              SwitchListTile(
-                secondary: const ToneIcon(Icons.timer_outlined, color: KocumColors.blue),
-                title: const Text('Çalışma hatırlatıcısı'),
-                subtitle: const Text('Her gün çalışmaya başlamayı hatırlat'),
-                value: s.studyReminder,
-                onChanged: (on) => _change(context, ref, s.copyWith(studyReminder: on), askPermission: on),
-              ),
-              ListTile(
-                enabled: s.studyReminder,
-                leading: const SizedBox(width: 40),
-                title: const Text('Saat'),
-                trailing: Text(s.studyTime.format(context), style: theme.textTheme.titleMedium),
-                onTap: () async {
-                  final t = await _pickTime(context, s.studyTime);
-                  if (t != null && context.mounted) await _change(context, ref, s.copyWith(studyTime: t));
-                },
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Bildirim, pil tasarrufu yüzünden birkaç dakika geç gelebilir.',
-                  style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ),
-              TextButton(
-                onPressed: () async {
-                  final reminders = ref.read(reminderServiceProvider);
-                  await reminders.requestPermission();
-                  await reminders.showTest();
-                },
-                child: const Text('Şimdi dene'),
-              ),
-            ],
-          ),
-        ),
         _Section('Performans'),
         Card(
           child: SwitchListTile(
@@ -178,8 +109,6 @@ class _SettingsBody extends ConsumerWidget {
         ),
         _Section('Fotoğraftaki metin'),
         const _OcrCard(),
-        _Section('Haftalık sabit programım'),
-        _FixedScheduleCard(settings: s),
         _Section('Görünüm'),
         Card(
           child: Padding(
@@ -241,61 +170,6 @@ class _Section extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(4, 20, 4, 6),
         child: Text(text, style: Theme.of(context).textTheme.titleSmall?.copyWith(color: Theme.of(context).colorScheme.primary)),
       );
-}
-
-/// Okul, kurs, dershane saatleri: yapay zekâ raporuna girer; program bu
-/// saatlerin dışına kurulur.
-class _FixedScheduleCard extends ConsumerStatefulWidget {
-  const _FixedScheduleCard({required this.settings});
-  final AppSettings settings;
-
-  @override
-  ConsumerState<_FixedScheduleCard> createState() => _FixedScheduleCardState();
-}
-
-class _FixedScheduleCardState extends ConsumerState<_FixedScheduleCard> {
-  late final _text = TextEditingController(text: widget.settings.fixedSchedule);
-
-  bool get _changed => _text.text.trim() != widget.settings.fixedSchedule.trim();
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final messenger = ScaffoldMessenger.of(context);
-    FocusScope.of(context).unfocus();
-    await ref.read(settingsProvider.notifier).change(widget.settings.copyWith(fixedSchedule: _text.text.trim()));
-    messenger.showSnackBar(const SnackBar(content: Text('Sabit program kaydedildi.')));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            TextField(
-              controller: _text,
-              minLines: 3,
-              maxLines: 8,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'Okul, kurs, dershane saatleri',
-                hintText: 'Örn.\nPzt–Cum 08:00–15:30 okul\nSalı ve Perşembe 17:00–19:30 dershane\nHer gün 15:40–18:00 etüt',
-                alignLabelWithHint: true,
-              ),
-            ),
-            TextButton(onPressed: _changed ? _save : null, child: const Text('Kaydet')),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// Fotoğraftaki metni okuma: açma/kapama ve ilerleme.

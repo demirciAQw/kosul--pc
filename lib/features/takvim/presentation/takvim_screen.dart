@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/routes.dart';
+import '../../alarm/presentation/alarm_onay.dart';
 import '../../home/home_screen.dart' show takvimTuruRengi;
 import '../../koc/domain/koc_istek.dart';
 import '../../koc/koc_providers.dart';
@@ -10,6 +11,7 @@ import '../../../core/di/core_providers.dart';
 import '../../../core/media/photo_capture_service.dart';
 import '../../../core/media/photo_flow.dart';
 import '../../ocr/ocr_providers.dart';
+import '../data/sabit_program_tasima.dart';
 import '../domain/takvim.dart';
 import '../takvim_providers.dart';
 
@@ -45,7 +47,7 @@ class _TakvimScreenState extends ConsumerState<TakvimScreen> {
       ref.read(kocAktifKanalProvider.notifier).sec(anaKanal);
       ref.read(kocSohbetDenetleyiciProvider.notifier).gonder(
             'Ders programımın fotoğrafından okunan satırlar aşağıda (x, y: fotoğraftaki konum; aynı y aynı satır). '
-            'Tabloyu kur, saatleri ve dersleri takvim_ekle ile kaynak fotograf olarak ekle; '
+            'Tabloyu kur, saatleri ve dersleri takvim_toplu_ekle ile kaynak fotograf olarak ekle; '
             'okunamayan ya da emin olmadığın yerleri bana sor, uydurma.\n\n$metin',
             kanal: anaKanal,
           );
@@ -81,6 +83,8 @@ class _TakvimScreenState extends ConsumerState<TakvimScreen> {
         label: const Text('Ekle'),
       ),
       body: Column(children: [
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: AlarmOnayCubugu()),
+        const _EskiProgramKarti(),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -118,6 +122,37 @@ class _TakvimScreenState extends ConsumerState<TakvimScreen> {
                 ]),
         ),
       ]),
+    );
+  }
+}
+
+/// Eski "haftalık sabit program" metninden okunamayan satırlar: elle eklensin diye bir kez görünür.
+class _EskiProgramKarti extends ConsumerWidget {
+  const _EskiProgramKarti();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = ref.watch(eskiProgramKalaniProvider).value ?? const <String>[];
+    if (l.isEmpty) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Eski sabit programından bu satırların saati okunamadı. Gerekiyorsa takvime ekle:'),
+          for (final s in l.take(12)) Padding(padding: const EdgeInsets.only(top: 4), child: Text('• $s')),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () async {
+                await sabitProgramKalaniTemizle(ref.read(appDatabaseProvider));
+                ref.invalidate(eskiProgramKalaniProvider);
+              },
+              child: const Text('Tamam, gizle'),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }
