@@ -23,3 +23,4 @@ imza_bilgileri.txt
 /linux/
 /dist/
 test/ekran/cikti/
+__pycache__/

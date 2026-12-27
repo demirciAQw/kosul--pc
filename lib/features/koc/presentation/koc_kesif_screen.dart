@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/routes.dart';
-import '../../question_bank/domain/question_card.dart';
 import '../../question_bank/presentation/widgets/media_image.dart';
 import '../../question_bank/presentation/widgets/question_tile.dart' show statusColor;
 import '../../question_bank/question_bank_providers.dart';

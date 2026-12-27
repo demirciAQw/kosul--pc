@@ -16,3 +16,9 @@ Amaç: koç veri toplar. Olan bitene bakıp merak ettiğini kendisi sorar, cevap
 6. **Ödev ve görev:** başlangıç, bitiş, her gün, otomatik hatırlatma, işaretleme.
 7. **Haftalık sabit program** Ayarlar'dan kalkar, satırları takvime taşınır (yedekten dönünce de).
 8. **Token:** kısa ve önbellekte kalan yönerge, az değişen bağlam ayrı ve önbellekli, kısa kimlikler, bir saatlik önbellek, kullanım dökümü.
+9. **Soru çözme ve deftere yazma:** koç önce soruyu kısa ve okul yöntemiyle çözer; aynı yanıtta her sorunun yeri, etiketleri ve kısa tarifi gelir, telefon keser ve deftere ekler. İkinci istek ve ikinci görsel yoktur. Aynı ekin aynı yeri ikinci kez kaydedilmez; koç kartından geri alınır.
+10. **Koçun kendi soru tarifi** (`soru_ozetleri`): konu, beceri, hata türü, bir satır özet. Arama telefonda yapılır, koça yalnız eşleşen satırlar gider. Eski sorulara koç onları açtıkça yazılır.
+11. **Koçla keşif:** üstte sorular, altta koçun paneli. Koç soru öne çıkarabilir; öğrenci dokununca koç hangi soruya bakıldığını sonraki mesajda görür.
+12. **Kayıt bölümü:** koçun yazdığı her şey yanıtın sonundaki gizli `<kayit>` satırlarıyla gelir ve telefonda çalışır; kayıt için ikinci istek gitmez. Çalışmayan kaydı koç bir sonraki mesajda görür.
+13. **Alarm onayı:** koçun kurduğu alarm kapalı durur; küçük Evet/Hayır telefonda açar ya da siler, Claude'a mesaj gitmez.
+14. **En son temizlik:** kullanılmayan kod, yerine yenisi gelen menüler. Özellik ve veri kaybı yok.
