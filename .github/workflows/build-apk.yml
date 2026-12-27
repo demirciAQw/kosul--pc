@@ -67,7 +67,7 @@ jobs:
 
       # Surum kodu her derlemede artar: Android guncellemeyi "eski surum" diye reddetmez.
       - name: APK derle
-        run: flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }}
+        run: flutter build apk --release --target-platform android-arm64 --split-debug-info=build/simgeler --build-number=${{ github.run_number }}
 
       - name: APK'yi kenara al
         run: cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/kocum.apk"
@@ -75,7 +75,7 @@ jobs:
       # Yan yana deneme: kimlik com.kocum.kocum.gece, adi "Koçum (deneme)". Eski uygulamaya ve
       # verisine dokunmaz. Normal APK bundan etkilenmez (ozellik yalniz bu komutta verilir).
       - name: Yan yana deneme APK derle
-        run: flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }} --android-project-arg yanYana=true
+        run: flutter build apk --release --target-platform android-arm64 --split-debug-info=build/simgeler --build-number=${{ github.run_number }} --android-project-arg yanYana=true
 
       # Iki APK'de de ekran suresi izni (PACKAGE_USAGE_STATS) ve internet izni gercekten var mi.
       - name: APK izinlerini denetle

@@ -124,9 +124,6 @@ abstract final class Yks {
     }
     return null;
   }
-
-  static List<ExamSubject> ofExam(String examType) =>
-      [for (final s in all) if (s.examType == examType) s];
 }
 
 /// "TYT Matematik" → "Matematik"

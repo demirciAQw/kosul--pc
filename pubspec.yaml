@@ -44,7 +44,6 @@ dependencies:
   timezone: any
 
   uuid: ^4.5.1
-  intl: any # sürümü flutter_localizations sabitler
 
 dev_dependencies:
   flutter_test:

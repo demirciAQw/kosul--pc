@@ -439,26 +439,7 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                   ],
                 ),
               ),
-              const _Section('Görünüm'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<ThemeMode>(
-                      segments: const [
-                        ButtonSegment(value: ThemeMode.system, label: Text('Telefon'), icon: Icon(Icons.smartphone_rounded)),
-                        ButtonSegment(value: ThemeMode.light, label: Text('Açık'), icon: Icon(Icons.light_mode_outlined)),
-                        ButtonSegment(value: ThemeMode.dark, label: Text('Koyu'), icon: Icon(Icons.dark_mode_outlined)),
-                      ],
-                      selected: {settings?.themeMode ?? ThemeMode.system},
-                      onSelectionChanged: settings == null
-                          ? null
-                          : (v) => ref.read(settingsProvider.notifier).change(settings.copyWith(themeMode: v.first)),
-                    ),
-                  ),
-                ),
-              ),
+              const SizedBox(height: 16),
               Card(
                 child: tile(
                   Icons.settings_outlined,

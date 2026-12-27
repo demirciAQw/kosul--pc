@@ -19,7 +19,7 @@ import 'package:kocum/features/question_bank/domain/progress_text.dart';
 import 'package:kocum/features/question_bank/domain/question_card.dart';
 import 'package:kocum/features/question_bank/question_bank_providers.dart';
 import 'package:kocum/features/question_bank/presentation/screens/question_detail_screen.dart';
-import 'package:kocum/features/pdf/domain/pdf_engine.dart';
+import 'package:kocum/features/question_bank/domain/pdf_box.dart';
 
 final _t0 = DateTime(2026, 11, 1, 10);
 

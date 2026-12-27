@@ -93,28 +93,6 @@ class PhotoCaptureService {
     return copy;
   }
 
-  /// Kırpma ekranının ürettiği görüntüyü (PNG) WebP'ye çevirip önbelleğe yazar.
-  Future<String> compressToWebp(Uint8List encoded) async {
-    final Uint8List out;
-    try {
-      out = await FlutterImageCompress.compressWithList(
-        encoded,
-        minWidth: shortSide,
-        minHeight: shortSide,
-        quality: quality,
-        format: CompressFormat.webp,
-        keepExif: false,
-      );
-    } catch (_) {
-      throw const ImageCompressionException();
-    }
-    if (out.isEmpty) throw const ImageCompressionException();
-    final temp = await getTemporaryDirectory();
-    final target = p.join(temp.path, 'kocum_${_stamp()}.webp');
-    await File(target).writeAsBytes(out, flush: true);
-    return target;
-  }
-
   /// Arka plan kodlaması için hedef dosya yolu (henüz yazılmaz).
   Future<String> reserveTarget() async =>
       p.join((await getTemporaryDirectory()).path, 'kocum_${_stamp()}.webp');

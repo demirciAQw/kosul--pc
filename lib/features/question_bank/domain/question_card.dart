@@ -1,4 +1,4 @@
-import '../../pdf/domain/pdf_engine.dart' show PdfBox;
+import 'pdf_box.dart';
 
 enum QuestionStatus {
   wrong('Yanlış'),

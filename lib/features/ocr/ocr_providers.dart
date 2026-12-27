@@ -59,12 +59,6 @@ List<OcrJob> ocrJobsFor(List<QuestionCard> cards, List<StudyNote> notes) => [
           OcrJob(id: OcrJob.solutionId(c.id), ownerType: 'solution', ownerId: c.id, imagePath: c.solutionImage!),
     ];
 
-/// Kart → fotoğraftan okunan soru metni (yalnızca başarılı okumalar).
-Map<String, String> ocrQuestionTexts(Map<String, OcrRecord> records) => {
-      for (final r in records.values)
-        if (r.ownerType == 'question' && r.ok && r.searchable.isNotEmpty) r.ownerId: r.searchable,
-    };
-
 /// Kart → okunan soru metni ve (varsa) grafik/şekil açıklamaları: rapor için.
 Map<String, String> ocrQuestionTextsWithFigures(Map<String, OcrRecord> records,
         {Map<String, AutoTags> tags = const {}}) =>

@@ -3,7 +3,7 @@ import 'package:drift/drift.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/text/turkish_text.dart';
 import '../../../core/utils/enum_x.dart';
-import '../../pdf/domain/pdf_engine.dart' show PdfBox;
+import '../domain/pdf_box.dart';
 import '../domain/question_bank.dart';
 import '../domain/question_card.dart';
 import '../domain/srs.dart';

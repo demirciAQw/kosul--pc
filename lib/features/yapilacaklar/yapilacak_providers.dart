@@ -8,11 +8,6 @@ final yapilacakDeposuProvider = Provider((ref) => YapilacakDeposu(ref.watch(appD
 
 final yapilacaklarProvider = StreamProvider<List<Yapilacak>>((ref) => ref.watch(yapilacakDeposuProvider).izle());
 
-/// Açık maddeler (gecikenler önce).
-final acikYapilacaklarProvider = Provider<List<Yapilacak>>(
-  (ref) => [for (final y in ref.watch(yapilacaklarProvider).value ?? const <Yapilacak>[]) if (y.acik) y],
-);
-
 /// Bugün kartı: başlamış açık işler ve bugün bitirilenler (mavi tikli kalır), açıklar önce.
 final bugununIsleriProvider = Provider<List<Yapilacak>>((ref) {
   ref.watch(bugunProvider);
