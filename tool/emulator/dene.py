@@ -165,8 +165,10 @@ def akis():
     dokun('^Kaydet$')
     time.sleep(3)
     evet = bul('^Evet$', 15)
+    # Sesli alarm Evet'e kadar kurulmaz (test/alarm); artan iki kayıt sessiz hatırlatma bildirimi ile
+    # oturum sonu sorusudur.
     resim('alarm-onay')
-    sonuc('alarm hazırlandı ama açılmadı, Evet/Hayır soruluyor', evet is not None and len(alarmlar()) <= bosken + 1, f'{bosken}->{len(alarmlar())}')
+    sonuc('alarm hazırlandı ama açılmadı, Evet/Hayır soruluyor', evet is not None and len(alarmlar()) <= bosken + 2, f'{bosken}->{len(alarmlar())}')
     dokun('^Evet$')
     time.sleep(3)
     sonuc('Evet deyince menü kapandı, alarm kuruldu', bul('^Evet$', 1) is None and any('RTC' in a for a in alarmlar()))
