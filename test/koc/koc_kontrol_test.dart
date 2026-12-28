@@ -233,6 +233,7 @@ void main() {
           sonrakiKontrol(simdi: t, ayar: a, takvim: _okul, saatler: calismaSaatleri(const [_etut], const [], _t(0), gunSayisi: 2), acele: acele, yazilan: y);
       expect(s(_t(8)), _t(16));
       expect(s(_t(16)), _t(16, 30));
+      expect(s(_t(15, 59)), _t(16), reason: 'bir dakika kala bakıldıysa dönüş anı atlanmaz');
       expect(s(_t(16), a: ayar.copyWith(evVarisDk: 45)), _t(16, 15));
       expect(s(_t(19)), _t(19, 30));
       expect(s(_t(19, 30)), _t(19, 32)); // etüt 19:30'da bitti
@@ -281,7 +282,7 @@ void main() {
       expect(k.kopru.sonraki, _t(16, 30));
 
       // Bildirime dokununca aynı mesaj ikinci kez düşmez.
-      await k.servis.dokunuldu(giden.id);
+      expect(await k.servis.dokunuldu(giden.id), isFalse, reason: 'okul formu mesajın üstüne açılmaz');
       expect(await k.sohbet.hepsi(), hasLength(1));
       // Yarım saat sonra aynı şey yeniden yazılmaz.
       expect(await k.kontrol(_t(16, 30)), 'yeni bir şey yok');

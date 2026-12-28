@@ -233,18 +233,20 @@ class KocBildirimServisi {
   static String? yuktenKimlik(String? yuk) => yuk != null && yuk.startsWith(yukOnEki) && yuk.length > yukOnEki.length ? yuk.substring(yukOnEki.length) : null;
 
   /// Bildirime dokunuldu: `acildi` yazılır; metin sohbete koç mesajı olarak TEK KEZ düşer (`b-<id>`).
+  /// Dönen: günlük bir sorunun bildirimi mi (formu açılır).
   /// LLM isteği gitmez. Kayıt yoksa (başka cihaz/eski) hiçbir şey yapmaz.
-  Future<void> dokunuldu(String id) async {
+  Future<bool> dokunuldu(String id) async {
     final b = await _bildirimler.bul(id);
-    if (b == null) return;
+    if (b == null) return false;
     await _bildirimler.acildiYaz(id, _clock());
     // Olay sorusu: sorulmuş sayılır ve cevap bekler. Uygulama açıkken zaten sorulduysa metni
     // sohbettedir, ikinci kez düşmez.
     if (sablonunOlayi(b.sablon) case final olay? when _sorular != null && b.neden.contains(':')) {
       await _sorular.sor(KocSoru(id: b.neden.startsWith('koc:') ? b.neden.split(':')[1] : '', olay: olay, anahtar: b.neden, metin: b.metin));
-      return;
+      return true;
     }
     await _sohbet.ekle(rol: 'koc', metin: sabitSablonMetni(b.sablon) ?? b.metin, kaynak: 'bildirim', bildirimId: id, zaman: b.zaman, id: 'b-$id', yoksaEkle: true);
+    return false;
   }
 
   /// Öğrenci sohbete yazdı: bugünkü cevapsız koç mesajları `cevaplandi` olur (önce zamanı geçen
