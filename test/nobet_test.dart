@@ -74,7 +74,8 @@ void main() {
     expect(p(secili, planlar: const [OturumPlani(id: 'p', gun: '2026-11-30', baslangicDk: 1140, bitisDk: 1200, takvimId: 'e', durum: PlanDurumu.tamam)]), isEmpty);
     expect(p(const NobetAyari(engelDers: true)), isEmpty);
     final a = NobetAyari.coz(secili.copyWith(engelDers: true, titresim: false).toJson());
-    expect((a.engelli, a.engelDers, a.titresim, a.acik), ({'com.instagram.android': 'Instagram'}, true, false, false));
+    expect(a.engelli, {'com.instagram.android': 'Instagram'});
+    expect((a.engelDers, a.titresim, a.acik), (true, false, false));
   });
 
   test('susturma, uyku ve gece: nöbet yok', () {

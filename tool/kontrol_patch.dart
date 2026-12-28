@@ -102,6 +102,7 @@ object KocumKontrol {
             m.cancel(pi)
             return
         }
+        depo(c).edit().putLong("kurulan", z).apply()
         try {
             if (KocumAlarmlar.tamZaman(c)) m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, z, pi)
             else m.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, z, pi)
@@ -120,7 +121,7 @@ object KocumKontrol {
         val z = sonraki(c)
         if (z <= 0L) return
         val simdi = System.currentTimeMillis()
-        Log.i(ETIKET, "vakit gecikme_sn=" + ((simdi - z) / 1000))
+        Log.i(ETIKET, "vakit gecikme_sn=" + ((simdi - depo(c).getLong("kurulan", simdi)) / 1000))
         alarm(c, simdi + YEDEK_MS)
         val js = c.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
         val kim = ComponentName(c, KocumKontrolIsi::class.java)

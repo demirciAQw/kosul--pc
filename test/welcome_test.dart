@@ -42,6 +42,7 @@ void main() {
     await tester.tap(find.byKey(const Key('welcome-skip')));
     await _settle(tester);
     expect(find.text('ANA UYGULAMA'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('anlasma-hayir')));
     await tester.tap(find.byKey(const Key('anlasma-hayir')));
     await _settle(tester);
     await _settle(tester);

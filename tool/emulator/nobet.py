@@ -54,7 +54,7 @@ def main(apk):
     gecti = bul('Koçunla anlaş', 1) is None
     sonuc('telefon sallanınca anlaşıldı', gecti)
     if not gecti:
-        dokun('dokunarak onayla')
+        dokun('Dokunarak onayla')
     dokun('^Allow$|^İzin ver$', 25)
     time.sleep(4)
     resim('nobet-izinleri')

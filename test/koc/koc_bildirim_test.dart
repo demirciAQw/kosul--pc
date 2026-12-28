@@ -372,7 +372,8 @@ void main() {
       expect((await KocMesajGirdiOkuyucu(bos, KocBildirimDeposu(bos)).oku(simdi: _simdi, ayar: const KocMesajAyarlari())).sonTemas, isNull);
     });
 
-    Future<List<KocOlay>> olaylar(AppDatabase d, DateTime t) async => (await KocMesajGirdiOkuyucu(d, KocBildirimDeposu(d)).oku(simdi: t, ayar: const KocMesajAyarlari())).olaylar;
+    Future<List<KocOlay>> olaylar(AppDatabase d, DateTime t, {bool kontrol = false}) async =>
+        (await KocMesajGirdiOkuyucu(d, KocBildirimDeposu(d)).oku(simdi: t, ayar: KocMesajAyarlari(kontrol: kontrol))).olaylar;
 
     Future<void> kalem(AppDatabase d, String id, String tur, String baslik, int bas, int bit) => d.into(d.takvimKalemleri).insert(
         TakvimKalemleriCompanion.insert(id: id, tur: tur, baslik: baslik, gunler: 127, baslangicDk: bas, bitisDk: bit, createdAt: _simdi, updatedAt: _simdi));
@@ -387,6 +388,10 @@ void main() {
       expect([for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first.difference(DateTime(2026, 11, 30, 15)).inMinutes, inInclusiveRange(0, 9));
       expect([for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.metin].first, allOf(contains('Matematik'), contains('Fizik'), contains('Kimya')));
       expect([for (final o in l) if (o.sablon == MesajSablonu.calismaSonrasi) (o.zaman, o.anahtar)].first, (DateTime(2026, 11, 30, 20, 2), 'calisma:etut:e:2026-11-30'));
+      // Kontrol açıkken o anı koç yazar; hazır bildirim yedek olarak on dakika arkadadır.
+      final y = await olaylar(d, _simdi, kontrol: true);
+      expect([for (final o in y) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first, DateTime(2026, 11, 30, 15, 20));
+      expect([for (final o in y) if (o.sablon == MesajSablonu.calismaSonrasi) o.zaman].first, DateTime(2026, 11, 30, 20, 12));
       await d.into(d.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(id: 'o', tarih: DateTime(2026, 11, 30, 12), ders: 'Fizik', konu: 'Optik', createdAt: _simdi, updatedAt: _simdi));
       expect([for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o.zaman.day].first, 1, reason: 'yazıldı, bugün sorulmaz');
     });
