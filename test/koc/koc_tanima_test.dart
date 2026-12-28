@@ -190,7 +190,7 @@ void main() {
   });
 
   group('ekranlar', () {
-    Future<(AppDatabase, ProviderContainer, Directory)> kur(WidgetTester t, Widget w) async {
+    Future<(AppDatabase, ProviderContainer, Directory)> kur(WidgetTester t, Widget w, {Future<void> Function(AppDatabase, Directory)? once}) async {
       final db = AppDatabase(NativeDatabase.memory());
       final klasor = (await t.runAsync(() => Directory.systemTemp.createTemp('koc_dosyalar')))!;
       final c = ProviderContainer(overrides: [
@@ -209,6 +209,8 @@ void main() {
           await klasor.delete(recursive: true);
         });
       });
+      // Veri ekran açılmadan yazılır: açık akışlarla aynı anda yazmak sahte saatte kilitlenir.
+      if (once != null) await t.runAsync(() => once(db, klasor));
       await t.pumpWidget(UncontrolledProviderScope(container: c, child: MaterialApp(home: w)));
       return (db, c, klasor);
     }
@@ -221,8 +223,7 @@ void main() {
     }
 
     testWidgets('Koçun dosyaları: görevler, tablolar, anlaşma ve dosyalar; görev kapanır', (t) async {
-      final (db, _, klasor) = await kur(t, const KocDosyalarScreen());
-      await t.runAsync(() async {
+      final (db, _, _) = await kur(t, const KocDosyalarScreen(), once: (db, klasor) async {
         await File('${klasor.path}/not.txt').writeAsString('uydurma');
         await db.into(db.kocDosyalar).insert(KocDosyalarCompanion.insert(yol: 'not.txt', ad: 'Notlar.txt', tur: 'metin', boyut: 7, createdAt: 1));
         await KocDosyaDeposu(db).rafaKoy('not.txt', boyut: 7);
