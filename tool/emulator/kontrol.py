@@ -184,7 +184,7 @@ def kontrol2(apk):
     adb('wait-for-device')
     time.sleep(20)
     sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
-    sonuc('yeniden başlayınca kontrol yeniden kuruldu', 'kocum.kontrol.VAKIT' in sh(f'dumpsys alarm | grep -A3 "{P}"'))
+    sonuc('yeniden başlayınca kontrol yeniden kuruldu', 'kocum.kontrol.VAKIT' in sh('dumpsys alarm'))
     donus('telefon yeniden başladıktan sonra', 9)
     donus('ağ yok', 13, lambda: sh('cmd connectivity airplane-mode enable'), hazir_metin=True, sinir=200)
     cokme()
@@ -204,7 +204,8 @@ def seyrek(apk):
 
 def titresim():
     x = sh('dumpsys vibrator_manager')
-    m = re.search(r'mCurrentVibration:(.*?)(\n\s*\n|mNextVibration|$)', x, re.S) or re.search(r'CurrentVibration:(.*?)\n', x)
+    # Biçim sürüme göre değişir: süren titreşim "status: running" ya da "current vibration" bölümünde uygulamanın adıyla durur.
+    m = re.search(r'(?i)current ?vibration:?(.*?)(\n\s*\n|\n\s*(?:mNextVibration|NextVibration|next vibration|Recent|mPrevious)|$)', x, re.S)
     s = m[1] if m else ''
     return ('null' not in s[:40] and P in s), s.strip()[:300]
 
@@ -240,6 +241,8 @@ def engel(apk):
     t = threading.Thread(target=salla)
     t.start()
     ornek = [titresim() for _ in range(4)]
+    ham = sh('dumpsys vibrator_manager')
+    print('TİTREŞİM HAM', [l.strip()[:300] for l in ham.splitlines() if P in l or 'urrent' in l or 'unning' in l][:12])
     resim('el-sallanirken')
     gitti, _ = bekle(lambda: bul('Koçunla anlaş', 0) is None, 20)
     sallaniyor.clear()
@@ -324,6 +327,10 @@ def engel(apk):
     chrome()
     ok, _ = bekle(lambda: 'KocumNobetEkrani' in onde(), 10)
     sonuc('cumartesi 09:00: kapatıldı', bool(ok), onde())
+    if not ok:
+        print('NEDEN', sh('date').strip(), sh(f'dumpsys activity services {P} | grep "ServiceRecord\|isForeground"'), sh('dumpsys audio | grep -i "mode owner\|mMode\|Audio mode" | head -4'), sh('logcat -d | grep -i "kocum" | tail -25'))
+        ok, s_ = bekle(lambda: 'KocumNobetEkrani' in onde(), 60)
+        print('SONRA', bool(ok), s_, onde())
     tarih(4, 12, 0, 5)
     time.sleep(5)
     sh('input keyevent KEYCODE_HOME')
