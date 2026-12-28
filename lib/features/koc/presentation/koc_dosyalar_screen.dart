@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../app/routes.dart';
 import '../../../core/di/core_providers.dart';
 import '../../../core/utils/alt_bosluk.dart';
+import '../../../core/utils/sayfayi_kapat.dart';
 import '../../nobet/domain/anlasma.dart';
 import '../../nobet/nobet_providers.dart' show anlasmaDeposuProvider, anlasmalarProvider, nobetAyariProvider;
 import '../../saglik/domain/saglik.dart' show saglikGunAdi;
@@ -439,7 +440,7 @@ class _SatirFormuState extends ConsumerState<_SatirFormu> {
       } else {
         await ref.read(kocFormKaydiProvider).tablo(widget.tablo, _gun, _degerler, etiketler: etiketleriTemizle(_etiket.text.split(',')), id: widget.satir?.id);
       }
-      if (mounted) Navigator.pop(context);
+      if (mounted) sayfayiKapat(context);
     } on ArgumentError catch (e) {
       setState(() => _hata = '${e.message}');
     }
@@ -448,7 +449,7 @@ class _SatirFormuState extends ConsumerState<_SatirFormu> {
   Future<void> _sil() async {
     final okul = _okulId;
     okul != null ? await ref.read(kocCizelgeDeposuProvider).okulSil(okul) : await ref.read(kocTabloDeposuProvider).satirSil(widget.satir!.id);
-    if (mounted) Navigator.pop(context);
+    if (mounted) sayfayiKapat(context);
   }
 
   @override

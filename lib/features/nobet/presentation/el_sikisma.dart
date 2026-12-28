@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../app/router.dart';
+import '../../../app/routes.dart';
+import '../../../core/utils/sayfayi_kapat.dart';
 import '../domain/anlasma.dart';
 import '../nobet_providers.dart';
 import '../nobet_servisi.dart';
@@ -74,10 +79,9 @@ Future<void> elSikismaAc(BuildContext context, WidgetRef ref, Anlasma a) {
         child: ElSikisma(
           metin: a.metin,
           kabul: () async {
-            final n = Navigator.of(c);
             await depo.elSikis(a.id);
             await Future<void>.delayed(const Duration(milliseconds: 600));
-            if (n.mounted) n.pop();
+            if (c.mounted) sayfayiKapat(c);
           },
         ),
       ),
@@ -119,9 +123,15 @@ class IlkAnlasmaSayfasi extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     Future<void> cevap(bool kabul) async {
+      final anlasma = ref.read(ilkAnlasmaProvider.notifier);
+      // Nöbetin izinlerini yalnız öğrenci verebilir: eksikse o sayfa açılır.
+      final izinler = kabul && ref.read(nobetAktifProvider) ? (servis: ref.read(nobetServisiProvider), router: ref.read(routerProvider)) : null;
       if (kabul) await Future<void>.delayed(const Duration(milliseconds: 600));
-      await ref.read(ilkAnlasmaProvider.notifier).cevapla(kabul);
+      await anlasma.cevapla(kabul);
       sonra?.call();
+      if (izinler == null) return;
+      final d = await izinler.servis.durum();
+      if (!d.kullanim || !d.ustte) unawaited(izinler.router.push(AppRoutes.nobet));
     }
 
     return SingleChildScrollView(

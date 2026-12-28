@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../app/routes.dart';
 import '../../../core/utils/alt_bosluk.dart';
+import '../../../core/utils/sayfayi_kapat.dart';
 import '../domain/koc_istek.dart';
 import '../domain/koc_sorular.dart';
 import '../koc_providers.dart';
@@ -152,7 +153,7 @@ Future<void> kocSoruyuAc(BuildContext context, KocSoru soru) async {
     useSafeArea: true,
     builder: (c) => Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 12, 16 + altBosluk(c)),
-      child: KocSoruyor(soru: s, kapat: () => Navigator.of(c).pop()),
+      child: KocSoruyor(soru: s, kapat: () => sayfayiKapat(c)),
     ),
   );
 }

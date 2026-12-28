@@ -9,7 +9,7 @@
 ///
 /// Servis öldürülürse 15 dakikada bir kurulan alarm onu geri getirir; telefon yeniden başlayınca
 /// liste yeniden kurulur. Hangi uygulamanın açık olduğu kullanım erişimi iznine bağlıdır; izin yoksa
-/// Koçum dışındaki her kullanımda uyarır.
+/// flaş ve tam sayfa çalışmaz, yalnız bildirim gelir.
 ///
 /// El sıkışma: ivmeölçer bir buçuk saniyede üç sert hareket görünce `salla` çağrısı true döner.
 ///
@@ -250,7 +250,7 @@ object KocumNobet {
 class KocumNobetAlici : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         when (i.action) {
-            KocumNobet.ARA -> KocumNobet.ara(c, System.currentTimeMillis() + KocumNobet.ARA_MS)
+            KocumNobet.ARA -> KocumNobet.ara(c, maxOf(KocumNobet.araBitis(c), System.currentTimeMillis() + KocumNobet.ARA_MS))
             KocumNobet.BUGUN -> KocumNobet.ara(c, KocumAlarmlar.geceYarisi())
             else -> {
                 KocumNobet.kur(c)
@@ -335,7 +335,13 @@ class KocumNobetServisi : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        onPlan()
+        try {
+            onPlan()
+        } catch (t: Throwable) {
+            // Android arka planda izin vermedi: 15 dakikalık alarm yeniden dener.
+            stopSelf()
+            return START_NOT_STICKY
+        }
         intent?.getStringExtra("dene")?.let {
             deneAyar = JSONObject(it)
             deneBitis = System.currentTimeMillis() + DENE_MS
@@ -414,7 +420,7 @@ class KocumNobetServisi : Service() {
     /// Kullanım kaydından öndeki uygulama. Yalnız son okumadan bu yana olanlara bakılır.
     private fun ondekiUygulama(): String? {
         val simdi = System.currentTimeMillis()
-        val bas = if (okunan == 0L) simdi - 60 * 60 * 1000L else okunan - 1000L
+        val bas = if (okunan == 0L) simdi - 6 * 60 * 60 * 1000L else okunan - 1000L
         val olaylar = (getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager).queryEvents(bas, simdi)
         val e = UsageEvents.Event()
         while (olaylar.hasNextEvent()) {
@@ -433,8 +439,9 @@ class KocumNobetServisi : Service() {
         if ((getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode != AudioManager.MODE_NORMAL) return false
         if (KocumAlarmServisi.canli != null) return false
         if (kocumOnde()) return false
+        // İzin yoksa hangi uygulama olduğu bilinmez: uyar() o zaman yalnız bildirim gönderir.
         if (!KocumNobet.kullanimIzni(this)) return true
-        val p = ondekiUygulama() ?: return true
+        val p = ondekiUygulama() ?: return false
         return !serbest.contains(p)
     }
 
@@ -464,10 +471,18 @@ class KocumNobetServisi : Service() {
         return true
     }
 
+    /// "10 dakika ara" düğmesi bir yerde görünebiliyor mu. Görünmüyorsa flaş da yanmaz.
+    private fun bildirimGorunur(): Boolean {
+        val m = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 24 && !m.areNotificationsEnabled()) return false
+        return Build.VERSION.SDK_INT < 26 || m.getNotificationChannel(KocumNobet.KANAL)?.importance != NotificationManager.IMPORTANCE_NONE
+    }
+
     private fun uyar(p: JSONObject, ayar: JSONObject) {
         uyariyor = true
         val simdi = System.currentTimeMillis()
-        if (ayar.optBoolean("flas", true) && !flasDonuyor) {
+        val tam = simdi < deneBitis || KocumNobet.kullanimIzni(this)
+        if (tam && ayar.optBoolean("flas", true) && !flasDonuyor && (bildirimGorunur() || KocumNobet.ustteIzni(this))) {
             flasId = flasId ?: KocumAlarmlar.flasKamerasi(this)
             if (flasId != null) {
                 flasDonuyor = true
@@ -492,7 +507,7 @@ class KocumNobetServisi : Service() {
             m.cancel(KocumNobet.NO_UYARI)
             m.notify(KocumNobet.NO_UYARI, b.build())
         }
-        if (simdi - sonSayfa >= SAYFA_MS && !KocumNobetEkrani.gorunur && KocumNobet.ustteIzni(this)) {
+        if (tam && simdi - sonSayfa >= SAYFA_MS && !KocumNobetEkrani.gorunur && KocumNobet.ustteIzni(this)) {
             sonSayfa = simdi
             try {
                 startActivity(ekran)

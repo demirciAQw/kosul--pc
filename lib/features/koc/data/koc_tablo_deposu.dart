@@ -105,8 +105,8 @@ class KocTabloDeposu {
   static bool yazilabilir(KocTablo t) => !const {tabloUyku, tabloOkul, tabloDyk}.contains(t.id);
 
   /// Satır yazar. [id] verilirse o satırın yalnız verilen sütunları değişir ([tamami]: hepsi yerine
-  /// geçer). Aynı günün aynı satırı ikinci kez yazılmaz.
-  Future<({String id, bool yeni})> satirYaz(KocTablo t, {String? id, required String gun, required Map<String, String> degerler, List<String>? etiketler, String kaynak = 'ogrenci_dedi', String? mesajId, bool tamami = false}) =>
+  /// geçer). Koç aynı mesajdan aynı satırı ikinci kez yazamaz; [tekrarsiz]: o günün aynı satırı hiç yinelenmez.
+  Future<({String id, bool yeni})> satirYaz(KocTablo t, {String? id, required String gun, required Map<String, String> degerler, List<String>? etiketler, String kaynak = 'ogrenci_dedi', String? mesajId, bool tamami = false, bool tekrarsiz = false}) =>
       _db.transaction(() async {
         if (!yazilabilir(t)) throw ArgumentError('"${t.ad}" tablosu kendi kayıtlarından dolar.');
         final simdi = _clock();
@@ -118,12 +118,14 @@ class KocTabloDeposu {
             degerler: Value(jsonEncode({if (!tamami) ..._harita(eski.degerler), ...degerler})),
             etiketler: etiketler == null ? const Value.absent() : Value(jsonEncode(etiketler)),
             kaynak: Value(kaynak),
+            mesajId: mesajId == null ? const Value.absent() : Value(mesajId),
             updatedAt: Value(simdi),
           ));
           return (id: id, yeni: false);
         }
         if (degerler.isEmpty) throw ArgumentError('Satırda en az bir değer olmalı.');
         for (final r in await (_db.select(_db.kocTabloSatirlari)..where((x) => x.tabloId.equals(t.id) & x.gun.equals(gun))).get()) {
+          if (!tekrarsiz && (mesajId == null || r.mesajId != mesajId)) continue;
           final m = _harita(r.degerler);
           if (m.length == degerler.length && m.entries.every((e) => normalizeTr(degerler[e.key] ?? '') == normalizeTr(e.value))) return (id: r.id, yeni: false);
         }
@@ -256,10 +258,11 @@ class KocTabloDeposu {
     ]);
   }
 
-  /// Dizin ve ekran için: açık tablolar, satır sayısı ve son günü. Hazır tabloların sayısı yazılmaz.
+  /// Koça giden dizin: açık tablolar, satır sayısı ve son günü. Koçtan gizlenen mesajın satırı sayılmaz.
+  /// Hazır tabloların sayısı yazılmaz.
   Future<List<({KocTablo tablo, int adet, String? son})>> dizin() async {
     final sayi = {
-      for (final r in await _db.customSelect('SELECT tablo_id, COUNT(*) AS n, MAX(gun) AS son FROM koc_tablo_satirlari GROUP BY tablo_id').get())
+      for (final r in await _db.customSelect("SELECT tablo_id, COUNT(*) AS n, MAX(gun) AS son FROM koc_tablo_satirlari WHERE mesaj_id IS NULL OR mesaj_id NOT IN (SELECT satir_id FROM koc_gizli WHERE tablo = 'koc_sohbet') GROUP BY tablo_id").get())
         r.read<String>('tablo_id'): (r.read<int>('n'), r.readNullable<String>('son')),
     };
     return [for (final t in await hepsi()) if (!t.arsiv) (tablo: t, adet: sayi[t.id]?.$1 ?? 0, son: sayi[t.id]?.$2)];

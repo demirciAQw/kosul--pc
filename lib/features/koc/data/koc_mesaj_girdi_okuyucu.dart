@@ -4,7 +4,6 @@ import '../../../core/database/app_database.dart';
 import '../../takvim/data/oturum_plani_deposu.dart';
 import '../../takvim/data/takvim_deposu.dart';
 import '../../takvim/domain/calisma_saatleri.dart';
-import '../../takvim/domain/takvim.dart';
 import '../domain/koc_mesaj_ayarlari.dart';
 import '../domain/koc_mesaj_kurallari.dart';
 import '../domain/koc_gunluk_sorular.dart';
