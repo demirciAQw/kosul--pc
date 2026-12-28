@@ -57,6 +57,11 @@ def main(apk):
         dokun('dokunarak onayla')
     dokun('^Allow$|^İzin ver$', 25)
     time.sleep(4)
+    resim('nobet-izinleri')
+    izinler = bul('Senin vereceğin izinler', 8, kaydir=1) is not None
+    sonuc('anlaşınca eksik izinler için nöbet ekranı açılıyor', izinler)
+    if izinler:
+        sh('input keyevent KEYCODE_BACK')
     ac()
     resim('bugun-soru')
     sonuc('koç açılışta uykuyu soruyor', bul('uyudun|uyku', 10) is not None, str([t[:80] for t, _ in ekran()][:12]))
