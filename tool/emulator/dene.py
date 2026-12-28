@@ -137,6 +137,8 @@ def ac():
 def hosgeldin():
     if not dokun('Geç', 40):
         dokun('Başla', 5)
+    # 10.7.0'dan beri son sayfa el sıkışmadır; bu denemede nöbet kapalı kalır.
+    dokun('^Şimdi değil$', 4)
     time.sleep(3)
 
 
@@ -393,16 +395,18 @@ def yeni(apk):
         acilis('yeni')
 
 
-adb('wait-for-device')
-adb('root')
-time.sleep(3)
-adb('wait-for-device')
-sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0')
-# Rapor gece verilmez: saat gündüze alınır.
-sh('settings put global hide_error_dialogs 1; settings put global auto_time 0; settings put system screen_off_timeout 600000; setprop persist.sys.timezone Europe/Istanbul; date 122809002026.00')
-print('SAAT', sh('date'))
-if not KISA:
-    eski(sys.argv[1])
-yeni(sys.argv[2])
-print('SONUC: HATALAR', hatalar)
-sys.exit(1 if hatalar else 0)
+
+if __name__ == '__main__':
+    adb('wait-for-device')
+    adb('root')
+    time.sleep(3)
+    adb('wait-for-device')
+    sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0')
+    # Rapor gece verilmez: saat gündüze alınır.
+    sh('settings put global hide_error_dialogs 1; settings put global auto_time 0; settings put system screen_off_timeout 600000; setprop persist.sys.timezone Europe/Istanbul; date 122809002026.00')
+    print('SAAT', sh('date'))
+    if not KISA:
+        eski(sys.argv[1])
+    yeni(sys.argv[2])
+    print('SONUC: HATALAR', hatalar)
+    sys.exit(1 if hatalar else 0)

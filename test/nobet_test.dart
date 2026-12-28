@@ -66,7 +66,8 @@ void main() {
 
   test('ayar: yazılıp okunur; bozuksa kapalı', () {
     final a = NobetAyari.coz(const NobetAyari(acik: true, flas: false, izinli: {'com.x': 'X'}).toJson());
-    expect((a.acik, a.flas, a.calisma, a.izinli), (true, false, true, {'com.x': 'X'}));
+    expect((a.acik, a.flas, a.calisma), (true, false, true));
+    expect(a.izinli, {'com.x': 'X'});
     expect(NobetAyari.coz('bozuk').acik, isFalse);
     expect(NobetAyari.coz(null).acik, isFalse);
   });

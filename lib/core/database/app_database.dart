@@ -378,7 +378,6 @@ class AppDatabase extends _$AppDatabase {
             if (!await _hasColumn('saglik_gunluk', 'uyku_verim')) await m.addColumn(saglikGunluk, saglikGunluk.uykuVerim);
             if (!await _hasColumn('okulda_islenen', 'yer')) await m.addColumn(okuldaIslenen, okuldaIslenen.yer);
             if (!await _hasColumn('koc_dosyalar', 'rafta')) await m.addColumn(kocDosyalar, kocDosyalar.rafta);
-            if (!await _hasColumn('koc_dosyalar', 'aciklama')) await m.addColumn(kocDosyalar, kocDosyalar.aciklama);
           }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);

@@ -330,7 +330,7 @@ void main() {
           await d.customStatement('DROP TRIGGER IF EXISTS "$n"');
         }
       }
-      for (final (t, c) in [('saglik_gunluk', 'uyku_verim'), ('okulda_islenen', 'yer'), ('koc_dosyalar', 'rafta'), ('koc_dosyalar', 'aciklama')]) {
+      for (final (t, c) in [('saglik_gunluk', 'uyku_verim'), ('okulda_islenen', 'yer'), ('koc_dosyalar', 'rafta')]) {
         await d.customStatement('ALTER TABLE $t DROP COLUMN $c');
       }
       for (final t in ['koc_gorevler', 'koc_tablolar', 'koc_tablo_satirlari', 'koc_anlasmalar']) {
@@ -347,12 +347,13 @@ void main() {
       final o = await d.select(d.okuldaIslenen).getSingle();
       expect((o.konu, o.yer), ('Optik', 'okul'));
       final f = await d.select(d.kocDosyalar).getSingle();
-      expect((f.ad, f.rafta, f.aciklama), ('a.pdf', false, ''));
+      expect((f.ad, f.rafta), ('a.pdf', false));
       expect((await d.select(d.kocTakipler).getSingle()).durum, 'gecti');
       expect(await _names(d, 'index'), contains('ix_koc_tablo_satiri'));
       await d.into(d.kocTablolar).insert(KocTablolarCompanion.insert(id: 'k', ad: 'Su', sutunlar: '[]', createdAt: _t, updatedAt: _t));
       await d.into(d.kocGorevler).insert(KocGorevlerCompanion.insert(id: 'r', baslik: 'x', createdAt: _t, updatedAt: _t));
       await d.into(d.kocTabloSatirlari).insert(KocTabloSatirlariCompanion.insert(id: 's', tabloId: 'k', gun: '2026-11-30', createdAt: _t, updatedAt: _t));
+      await d.into(d.kocAnlasmalar).insert(KocAnlasmalarCompanion.insert(id: 'a', metin: 'x', createdAt: _t, updatedAt: _t));
       expect({for (final r in await d.customSelect('SELECT DISTINCT tablo FROM degisiklikler').get()) r.read<String>('tablo')}, containsAll(['koc_tablolar', 'koc_gorevler', 'koc_tablo_satirlari', 'koc_anlasmalar']));
     });
 

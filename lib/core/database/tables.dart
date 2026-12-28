@@ -1459,9 +1459,8 @@ class KocDosyalar extends Table {
   IntColumn get boyut => integer()();
   IntColumn get createdAt => integer()();
 
-  /// Şema 35: öğrenci dosyayı "Koçun dosyaları"na kendisi koydu; [aciklama] onun notu.
+  /// Şema 35: öğrenci dosyayı "Koçun dosyaları"na kendisi koydu.
   BoolColumn get rafta => boolean().withDefault(const Constant(false))();
-  TextColumn get aciklama => text().withDefault(const Constant(''))();
 
   @override
   Set<Column> get primaryKey => {yol};
