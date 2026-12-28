@@ -99,8 +99,8 @@ class _KocScreenState extends ConsumerState<KocScreen> {
       try {
         // Bildirim ana kanala düşer: başka sohbet açık kalmışsa oraya geçilir.
         ref.read(kocAktifKanalProvider.notifier).sec(anaKanal);
-        await ref.read(kocBildirimServisiProvider).dokunuldu(id);
-        // Günlük sorunun bildirimi: formu hemen açılır.
+        // Günlük sorunun bildirimi: formu hemen açılır. Koçun kendi mesajında açılmaz: mesajı örter.
+        if (!await ref.read(kocBildirimServisiProvider).dokunuldu(id)) return;
         final s = await ref.read(kocSoruServisiProvider).izle().first;
         if (s != null && s.olay.form && mounted) await kocFormuAc(context, s);
       } catch (_) {}

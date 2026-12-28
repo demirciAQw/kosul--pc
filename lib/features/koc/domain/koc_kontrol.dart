@@ -258,7 +258,7 @@ DateTime? sonrakiKontrol({
     ]..sort();
     for (final t in anlar) {
       // Az önce çalışan kontrol kendi anını yeniden kurmasın.
-      if (t.difference(bas) > const Duration(minutes: 1) && !kontrolSessiz(t, takvim, ayar)) return t;
+      if (t.difference(bas) > const Duration(seconds: 5) && !kontrolSessiz(t, takvim, ayar)) return t;
     }
   }
   return bas.add(const Duration(days: 1));

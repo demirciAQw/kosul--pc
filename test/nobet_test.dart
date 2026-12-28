@@ -94,10 +94,14 @@ void main() {
     });
 
     test('bu saatlerde nöbet uyarmaz; ödev nöbeti ve kararlaştırılan saat uyarmayı sürdürür', () {
-      final l = p(secili.copyWith(acik: true), _s(0, 6), isler: [_odev('a', _s(1, 0))], planlar: const [OturumPlani(id: 'p', gun: '2026-11-30', baslangicDk: 1290, bitisDk: 1320, ne: 'Test')]);
+      const t = [
+        TakvimKalemi(id: '1', tur: TakvimTuru.ders, baslik: 'Dersler', gunler: haftaIci, baslangicDk: 9 * 60, bitisDk: 13 * 60 + 25),
+        TakvimKalemi(id: '5', tur: TakvimTuru.etut, baslik: 'Akşam etüdü', gunler: haftaIci, baslangicDk: 19 * 60, bitisDk: 20 * 60),
+        TakvimKalemi(id: '6', tur: TakvimTuru.uyku, baslik: 'Uyku', gunler: herGun, baslangicDk: 23 * 60, bitisDk: 8 * 60 + 15),
+      ];
+      final l = p(secili.copyWith(acik: true), _s(0, 6), t: t, isler: [_odev('a', _s(1, 0))], planlar: const [OturumPlani(id: 'p', gun: '2026-11-30', baslangicDk: 1290, bitisDk: 1320, ne: 'Test')]);
       expect([for (final x in l) (x.bas, x.uyar, x.engel)], [
         (_s(0, 9), false, true),
-        (_s(0, 12, 45), false, true),
         (_s(0, 14, 25), true, false),
         (_s(0, 19), false, true),
         (_s(0, 20), true, false),
@@ -105,7 +109,7 @@ void main() {
         (_s(0, 22), true, false),
       ]);
       // Uygulama seçilmese de derste ve etütte sessizdir.
-      final bos = p(const NobetAyari(acik: true), _s(0, 6), isler: [_odev('a', _s(1, 0))]);
+      final bos = p(const NobetAyari(acik: true), _s(0, 6), t: t, isler: [_odev('a', _s(1, 0))]);
       expect(aralik(bos), [(_s(0, 14, 25), _s(0, 19)), (_s(0, 20), _s(0, 23))]);
     });
 
