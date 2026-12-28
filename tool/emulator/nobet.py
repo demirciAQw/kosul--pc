@@ -95,7 +95,6 @@ def main(apk):
     sh(f'am force-stop {P}')
 
     # --- Nöbet ---
-    sh(f'appops set {P} GET_USAGE_STATS allow; appops set {P} SYSTEM_ALERT_WINDOW allow')
     ac()
     dokun('^Ayarlar')
     sonuc('telefon nöbeti ekranı açılıyor', dokun('^Telefon nöbeti', 5, kaydir=3))
@@ -122,6 +121,13 @@ def main(apk):
     time.sleep(8)
     sonuc('Koçum açıkken uyarmıyor', not uyari() and not flas_acik()[0])
 
+    # İzinsiz: yalnız bildirim; flaş ve tam sayfa yok.
+    sh('monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1')
+    time.sleep(14)
+    f, ham = flas_acik()
+    sonuc('izinler yokken yalnız bildirim geliyor', uyari() and not f and 'KocumNobetEkrani' not in onde(), f'bildirim={uyari()} flaş={f} önde={onde()}')
+    resim('izinsiz-bildirim')
+    sh(f'appops set {P} GET_USAGE_STATS allow; appops set {P} SYSTEM_ALERT_WINDOW allow')
     # Uygulama kapalı (geri tuşuyla değil, son uygulamalardan atılmış gibi) ve başka uygulama açık.
     sh('input keyevent KEYCODE_HOME')
     sh('am kill ' + P)
@@ -187,11 +193,16 @@ def main(apk):
 
     # Ödev işaretlenince biter.
     ac()
-    for _ in range(4):
-        if bul('Fizik testi', 2):
+    k = []
+    for _ in range(6):
+        k = d.kutular()
+        if k:
             break
-        sh('input swipe 540 1500 540 700 300')
+        sh('input swipe 540 1500 540 900 300')
+        time.sleep(1)
+    time.sleep(1)
     k = d.kutular()
+    resim('odev-listede')
     print('KUTULAR', k)
     if k:
         x1, y1, x2, y2 = k[-1]
