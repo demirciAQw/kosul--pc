@@ -363,6 +363,66 @@ def engel(apk):
     cokme()
 
 
+def yeniden_baslat():
+    """Android'i saat ayarlıyken yeniden başlatır: kullanım kaydı günlerce ileri atlanmış saatle bozulmasın."""
+    sh('setprop sys.boot_completed 0; stop; sleep 3; start')
+    bekle(lambda: sh('getprop sys.boot_completed').strip() == '1', 180)
+    time.sleep(15)
+    sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME')
+    print('SAAT', sh('date').strip())
+
+
+def haftasonu(apk):
+    """Cumartesi sabahı odak modu; 12:00 kendiliğinden geçilir. Pazar: kararlaştırılan saatte nöbet titreşimi."""
+    tarih(4, 8, 50)
+    yeniden_baslat()
+    basla(apk)
+    d.hosgeldin()
+    time.sleep(3)
+    sh(f'am force-stop {P}')
+    ayar_yaz({'acik': False, 'engelli': {C: 'Chrome'}})
+    ac()
+    at()
+    sh('logcat -c')
+    kac = 0
+    for i in range(6):
+        chrome()
+        ok, _ = bekle(lambda: 'KocumNobetEkrani' in onde(), 10)
+        kac += bool(ok)
+        sh('input keyevent KEYCODE_HOME')
+        time.sleep(1)
+    ms = [int(x) for x in re.findall(r'cikarildi com.android.chrome ms=(\d+)', sh('logcat -d -s KocumNobet:I'))]
+    sonuc('cumartesi sabahı 6 açılışta 6 kez kapatıldı', kac == 6, f'{kac}/6, ms {ms}')
+    tarih(4, 11, 59, 40)
+    time.sleep(3)
+    chrome()
+    ok, _ = bekle(lambda: 'KocumNobetEkrani' in onde(), 10)
+    sonuc('11:59: hâlâ kapatılıyor', bool(ok), sh('date +%H:%M:%S').strip())
+    bekle(lambda: sh('date +%H').strip() == '12', 30)
+    time.sleep(3)
+    sh('input keyevent KEYCODE_HOME')
+    chrome()
+    time.sleep(8)
+    sonuc('12:00 geçince açılıyor', 'chrome' in onde(), onde() + ' ' + sh('date +%H:%M:%S').strip())
+
+    sh(f'am force-stop {P}')
+    tarih(5, 17, 30)
+    yeniden_baslat()
+    print(sql("INSERT INTO oturum_planlari (id, gun, baslangic_dk, bitis_dk, ne, durum, kaynak, created_at, updated_at) VALUES ('emup', '2027-01-03', 1020, 1200, 'Turev testi', 'planli', 'ben', 1798500000, 1798500000)"))
+    ayar_yaz({'acik': True, 'flas': False})
+    ac()
+    at()
+    sh('dumpsys battery unplug; cmd power set-mode 1')
+    chrome()
+    time.sleep(12)
+    ornek = [titresim()[0] or time.sleep(1) or False for _ in range(12)]
+    sonuc('nöbet uyarısı kesilmeden titriyor (pil tasarrufu açık)', sum(ornek) >= 10, f'{sum(ornek)}/12')
+    sh('input keyevent KEYCODE_SLEEP')
+    time.sleep(3)
+    sonuc('ekran kapanınca titreşim durdu', not titresim()[0], titresim()[1])
+    cokme()
+
+
 C = 'com.android.chrome'
 
 
@@ -387,7 +447,7 @@ if __name__ == '__main__':
     adb('wait-for-device')
     sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 1')
     sh('settings put global hide_error_dialogs 1; settings put global auto_time 0; settings put global auto_time_zone 0; cmd time_zone_detector set_auto_detection_enabled false; settings put system screen_off_timeout 600000; cmd alarm set-timezone Europe/Istanbul; setprop persist.sys.timezone Europe/Istanbul; locksettings set-disabled true')
-    {'kontrol': kontrol, 'kontrol2': kontrol2, 'seyrek': seyrek, 'engel': engel}[sys.argv[2]](sys.argv[1])
+    {'kontrol': kontrol, 'kontrol2': kontrol2, 'seyrek': seyrek, 'engel': engel, 'haftasonu': haftasonu}[sys.argv[2]](sys.argv[1])
     if SUNUCU:
         SUNUCU.kill()
     print('SAAT DİLİMİ', sh('getprop persist.sys.timezone; date').split())
