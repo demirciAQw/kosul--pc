@@ -65,6 +65,9 @@ Future<GeriYuklemeOzeti> geriYuklemeHazirla({required File zip, required Directo
   }
 }
 
+/// Uygulanmayı bekleyen geri yükleme var mı.
+Future<bool> geriYuklemeBekliyor(Directory belgeler) => File(p.join(belgeler.path, geriYukleKlasoru, _hazirIsareti)).exists();
+
 /// Açılışta, veritabanı açılmadan çağrılır. Bekleyen geri yükleme varsa uygular; uyguladıysa
 /// true. Hata olursa eski veritabanı yerinde kalır (yarım iş geri sarılır).
 Future<bool> bekleyenGeriYuklemeyiUygula(Directory belgeler, {DateTime Function() saat = DateTime.now}) async {

@@ -64,6 +64,7 @@ import 'data/koc_araclari.dart';
 import 'data/koc_bildirim_deposu.dart';
 import 'koc_arka_plan.dart';
 import 'koc_bildirim_servisi.dart';
+import 'koc_kontrol_servisi.dart';
 import 'soru_kirpici.dart';
 import 'data/koc_mesaj_girdi_okuyucu.dart';
 import 'data/koc_gunluk_deposu.dart';
@@ -389,19 +390,23 @@ final kocGunlukSurumProvider = StreamProvider.autoDispose<int>((ref) {
 
 final kocOzetDeposuProvider = Provider((ref) => KocOzetDeposu(ref.watch(appDatabaseProvider)));
 
+/// Araçsız tek istek: sohbet özeti ve kontrol mesajı.
+final kocTekIstekProvider = Provider((ref) => ClaudeTekIstek(client: ref.watch(claudeClientProvider), anahtar: ref.watch(claudeAnahtarOkuyucuProvider)));
+
 /// Tur bittikten sonra çalışan özet ve ad bakımı (null: çalışmaz).
 final kocSohbetBakimiProvider = Provider<KocSohbetBakimi?>((ref) => KocSohbetBakimi(
       ozetler: ref.watch(kocOzetDeposuProvider),
       kanallar: ref.watch(kocKanalDeposuProvider),
-      haiku: ClaudeHaikuIstemcisi(client: ref.watch(claudeClientProvider), anahtar: ref.watch(claudeAnahtarOkuyucuProvider)),
+      haiku: ref.watch(kocTekIstekProvider),
     ));
 
 /// Uygulama açılınca ve veri değişince (yalnız Android): sorulacak bir şey varsa sorar, sonra
 /// bildirimleri, alarmları ve hatırlatmaları yeniden kurar. Her adımın hatası yutulur: planlama
-/// uygulamayı bozmaz. [sor] false: uygulama arkaya gidiyor, yeni soru sorulmaz.
-final kocYenidenPlanlaProvider = Provider<Future<void> Function({bool sor})>((ref) {
+/// uygulamayı bozmaz. [sor] false: uygulama arkaya gidiyor, yeni soru sorulmaz. [kontrolden]: kapalıyken
+/// yapılan kontrolün ardından çağrıldı.
+final kocYenidenPlanlaProvider = Provider<Future<void> Function({bool sor, bool kontrolden})>((ref) {
     final sira = IsSirasi();
-    return ({bool sor = true}) => sira.ekle(() async {
+    return ({bool sor = true, bool kontrolden = false}) => sira.ekle(() async {
       Future<void> dene(Future<void> Function() f) async {
         try {
           await f();
@@ -418,6 +423,7 @@ final kocYenidenPlanlaProvider = Provider<Future<void> Function({bool sor})>((re
       await dene(ref.read(nobetiKurProvider));
       await dene(ref.read(alarmlariKurProvider));
       await dene(ref.read(hatirlatmalariKurProvider));
+      await dene(() => ref.read(kontroluKurProvider)(acele: !kontrolden));
     });
     });
 
@@ -771,7 +777,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     ];
     final bildirimler = [
       for (final b in await ref.read(kocBildirimDeposuProvider).sonGunler(gun: 1))
-        if (b.durum == 'gonderildi' && !yazilan.contains(b.metin) && !saglikTurevSablonlari.contains(b.sablon) && !b.zaman.isAfter(simdi) && !gizli.gizliMi('koc_sohbet', 'b-${b.id}'))
+        if (b.durum == 'gonderildi' && !b.kayit.kontrolMu && !yazilan.contains(b.metin) && !saglikTurevSablonlari.contains(b.sablon) && !b.zaman.isAfter(simdi) && !gizli.gizliMi('koc_sohbet', 'b-${b.id}'))
           SonBildirim(zaman: b.zaman, metin: sabitSablonMetni(b.sablon) ?? b.metin, cevaplandi: b.cevaplandi != null),
     ];
     return [oburSohbetMetni(obur, simdi), sonBildirimMetni(bildirimler.length > 3 ? bildirimler.sublist(bildirimler.length - 3) : bildirimler)]

@@ -23,6 +23,7 @@ import 'cevap_servisi_patch.dart';
 import 'ekran_suresi_patch.dart';
 import 'gece_patch.dart';
 import 'health_patch.dart';
+import 'kontrol_patch.dart';
 import 'lint_patch.dart';
 import 'main_activity_patch.dart';
 import 'network_patch.dart';
@@ -61,6 +62,7 @@ void main() {
   _patchCevapServisi();
   _patchAlarm();
   _patchNobet();
+  _patchKontrol();
   _patchPdf();
   _patchHealth(kts, groovy, manifest);
   _patchR8(kts, groovy);
@@ -181,6 +183,18 @@ void _patchNobet() {
   activity.writeAsStringSync(patchNobetMainActivity(activity.readAsStringSync()));
 }
 
+/// Uygulama kapalıyken kontrol (tool/kontrol_patch.dart). _patchAlarm ve _patchNobet'ten SONRA.
+void _patchKontrol() {
+  final activity = _mainActivity();
+  final pkg = activity == null ? null : packageOf(activity.readAsStringSync());
+  if (activity == null || pkg == null) {
+    stderr.writeln('Uyarı: MainActivity.kt bulunamadı; kapalıyken kontrol eklenmedi.');
+    return;
+  }
+  File('${activity.parent.path}/KocumKontrol.kt').writeAsStringSync(kontrolKotlin(pkg));
+  activity.writeAsStringSync(patchKontrolMainActivity(activity.readAsStringSync()));
+}
+
 /// PDF sayfasını resme çeviren kanal. _patchMainActivityBase'den SONRA.
 void _patchPdf() {
   final activity = _mainActivity();
@@ -297,6 +311,8 @@ void _patchManifest(File file) {
   s = patchAlarmManifest(s);
   // Telefon nöbeti: servis, alıcı, tam sayfa ve izinler (tool/nobet_patch.dart).
   s = patchNobetManifest(s);
+  // Uygulama kapalıyken kontrol: iş ve alıcı.
+  s = patchKontrolManifest(s);
   file.writeAsStringSync(s);
 }
 

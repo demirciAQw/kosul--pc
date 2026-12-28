@@ -89,7 +89,7 @@ void main() {
         clockProvider.overrideWithValue(() => simdi),
         kocMesajVarsayilanAcikProvider.overrideWithValue(varsayilanAcik),
         kocBildirimAktifProvider.overrideWithValue(true),
-        kocYenidenPlanlaProvider.overrideWithValue(({bool sor = true}) async => planlama++),
+        kocYenidenPlanlaProvider.overrideWithValue(({bool sor = true, bool kontrolden = false}) async => planlama++),
         apiKeyStoreProvider.overrideWithValue(FakeApiKeyStore(_key)),
         claudeClientProvider.overrideWithValue(ClaudeClient(transport: tr)),
       ];

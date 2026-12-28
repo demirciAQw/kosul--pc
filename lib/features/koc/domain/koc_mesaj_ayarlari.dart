@@ -20,6 +20,9 @@ enum MesajSikligi {
   static MesajSikligi coz(Object? a) => values.firstWhere((s) => s.anahtar == a, orElse: () => normal);
 }
 
+const varsayilanEvVaris = 30;
+const evVarisSecenekleri = [10, 20, 30, 45, 60, 90];
+
 /// Kısa kenarı 600 dp ve üstü = tablet (ilk değerlendirmede varsayılan kapalı).
 bool varsayilanAcikMi(double kisaKenarDp) => kisaKenarDp < 600;
 
@@ -40,9 +43,17 @@ class KocMesajAyarlari {
     this.sessizBit = 7 * 60,
     this.yatma,
     this.susBitis,
+    this.kontrol = true,
+    this.evVarisDk = varsayilanEvVaris,
   });
 
   final bool acik;
+
+  /// Uygulama kapalıyken düzenli kontrol (koc_kontrol.dart).
+  final bool kontrol;
+
+  /// Son dersten eve varış süresi: "okuldan geldin" mesajı bu kadar sonra yazılır.
+  final int evVarisDk;
 
   /// Günün raporu (ilk açılış ve okul dönüşü).
   final bool rapor;
@@ -66,6 +77,8 @@ class KocMesajAyarlari {
     int? sessizBit,
     int? Function()? yatma,
     DateTime? Function()? susBitis,
+    bool? kontrol,
+    int? evVarisDk,
   }) =>
       KocMesajAyarlari(
         acik: acik ?? this.acik,
@@ -75,6 +88,8 @@ class KocMesajAyarlari {
         sessizBit: sessizBit ?? this.sessizBit,
         yatma: yatma != null ? yatma() : this.yatma,
         susBitis: susBitis != null ? susBitis() : this.susBitis,
+        kontrol: kontrol ?? this.kontrol,
+        evVarisDk: evVarisDk ?? this.evVarisDk,
       );
 
   /// "3 gün sus": şimdi + 72 saat.
@@ -90,6 +105,8 @@ class KocMesajAyarlari {
         'sessiz_bit': sessizBit,
         'yatma': yatma,
         'sus_bitis': susBitis?.millisecondsSinceEpoch,
+        'kontrol': kontrol,
+        'ev_varis': evVarisDk,
       });
 
   /// Bozuk/eksik JSON varsayılana düşer. [varsayilanAcik]: kayıt yoksa ya da `acik` yoksa kullanılır.
@@ -109,6 +126,8 @@ class KocMesajAyarlari {
         sessizBit: dk(j['sessiz_bit']) ?? taban.sessizBit,
         yatma: dk(j['yatma']),
         susBitis: sus is int ? DateTime.fromMillisecondsSinceEpoch(sus) : null,
+        kontrol: j['kontrol'] != false,
+        evVarisDk: evVarisSecenekleri.contains(j['ev_varis']) ? j['ev_varis'] as int : varsayilanEvVaris,
       );
     } on FormatException {
       return taban;

@@ -213,7 +213,9 @@ class KocSoruServisi {
     // Hiçbir kayıt yokken boş rapor verilmez; gün içinde ilk kayıt girilince verilir.
     if (r.bos) return null;
     await _raporYaz(RaporKaydi(gun: gun, tur: tur));
-    await _sohbet.ekle(rol: 'koc', metin: r.metin, kaynak: kocRaporKaynagi, zaman: simdi, id: 'r-$gun-${tur.anahtar}', yoksaEkle: true);
+    // Koç okul dönüşünde zaten yazdıysa döküm yalnız Bugün'deki kartta görünür.
+    final yazdi = tur == RaporTuru.okul && (await _q("SELECT 1 FROM koc_bildirimler WHERE neden = ? AND durum = 'gonderildi' LIMIT 1", [Variable.withString('donus:$gun')])).isNotEmpty;
+    if (!yazdi) await _sohbet.ekle(rol: 'koc', metin: r.metin, kaynak: kocRaporKaynagi, zaman: simdi, id: 'r-$gun-${tur.anahtar}', yoksaEkle: true);
     return r;
   }
 

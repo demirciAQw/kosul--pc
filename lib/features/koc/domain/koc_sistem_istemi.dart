@@ -140,13 +140,18 @@ $kayitSozdizimi
 Tools only read. Call the ones you need together in one step, and only when the context does not already answer; each extra step makes the student wait.
 ''';
 
-/// İsteğin değişmeyen başı. [yonerge]: öğrencinin değiştirdiği metin (null: özgün hâli).
-String kocKurallari([String? yonerge]) => [
+/// Koçun kim olduğu ve nasıl konuştuğu: hem sohbetin hem de kontrol mesajının başı.
+String kocDavranis([String? yonerge]) => [
       _giris,
       if (yonerge == null)
         kocYonergeIngilizce
       else
         "# How this student wants you to be\nThey wrote this themselves. It decides your character, tone, length and what you focus on. The sections after it (records, tools, time, data, \"Always\") still hold as they are.\n<yonerge>\n${yonerge.trim()}\n</yonerge>",
+    ].join('\n\n');
+
+/// İsteğin değişmeyen başı. [yonerge]: öğrencinin değiştirdiği metin (null: özgün hâli).
+String kocKurallari([String? yonerge]) => [
+      kocDavranis(yonerge),
       kocTeknikKurallar,
     ].join('\n\n');
 

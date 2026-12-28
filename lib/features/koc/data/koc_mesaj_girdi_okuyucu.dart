@@ -8,6 +8,7 @@ import '../domain/koc_mesaj_ayarlari.dart';
 import '../domain/koc_mesaj_kurallari.dart';
 import '../domain/koc_gunluk_sorular.dart';
 import '../domain/koc_gorev.dart';
+import '../domain/koc_kontrol.dart';
 import '../domain/koc_sorular.dart';
 import 'koc_bildirim_deposu.dart';
 import 'koc_gorev_deposu.dart';
@@ -97,7 +98,11 @@ class KocMesajGirdiOkuyucu {
         tabloAdi: adlar,
       );
       for (final s in l) {
-        if (s.bildirim case final t? when !bugunSorulan.contains(s.taban)) ekle(t, s.kur(s.taban));
+        if (s.bildirim case final t? when !bugunSorulan.contains(s.taban)) {
+          // Kontrol açıkken o anın mesajını koç yazar; bu bildirim, kontrol çalışmazsa diye yedektir.
+          final donus = ayar.kontrol && (s.gorevId == gorevOkul || s.gorevId == gorevKurs) ? donusAni(takvim, g, ayar)?.add(yedekPayi) : null;
+          ekle(donus != null && donus.isAfter(t) ? donus : t, s.kur(s.taban));
+        }
       }
     }
     // Dünden başlar: gece yarısını geçen çalışmanın bildirimi 00:00'dan sonra da kurulu kalır.
@@ -106,7 +111,7 @@ class KocMesajGirdiOkuyucu {
     final etut = gorevler.where((g) => g.id == gorevEtut).firstOrNull;
     for (final c in calismaSaatleri(takvim, await _planlar.hepsi(bas: gunAnahtariYaz(dun)), dun, gunSayisi: 4)) {
       // O saatte oturum varsa oturumun sorusu yeter.
-      if ((etut?.gunde(c.bas) ?? false) && c.bit.isAfter(gun) && c.durum == PlanDurumu.planli && !calisilan.any((o) => o.$1.isBefore(c.bit) && c.bas.isBefore(o.$2))) ekle(c.bit.add(calismaGecikmesi), calismaSorusu(c));
+      if ((etut?.gunde(c.bas) ?? false) && c.bit.isAfter(gun) && c.durum == PlanDurumu.planli && !calisilan.any((o) => o.$1.isBefore(c.bit) && c.bas.isBefore(o.$2))) ekle(c.bit.add(ayar.kontrol ? calismaGecikmesi + yedekPayi : calismaGecikmesi), calismaSorusu(c));
     }
     for (final r in await _q(
       "SELECT id, soru, sorulacak, durum, olay, anahtar, sayac FROM koc_takipler WHERE (durum = 'acik' AND sorulacak > ?) OR (durum = 'soruldu' AND sorulacak > ?) ORDER BY sorulacak LIMIT 20",

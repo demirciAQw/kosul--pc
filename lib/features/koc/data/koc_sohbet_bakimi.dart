@@ -48,7 +48,7 @@ class KocSohbetBakimi {
   KocSohbetBakimi({required this.ozetler, required this.kanallar, required this.haiku, this.yerel = cihazSaati});
   final KocOzetDeposu ozetler;
   final KocKanalDeposu kanallar;
-  final ClaudeHaikuIstemcisi haiku;
+  final ClaudeTekIstek haiku;
   final YerelSaat yerel;
 
   /// Bir turda çıkarılan en çok özet (uzun eski sohbet birkaç turda tamamlanır).
@@ -65,7 +65,7 @@ class KocSohbetBakimi {
     final token = <KocToken>[];
     for (final o in eksik.take(turBasina)) {
       // Biri olmazsa öncekiler boşa gitmez: yazılanlar saklanır, kalan sonraki turda denenir.
-      final ({String metin, KocToken token})? y;
+      final ({String metin, KocToken token, bool reddedildi})? y;
       try {
         y = await haiku.yaz(sistem: kocOzetIstemi, metin: ozetGirdisi(o.mesajlar, yerel: yerel), maxTokens: 2048);
       } catch (_) {

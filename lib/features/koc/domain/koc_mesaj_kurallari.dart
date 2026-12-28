@@ -24,7 +24,10 @@ enum MesajSablonu {
   kurs('kurs'),
   bosZaman('bos_zaman'),
   gorev('gorev'),
-  tablo('tablo');
+  tablo('tablo'),
+
+  /// Uygulama kapalıyken yapılan kontrolden doğan mesaj (koc_kontrol.dart).
+  kontrol('kontrol');
 
   const MesajSablonu(this.anahtar);
   final String anahtar;
@@ -48,6 +51,7 @@ class KocBildirimKaydi {
   final DateTime? acildi;
 
   bool get yatmaMi => sablon == MesajSablonu.yatma.anahtar;
+  bool get kontrolMu => sablon == MesajSablonu.kontrol.anahtar;
   bool get iptal => durum == 'iptal';
 
   /// Yatma hatırlatması soru değildir: cevapsız SAYILMAZ.
@@ -96,7 +100,7 @@ class KocMesajKarari {
   final String? metin;
 
   /// Gidiyorsa olayın anahtarı; gitmiyorsa neden: kapali, sus, sessiz, yatma_sonrasi, tavan,
-  /// ardisik_cevapsiz, tekrar.
+  /// ardisik_cevapsiz, tekrar, yakin.
   final String neden;
   bool get varMi => sablon != null;
 }
@@ -118,6 +122,13 @@ const suskunlukSuresi = Duration(hours: 48);
 /// Art arda bu kadar cevapsız sorudan sonra günde tek soruya inilir (uyku sorusu hiç gitmez). Büsbütün
 /// susulmaz: öğrenci düzenli sorulmasını istedi.
 const ardisikSinir = 3;
+
+/// Kontrol mesajı ile öbür koç bildirimleri arasında en az bu kadar boşluk olur.
+const kontrolArasi = Duration(minutes: 45);
+
+/// "Okuldan geldin" mesajı o günün okul ve DYK bildirimlerinin yerine geçer.
+bool ayniOlay(String gonderilen, String anahtar) =>
+    gonderilen == anahtar || (gonderilen.startsWith('donus:') && (anahtar == gonderilen.replaceFirst('donus:', 'okul:') || anahtar == gonderilen.replaceFirst('donus:', 'kurs:')));
 
 /// Sağlık verisinden türeyen şablonlar (10.4 ve öncesinin kayıtları): paylaşım kapalıyken Claude'a
 /// giden isteğe girmez.
@@ -170,11 +181,15 @@ KocMesajKarari kocMesajKarari(KocMesajGirdisi g, KocOlay olay) {
     if (r.yatmaMi && simdi.isBefore(_geceBitisi(r.zaman, a.sessizBit))) return const KocMesajKarari.yok('yatma_sonrasi');
   }
   if (yatma) return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.anahtar);
-  if (onceki.any((r) => r.neden == olay.anahtar)) return const KocMesajKarari.yok('tekrar');
+  if (onceki.any((r) => ayniOlay(r.neden, olay.anahtar))) return const KocMesajKarari.yok('tekrar');
 
   final sorular = [for (final r in onceki) if (!r.yatmaMi) r]..sort((x, y) => y.zaman.compareTo(x.zaman));
   if (sorular.where((r) => _ayniGun(r.zaman, simdi)).length >= a.siklik.gunlukTavan) return const KocMesajKarari.yok('tavan');
-  if (sorular.takeWhile((r) => r.cevapsiz).length >= ardisikSinir && (olay.sablon == MesajSablonu.uyku || _ayniGun(sorular.first.zaman, simdi))) {
+  final kontrol = olay.sablon == MesajSablonu.kontrol;
+  if (sorular.any((r) => (kontrol || r.kontrolMu) && simdi.difference(r.zaman) < kontrolArasi)) return const KocMesajKarari.yok('yakin');
+  // Kontrol mesajı soru değildir: cevapsız kuralını ne besler ne de ona takılır.
+  final cevaplik = [for (final r in sorular) if (!r.kontrolMu) r];
+  if (!kontrol && cevaplik.takeWhile((r) => r.cevapsiz).length >= ardisikSinir && (olay.sablon == MesajSablonu.uyku || _ayniGun(cevaplik.first.zaman, simdi))) {
     return const KocMesajKarari.yok('ardisik_cevapsiz');
   }
   return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.anahtar);
@@ -199,8 +214,16 @@ List<PlanlananMesaj> kocMesajPlani(KocMesajGirdisi g, {int saat = 72}) {
 
   final gecmis = [...g.gecmis];
   final plan = <PlanlananMesaj>[];
-  for (final o in olaylar) {
-    final k = kocMesajKarari(g.copyWith(simdi: o.zaman, gecmis: gecmis), o);
+  for (var o in olaylar) {
+    var k = kocMesajKarari(g.copyWith(simdi: o.zaman, gecmis: gecmis), o);
+    if (k.neden == 'yakin') {
+      // Az önce kontrol mesajı gitti: soru düşmez, biraz sonraya kayar.
+      final son = [for (final r in gecmis) if (r.kontrolMu && !r.iptal && !r.zaman.isAfter(o.zaman)) r.zaman].reduce((a, b) => a.isAfter(b) ? a : b);
+      final t = son.add(kontrolArasi);
+      if (!_ayniGun(t, o.zaman)) continue;
+      o = KocOlay(t, o.sablon, o.metin, o.anahtar);
+      k = kocMesajKarari(g.copyWith(simdi: o.zaman, gecmis: gecmis), o);
+    }
     if (!k.varMi) continue;
     plan.add(PlanlananMesaj(zaman: o.zaman, sablon: k.sablon!, metin: k.metin!, neden: k.neden));
     gecmis.add(KocBildirimKaydi(zaman: o.zaman, sablon: k.sablon!.anahtar, durum: 'planli', metin: k.metin!, neden: k.neden));

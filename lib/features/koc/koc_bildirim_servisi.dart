@@ -13,8 +13,9 @@ import 'data/koc_soru_servisi.dart';
 
 /// (Flutter eklentisi kullandığı için `data/` dışında: `data` saf Dart kalır, hijyen testi denetler.)
 ///
-/// Koç mesajlarını yerel bildirim olarak planlar (arka plan işi YOK: uygulama açılınca ve veri
-/// değişince yeniden planlanır). Metinler şablonla yerelde üretilir; LLM çağrısı yok.
+/// Koç mesajlarını yerel bildirim olarak planlar (uygulama açılınca, veri değişince ve kapalıyken yapılan
+/// kontrolün ardından yeniden planlanır). Metinler şablonla yerelde üretilir; LLM çağrısı yok. Tek istisna
+/// [kontrolGonder]: metnini kontrol verir (koc_kontrol_servisi.dart).
 ///
 /// Tam zaman izni varsa dakikasında, yoksa yaklaşık zamanında ([zamanlamaModu]).
 /// Bildirim numaraları [ilkNo]..[ilkNo]+9; yeniden planlamada önce hepsi iptal edilir.
@@ -90,6 +91,9 @@ class KocBildirimServisi {
 
   static const ilkNo = 5200;
   static const enCok = 10;
+
+  /// Kontrol mesajının numarası: yenisi eskisinin yerine geçer (eskisi sohbette durur).
+  static const kontrolNo = 5210;
 
   /// Uygulama hiç açılmasa da bu kadar saatin bildirimi kurulur.
   static const ufuk = 24 * KocMesajGirdiOkuyucu.gorevGunu;
@@ -198,6 +202,31 @@ class KocBildirimServisi {
   Future<List<PlanlananMesaj>> onizle() async {
     final ayar = await _ayarOku();
     return (await _takvimeUydur(kocMesajPlani(await _girdi.oku(simdi: _clock(), ayar: ayar), saat: ufuk), ayar)).take(enCok).toList();
+  }
+
+  /// Kontrol mesajı: önce sohbete ve kayda yazılır, sonra hemen bildirim olur. Dokununca aynı mesaj
+  /// ikinci kez düşmez (kimliği `b-<id>`).
+  Future<void> kontrolGonder({required String metin, required String neden, required DateTime zaman}) async {
+    await init();
+    final id = await _bildirimler.gonderildiEkle(no: kontrolNo, sablon: MesajSablonu.kontrol, metin: metin, neden: neden, zaman: zaman);
+    await _sohbet.ekle(rol: 'koc', metin: metin, kaynak: 'bildirim', bildirimId: id, zaman: zaman, id: 'b-$id', yoksaEkle: true);
+    await _plugin.show(
+      kontrolNo,
+      'Koç',
+      metin,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          'kocum_koc_kontrol',
+          'Koçun kendi yazdıkları',
+          channelDescription: 'Uygulama kapalıyken yapılan kontrolden sonra koçun yazdığı mesaj',
+          color: bildirimRengi,
+          importance: Importance.high,
+          priority: Priority.high,
+          styleInformation: BigTextStyleInformation(metin),
+        ),
+      ),
+      payload: '$yukOnEki$id',
+    );
   }
 
   /// Yükten bildirim kimliği: `koc:<id>` → `<id>`; başka yük null.

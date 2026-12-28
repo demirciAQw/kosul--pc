@@ -227,20 +227,20 @@ class ClaudeCoachModel implements CoachModel {
       );
 }
 
-/// Arka plan işleri için tek seferlik Haiku isteği (bildirim çeşitleri gibi). Anahtar yalnız bu
-/// dosyada görülür; koçun öbür kodu anahtarı bilmez. Anahtar yoksa null döner.
-class ClaudeHaikuIstemcisi {
-  ClaudeHaikuIstemcisi({required this.client, required this.anahtar});
+/// Arka plan işleri için araçsız, geçmişsiz tek istek (sohbet özeti Haiku ile, kontrol mesajı koçun
+/// modeliyle). Anahtar yalnız bu dosyada görülür; koçun öbür kodu anahtarı bilmez. Anahtar yoksa null döner.
+class ClaudeTekIstek {
+  ClaudeTekIstek({required this.client, required this.anahtar});
   final ClaudeClient client;
   final Future<ApiKey?> Function() anahtar;
 
-  Future<({String metin, KocToken token})?> yaz({required String sistem, required String metin, int maxTokens = 1024}) async {
+  Future<({String metin, KocToken token, bool reddedildi})?> yaz({required String sistem, required String metin, int maxTokens = 1024, String model = claudeHaikuModel}) async {
     final key = await anahtar();
     if (key == null) return null;
     final reply = await client.send(buildClaudeChatRequest(
       key: key,
-      model: claudeHaikuModel,
-      system: [ClaudeSystemBlock(sistem, cache: true)],
+      model: model,
+      system: [ClaudeSystemBlock(sistem, cache: model == claudeHaikuModel)],
       messages: [ClaudeChatMessage('user', metin)],
       maxTokens: maxTokens,
       effort: 'low',
@@ -250,6 +250,7 @@ class ClaudeHaikuIstemcisi {
     return (
       metin: reply.text,
       token: u == null ? const KocToken() : KocToken(input: u.inputTokens, output: u.outputTokens, cacheRead: u.cacheReadInputTokens, cacheCreation: u.cacheCreationInputTokens),
+      reddedildi: reply.refused,
     );
   }
 }

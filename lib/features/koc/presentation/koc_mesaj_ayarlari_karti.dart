@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/di/core_providers.dart';
 import '../domain/koc_mesaj_ayarlari.dart';
 import '../domain/koc_mesaj_kurallari.dart' show sessizMi;
+import '../koc_kontrol_servisi.dart';
 import '../koc_providers.dart';
 
 const _gunler = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -15,7 +16,8 @@ String _zamanMetni(DateTime t, DateTime simdi) {
   return '$ad ${dkMetni(t.hour * 60 + t.minute)}';
 }
 
-/// Koçun kendiliğinden sorduğu sorular (yerel bildirim, şablonla; Claude'a gitmez).
+/// Koçun kendiliğinden sorduğu sorular (yerel bildirim, şablonla; Claude'a gitmez) ve uygulama kapalıyken
+/// yapılan kontrol (koc_kontrol_servisi.dart).
 /// Her değişiklikte `kocMesajAyarlariProvider.guncelle` mesajları yeniden planlar.
 class KocMesajAyarlariKarti extends ConsumerWidget {
   const KocMesajAyarlariKarti({super.key});
@@ -88,6 +90,31 @@ class KocMesajAyarlariKarti extends ConsumerWidget {
               selected: {a.siklik},
               onSelectionChanged: (s) => _guncelle(ref, a.copyWith(siklik: s.first)),
             ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              key: const Key('koc-kontrol-ac'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Uygulama kapalıyken kontrol et'),
+              subtitle: const Text('Telefon yaklaşık yarım saatte bir ekran sürene ve ödevlerine bakar, bu token harcamaz. Söylenecek bir şey varsa mesajı koç yazar (bir küçük Claude isteği). İnternet ya da anahtar yoksa hazır metin gelir.'),
+              value: a.kontrol,
+              onChanged: (v) => _guncelle(ref, a.copyWith(kontrol: v)),
+            ),
+            if (a.kontrol) ...[
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Okuldan eve varış'),
+                subtitle: const Text('Son dersten bu kadar sonra "eve geldin" sayılır'),
+                trailing: DropdownButton<int>(
+                  key: const Key('koc-ev-varis'),
+                  value: a.evVarisDk,
+                  underline: const SizedBox.shrink(),
+                  items: [for (final d in evVarisSecenekleri) DropdownMenuItem(value: d, child: Text('$d dk'))],
+                  onChanged: (d) => d == null ? null : _guncelle(ref, a.copyWith(evVarisDk: d)),
+                ),
+              ),
+              if (ref.watch(kontrolKaydiProvider).value case final k?)
+                Text('Son kontrol: ${_zamanMetni(k.zaman, simdi)}, ${k.ne}', key: const Key('koc-kontrol-son'), style: theme.textTheme.bodySmall),
+            ],
             const SizedBox(height: 4),
             ListTile(
               key: const Key('koc-mesaj-sessiz-basla'),

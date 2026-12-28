@@ -10,6 +10,8 @@ import '../features/alarm/alarm_providers.dart';
 import '../features/ekran/ekran_providers.dart';
 import '../features/saglik/saglik_providers.dart';
 import '../features/koc/koc_bildirim_servisi.dart';
+import '../features/koc/koc_kontrol_koprusu.dart';
+import '../features/koc/koc_kontrol_servisi.dart';
 import '../features/koc/koc_providers.dart';
 import '../features/nobet/nobet_providers.dart';
 import 'routes.dart';
@@ -44,6 +46,7 @@ class _KocumAppState extends ConsumerState<KocumApp> {
   @override
   void dispose() {
     _backgroundTimer?.cancel();
+    if (_kontrolBagli) KontrolKoprusu.kanal.setMethodCallHandler(null);
     _kocTimer?.cancel();
     _kocDokunma?.cancel();
     _lifecycle.dispose();
@@ -114,10 +117,20 @@ class _KocumAppState extends ConsumerState<KocumApp> {
     });
   }
 
-  /// Koç mesajları (G4): arka plan işi YOK. Yalnız Android'de; uygulama açılınca, öne gelince,
-  /// arka plana giderken ve veri/ayar değişince (2 sn erteleme) yeniden planlanır.
+  bool _kontrolBagli = false;
+
+  /// Koç mesajları (G4). Yalnız Android'de; uygulama açılınca, öne gelince, arka plana giderken ve
+  /// veri/ayar değişince (2 sn erteleme) yeniden planlanır. Kontrol vakti gelince uygulama bellekteyse
+  /// iş burada yapılır (kapalıysa başsız motorda: koc_kontrol_girisi.dart).
   void _kocMesajlariKur() {
     if (!ref.read(kocBildirimAktifProvider)) return;
+    _kontrolBagli = true;
+    KontrolKoprusu.kanal.setMethodCallHandler((c) async {
+      if (c.method != 'kontrol' || !mounted) return null;
+      final ne = await ref.read(kocKontrolProvider)(onde: WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
+      await ref.read(kocYenidenPlanlaProvider)(sor: false, kontrolden: true);
+      return ne;
+    });
     ref.listenManual(kocMesajVeriDegisimiProvider, (previous, next) {
       if (previous == null) return;
       _kocYenidenPlanla();

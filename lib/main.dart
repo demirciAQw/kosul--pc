@@ -11,6 +11,8 @@ import 'app/app.dart';
 import 'core/database/app_database.dart';
 import 'core/di/core_providers.dart';
 import 'core/export/geri_yukleme.dart';
+import 'features/koc/koc_kontrol_girisi.dart' as kontrol;
+import 'features/koc/koc_kontrol_koprusu.dart';
 import 'features/koc/koc_providers.dart' show kocBekleyenDosyaProvider;
 import 'features/settings/settings_providers.dart' show reminderServiceProvider;
 import 'core/media/local_media_storage.dart';
@@ -20,6 +22,10 @@ import 'core/startup_trace.dart';
 import 'features/curriculum/data/curriculum_data.dart';
 import 'features/takvim/data/sabit_program_tasima.dart';
 import 'features/takvim/data/takvim_deposu.dart';
+
+/// Uygulama kapalıyken kontrolün girişi (tool/kontrol_patch.dart bu adı çağırır).
+@pragma('vm:entry-point')
+Future<void> kocKontrolGirisi() => kontrol.kapaliKontrol();
 
 /// Kompozisyon kökü: asenkron altyapı burada kurulur ve DI'a verilir.
 Future<void> main() async {
@@ -35,6 +41,9 @@ Future<void> main() async {
     systemNavigationBarColor: Colors.transparent,
     systemNavigationBarContrastEnforced: false,
   ));
+
+  // Uygulama kapalıyken yapılan kontrol tam şu an sürüyorsa bırakır: veritabanı iki yerden açılmasın.
+  await KontrolKoprusu.arayuzBasliyor();
 
   // Yedekten geri yükleme bekliyorsa veritabanı AÇILMADAN uygulanır (eskisi taşınır, silinmez).
   try {

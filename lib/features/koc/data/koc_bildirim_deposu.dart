@@ -83,9 +83,25 @@ class KocBildirimDeposu {
     return id;
   }
 
+  /// Şimdi giden mesaj (kontrol).
+  Future<String> gonderildiEkle({required int no, required MesajSablonu sablon, required String metin, required String neden, required DateTime zaman}) async {
+    final id = _ids.next();
+    await _db.into(_db.kocBildirimler).insert(KocBildirimlerCompanion.insert(
+          id: id,
+          bildirimNo: no,
+          sablon: sablon.anahtar,
+          metin: metin,
+          neden: Value(neden),
+          zaman: _sn(zaman),
+          durum: const Value('gonderildi'),
+          createdAt: Value(_sn(_clock())),
+        ));
+    return id;
+  }
+
   /// Planlama sırasında yeniden kullanılacak sıradaki bildirim numarası için son kullanılan.
   Future<int?> sonNo() async {
-    final r = await _db.customSelect('SELECT bildirim_no AS n FROM koc_bildirimler ORDER BY rowid DESC LIMIT 1').getSingleOrNull();
+    final r = await _db.customSelect('SELECT bildirim_no AS n FROM koc_bildirimler WHERE sablon != 'kontrol' ORDER BY rowid DESC LIMIT 1').getSingleOrNull();
     return r?.read<int>('n');
   }
 
