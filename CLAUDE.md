@@ -221,6 +221,21 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
   güncelleme ezmez, Sıfırla siler; değişmediyse İngilizcesi gider. `kocTeknikKurallar` (kayıt, araç, zaman, veri, güvenlik) düzenlenmez.
   Davranış metninin Türkçesi ile İngilizcesi birlikte değişir. Yeni bir kural uygulamanın çalışmasını etkiliyorsa teknik bölüme yazılır.
 
+## Koçun görevleri, tabloları, telefon nöbeti (v10.7, şema 35)
+
+- **Düzenli sorular:** koçun hazır görevleri kodda (`domain/koc_gorev.dart`), değişen ve eklenenler `koc_gorevler` satırında. Görevin saati yoktur, ANI vardır
+  (sabah, dersten sonra, akşam). `gunlukSorular` her açılışta eksik günü bulur, telefon sorar, cevabı `KocFormKaydi` yazar: Claude'a istek gitmez.
+  Bildirimler 7 gün önden kurulur; `test/koc/koc_duzen_test.dart` 14 günü benzetir (her gün soru var mı). Öğrencinin kapattığı görevi koç açamaz.
+- **Tablolar** (`domain/koc_tablo.dart`): uyku, okul, DYK ve etüt var olan kayıtların GÖRÜNÜMÜDÜR, ikinci kopya tutulmaz; boş zaman ve koçun açtıkları
+  `koc_tablolar` + `koc_tablo_satirlari`. İstekte yalnız dizin gider, içi `tablo_oku` ile okunur. Sütun silinmez, yalnız eklenir.
+- **Uyku paylaşımı kapalıyken** koça yalnız öğrencinin söylediği (`ogrenci_dedi`) gider: `kocaGidenSaglik`. Saatin ölçtüğü ve stres gitmez.
+- **Koçun dosyaları** ekranı: görevler, anlaşmalar, tablolar, raf (`koc_dosyalar.rafta`). Raf dosyalarının isteğe yalnız adı girer.
+- **Telefon nöbeti** (`features/nobet`, `tool/nobet_patch.dart`): Dart yalnız PENCERELERİ hesaplar (`nobetPencereleri`, saf); uyarı yerel serviste (`specialUse`),
+  uygulama kapalıyken de çalışır, ağ ve yapay zekâ yok. Yalnız öğrenci el sıkışınca ya da Ayarlar'dan açınca. Ders, uyku, yemek, sessiz saat, görüşme ve
+  çalan alarmda susar; "10 dakika ara" ve "Bugünlük kapat" her uyarıda KALMALI. Flaş saniyede birden hızlı yanmaz.
+- **Anlaşmalar** (`koc_anlasmalar`): koç yalnız teklif eder (`anlasma_yaz`), telefon sallanınca geçerli olur. İlk anlaşma hoş geldin ekranının son sayfasıdır;
+  `app_meta` `anlasma.ilk` yoksa (eski yedek) bir kez tek başına sorulur.
+
 ## Koç (v9.25, şema 24)
 
 Plan ve kararlar `docs/PLAN_G3_G4.md`. `features/koc/domain` saf Dart, `data` yalnız drift + saf Dart (CLI/MCP de kullanır).
