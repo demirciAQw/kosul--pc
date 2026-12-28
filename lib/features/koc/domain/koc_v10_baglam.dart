@@ -51,6 +51,7 @@ String kocV10Baglami({
   String? ekrandaki,
   String? gorevler,
   String? tablolar,
+  String? anlasmalar,
   String? raf,
 }) {
   final suAn = suAnkiKalemler(takvim, simdi);
@@ -68,6 +69,7 @@ String kocV10Baglami({
     ),
     ('Ekranda (öğrencinin baktığı soru)', ekrandaki),
     ('Görevlerin (hazır olanları telefon sorar)', gorevler),
+    ('Anlaşmalarınız', anlasmalar),
     ('Yapılacaklar', yapilacakOzeti(yapilacaklar, simdi)),
     ('Uzun vadeli görevler', uzun),
     ('Çalışma saatleri (bugün ve yarın)', calismaSaatleri),

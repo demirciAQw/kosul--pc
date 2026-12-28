@@ -446,6 +446,11 @@ final List<ClaudeToolDef> _eskiler = [
       'kaynak': _e(['ogrenci_soyledi', 'fotograf']),
     }, ['tur', 'baslik', 'gunler', 'baslangic', 'bitis', 'kaynak']),
   ),
+  ClaudeToolDef(
+    name: 'anlasma_yaz',
+    description: 'offer a deal you both agreed on (metin in their words, one sentence); it counts once they shake the phone. With id: the deal is over',
+    inputSchema: _obj({'metin': _str, 'bitis': _gun, 'id': _str}),
+  ),
 ];
 
 /// Tanınan bütün araçlar ve kayıtlar (girdi denetimi için).

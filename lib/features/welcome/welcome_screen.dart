@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/palette.dart';
+import '../nobet/nobet_providers.dart';
+import '../nobet/presentation/el_sikisma.dart';
 import 'welcome_providers.dart';
 
 class _Page {
@@ -43,7 +45,8 @@ const _pages = [
   ),
 ];
 
-/// İlk açılışta gösterilen hoş geldin ekranı (kaydırılır; "Geç" her yerde var).
+/// İlk açılışta gösterilen hoş geldin ekranı. Son sayfası koçla ilk anlaşmadır: "Geç" oraya gider,
+/// orada el sıkışılır ya da "Şimdi değil" denir.
 class WelcomeScreen extends ConsumerStatefulWidget {
   const WelcomeScreen({super.key, this.onDone});
 
@@ -76,7 +79,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final last = _index == _pages.length - 1;
+    final last = _index == _pages.length;
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -85,7 +88,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
               alignment: Alignment.centerRight,
               child: TextButton(
                 key: const Key('welcome-skip'),
-                onPressed: last ? null : _done,
+                onPressed: last ? null : () => _controller.jumpToPage(_pages.length),
                 child: Text(last ? '' : 'Geç'),
               ),
             ),
@@ -99,9 +102,10 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
             Expanded(
               child: PageView.builder(
                 controller: _controller,
-                itemCount: _pages.length,
+                itemCount: _pages.length + 1,
                 onPageChanged: (i) => setState(() => _index = i),
                 itemBuilder: (context, i) {
+                  if (i == _pages.length) return IlkAnlasmaSayfasi(sonra: _done);
                   final p = _pages[i];
                   return Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -128,7 +132,7 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                for (var i = 0; i < _pages.length; i++)
+                for (var i = 0; i <= _pages.length; i++)
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
                     margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -141,16 +145,15 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                   ),
               ],
             ),
+            if (!last)
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton(
                   key: const Key('welcome-next'),
-                  onPressed: last
-                      ? _done
-                      : () => _controller.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut),
-                  child: Text(last ? 'Başla' : 'İleri'),
+                  onPressed: () => _controller.nextPage(duration: const Duration(milliseconds: 250), curve: Curves.easeOut),
+                  child: const Text('İleri'),
                 ),
               ),
             ),
@@ -173,7 +176,14 @@ class WelcomeGate extends ConsumerWidget {
     return seen.when(
       loading: () => const Scaffold(body: SizedBox.shrink()),
       error: (_, _) => child,
-      data: (done) => done ? child : const WelcomeScreen(),
+      data: (done) {
+        if (!done) return const WelcomeScreen();
+        // Eski yedek geri yüklendiyse hoş geldin görülmüş sayılır ama anlaşma yoktur: yalnız o sorulur.
+        if (ref.watch(nobetAktifProvider) && ref.watch(ilkAnlasmaProvider).value == false) {
+          return const Scaffold(body: SafeArea(child: Center(child: IlkAnlasmaSayfasi())));
+        }
+        return child;
+      },
     );
   }
 }

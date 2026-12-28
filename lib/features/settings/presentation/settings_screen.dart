@@ -90,6 +90,17 @@ class _SettingsBody extends ConsumerWidget {
         if (isAndroid)
           Card(
             child: ListTile(
+              key: const Key('settings-nobet'),
+              leading: ToneIcon(Icons.phonelink_erase_rounded, color: KocumColors.red),
+              title: const Text('Telefon nöbeti'),
+              subtitle: const Text('Çalışma saatinde ve ödev bitene kadar telefonu bıraktırır'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => context.push(AppRoutes.nobet),
+            ),
+          ),
+        if (isAndroid)
+          Card(
+            child: ListTile(
               key: const Key('settings-bildirim'),
               leading: ToneIcon(Icons.notifications_active_outlined, color: KocumColors.blue),
               title: const Text('Bildirimler'),

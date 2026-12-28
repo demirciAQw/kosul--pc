@@ -11,6 +11,7 @@ import '../features/ekran/ekran_providers.dart';
 import '../features/saglik/saglik_providers.dart';
 import '../features/koc/koc_bildirim_servisi.dart';
 import '../features/koc/koc_providers.dart';
+import '../features/nobet/nobet_providers.dart';
 import 'routes.dart';
 import '../features/question_bank/question_bank_providers.dart';
 import '../features/notes/notes_providers.dart';
@@ -118,7 +119,10 @@ class _KocumAppState extends ConsumerState<KocumApp> {
   void _kocMesajlariKur() {
     if (!ref.read(kocBildirimAktifProvider)) return;
     ref.listenManual(kocMesajVeriDegisimiProvider, (previous, next) {
-      if (previous != null) _kocYenidenPlanla();
+      if (previous == null) return;
+      _kocYenidenPlanla();
+      // Ödev işaretlenince uyarı beklemeden durur.
+      unawaited(ref.read(nobetiKurProvider)().catchError((_) {}));
     });
     // Ayar değişimi `kocMesajAyarlariProvider.guncelle` içinde zaten yeniden planlar.
     final servis = ref.read(kocBildirimServisiProvider);

@@ -76,6 +76,7 @@ part 'app_database.g.dart';
   KocGorevler,
   KocTablolar,
   KocTabloSatirlari,
+  KocAnlasmalar,
 ])
 class AppDatabase extends _$AppDatabase {
   /// Testlerde: `AppDatabase(NativeDatabase.memory())`
@@ -117,7 +118,7 @@ class AppDatabase extends _$AppDatabase {
   /// koç için tarifi (soru_ozetleri) ve sesli alarmlar, senkron;
   /// yapılacaklarda başlangıç, her gün ve hatırlatma; koç sorularında olay ve anahtar.
   /// v34: uzun vadeli görevler (uzun_gorevler, senkron); alarmların türü.
-  /// v35: koçun görevleri ve tabloları (koc_gorevler, koc_tablolar, koc_tablo_satirlari, senkron);
+  /// v35: koçun görevleri ve tabloları (koc_gorevler, koc_tablolar, koc_tablo_satirlari, senkron), anlaşmalar (koc_anlasmalar, senkron);
   /// uyku verimi, okulda işlenenin yeri (okul | dyk), "Koçun dosyaları"na konan dosya.
   @override
   int get schemaVersion => kSchemaVersion;
@@ -372,6 +373,7 @@ class AppDatabase extends _$AppDatabase {
             await m.createTable(kocGorevler);
             await m.createTable(kocTablolar);
             await m.createTable(kocTabloSatirlari);
+            await m.createTable(kocAnlasmalar);
             await customStatement('CREATE INDEX IF NOT EXISTS ix_koc_tablo_satiri ON koc_tablo_satirlari(tablo_id, gun)');
             if (!await _hasColumn('saglik_gunluk', 'uyku_verim')) await m.addColumn(saglikGunluk, saglikGunluk.uykuVerim);
             if (!await _hasColumn('okulda_islenen', 'yer')) await m.addColumn(okuldaIslenen, okuldaIslenen.yer);

@@ -178,7 +178,7 @@ void main() {
         if (from < 29) 'koc_bilgiler',
         'koc_projeler', // v31
         ...['oturum_planlari', 'koc_gunluk', 'soru_ozetleri', 'alarmlar', 'uzun_gorevler'], // v33
-        ...['koc_gorevler', 'koc_tablolar', 'koc_tablo_satirlari'], // v35
+        ...['koc_gorevler', 'koc_tablolar', 'koc_tablo_satirlari', 'koc_anlasmalar'], // v35
       ]) {
         await d.customStatement('DROP TABLE IF EXISTS $t');
       }
@@ -333,7 +333,7 @@ void main() {
       for (final (t, c) in [('saglik_gunluk', 'uyku_verim'), ('okulda_islenen', 'yer'), ('koc_dosyalar', 'rafta'), ('koc_dosyalar', 'aciklama')]) {
         await d.customStatement('ALTER TABLE $t DROP COLUMN $c');
       }
-      for (final t in ['koc_gorevler', 'koc_tablolar', 'koc_tablo_satirlari']) {
+      for (final t in ['koc_gorevler', 'koc_tablolar', 'koc_tablo_satirlari', 'koc_anlasmalar']) {
         await d.customStatement('DROP TABLE $t');
       }
       await d.customStatement('PRAGMA user_version = 34');
@@ -353,7 +353,7 @@ void main() {
       await d.into(d.kocTablolar).insert(KocTablolarCompanion.insert(id: 'k', ad: 'Su', sutunlar: '[]', createdAt: _t, updatedAt: _t));
       await d.into(d.kocGorevler).insert(KocGorevlerCompanion.insert(id: 'r', baslik: 'x', createdAt: _t, updatedAt: _t));
       await d.into(d.kocTabloSatirlari).insert(KocTabloSatirlariCompanion.insert(id: 's', tabloId: 'k', gun: '2026-11-30', createdAt: _t, updatedAt: _t));
-      expect({for (final r in await d.customSelect('SELECT DISTINCT tablo FROM degisiklikler').get()) r.read<String>('tablo')}, containsAll(['koc_tablolar', 'koc_gorevler', 'koc_tablo_satirlari']));
+      expect({for (final r in await d.customSelect('SELECT DISTINCT tablo FROM degisiklikler').get()) r.read<String>('tablo')}, containsAll(['koc_tablolar', 'koc_gorevler', 'koc_tablo_satirlari', 'koc_anlasmalar']));
     });
 
     test('v14 -> v35', () => migrate(14));
@@ -389,6 +389,10 @@ void main() {
     await d.into(d.soruOzetleri).insert(SoruOzetleriCompanion.insert(id: 'so1', ozet: 'x', createdAt: _t, updatedAt: _t));
     await d.into(d.alarmlar).insert(AlarmlarCompanion.insert(id: 'al1', createdAt: _t, updatedAt: _t));
     await d.into(d.uzunGorevler).insert(UzunGorevlerCompanion.insert(id: 'ug1', baslik: 'x', createdAt: _t, updatedAt: _t));
+    await d.into(d.kocGorevler).insert(KocGorevlerCompanion.insert(id: 'kg1', baslik: 'x', createdAt: _t, updatedAt: _t));
+    await d.into(d.kocTablolar).insert(KocTablolarCompanion.insert(id: 'kt1', ad: 'x', sutunlar: '[]', createdAt: _t, updatedAt: _t));
+    await d.into(d.kocTabloSatirlari).insert(KocTabloSatirlariCompanion.insert(id: 'ks1', tabloId: 'kt1', gun: '2026-11-29', createdAt: _t, updatedAt: _t));
+    await d.into(d.kocAnlasmalar).insert(KocAnlasmalarCompanion.insert(id: 'ka1', metin: 'x', createdAt: _t, updatedAt: _t));
     await d.into(d.kocKullanim).insert(KocKullanimCompanion.insert(id: '2026-11-29'));
     await d.into(d.kocOkumaGunlugu).insert(KocOkumaGunluguCompanion.insert(id: 'o1', zaman: 1, kanal: 'cli', komut: 'ozet'));
     await d.into(d.kocBildirimler).insert(KocBildirimlerCompanion.insert(id: 'b1', bildirimNo: 5200, sablon: 'x', metin: 'y', zaman: 1));

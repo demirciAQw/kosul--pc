@@ -26,6 +26,7 @@ import 'health_patch.dart';
 import 'lint_patch.dart';
 import 'main_activity_patch.dart';
 import 'network_patch.dart';
+import 'nobet_patch.dart';
 import 'pdf_sayfa_patch.dart';
 import 'r8_patch.dart';
 import 'secure_store_patch.dart';
@@ -59,6 +60,7 @@ void main() {
   _patchEkranSuresi();
   _patchCevapServisi();
   _patchAlarm();
+  _patchNobet();
   _patchPdf();
   _patchHealth(kts, groovy, manifest);
   _patchR8(kts, groovy);
@@ -165,6 +167,18 @@ void _patchAlarm() {
   for (final f in Directory('tool/android_ses/res/raw').listSync().whereType<File>()) {
     f.copySync('${hedef.path}/${f.uri.pathSegments.last}');
   }
+}
+
+/// Telefon nöbeti ve el sıkışma (tool/nobet_patch.dart). _patchAlarm'dan SONRA.
+void _patchNobet() {
+  final activity = _mainActivity();
+  final pkg = activity == null ? null : packageOf(activity.readAsStringSync());
+  if (activity == null || pkg == null) {
+    stderr.writeln('Uyarı: MainActivity.kt bulunamadı; telefon nöbeti eklenmedi.');
+    return;
+  }
+  File('${activity.parent.path}/KocumNobet.kt').writeAsStringSync(nobetKotlin(pkg));
+  activity.writeAsStringSync(patchNobetMainActivity(activity.readAsStringSync()));
 }
 
 /// PDF sayfasını resme çeviren kanal. _patchMainActivityBase'den SONRA.
@@ -281,6 +295,8 @@ void _patchManifest(File file) {
   s = addCevapServisi(s);
   // Çalışma alarmları: tam zamanlı alarm, kısa ses servisi, kilit ekranında kapatma.
   s = patchAlarmManifest(s);
+  // Telefon nöbeti: servis, alıcı, tam sayfa ve izinler (tool/nobet_patch.dart).
+  s = patchNobetManifest(s);
   file.writeAsStringSync(s);
 }
 

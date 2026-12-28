@@ -45,6 +45,7 @@ abstract final class AppRoutes {
   static const tags = '/etiketler';
   static const settings = '/settings';
   static const bildirimler = '/settings/bildirimler';
+  static const nobet = '/settings/nobet';
   static const kocTakvimi = '/koc/takvim';
   static const kocKesif = '/koc/kesif';
   static String note(String id) => '/notes/$id';

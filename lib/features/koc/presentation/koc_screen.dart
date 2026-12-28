@@ -10,6 +10,7 @@ import '../../../app/routes.dart';
 import '../../../core/di/core_providers.dart';
 import '../../../core/ledger/ledger_service.dart';
 import '../../claude_api/claude_providers.dart';
+import '../../nobet/presentation/el_sikisma.dart' show AnlasmaSeridi;
 import '../../saglik/domain/saglik.dart' show saglikIslemOneki, saglikSozOneki;
 import '../../study_session/presentation/screens/session_setup_screen.dart';
 import '../data/koc_arac_yurutucu.dart' show HazirOturum;
@@ -402,6 +403,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
       body: Column(children: [
         const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 0), child: AlarmOnayCubugu()),
         const _UstKartlar(),
+        const AnlasmaSeridi(),
         const KocSoruSeridi(),
         Expanded(
           child: bos

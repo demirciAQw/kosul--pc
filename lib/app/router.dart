@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/alarm/presentation/alarmlar_screen.dart';
 import '../features/alarm/presentation/bildirimler_screen.dart';
+import '../features/nobet/presentation/nobet_screen.dart';
 import '../features/anlik/presentation/anlik_screens.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/ledger/presentation/ledger_screens.dart';
@@ -152,6 +153,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.newPlan, builder: (context, state) => const CreatePlanScreen()),
       GoRoute(path: AppRoutes.sessions, builder: (context, state) => const SessionHistoryScreen()),
       GoRoute(path: AppRoutes.settings, builder: (context, state) => const SettingsScreen()),
+      GoRoute(path: AppRoutes.nobet, builder: (context, state) => const NobetScreen()),
       GoRoute(path: AppRoutes.bildirimler, builder: (context, state) => const BildirimlerScreen()),
       GoRoute(path: AppRoutes.kocKesif, builder: (context, state) => const KocKesifScreen()),
       GoRoute(path: AppRoutes.kocTakvimi, builder: (context, state) => const KocTakvimiScreen()),

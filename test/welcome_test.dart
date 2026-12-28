@@ -7,6 +7,7 @@ import 'package:kocum/app/app_shell.dart';
 import 'package:kocum/app/widgets/home_logo_button.dart';
 import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/core/di/core_providers.dart';
+import 'package:kocum/features/nobet/nobet_providers.dart';
 import 'package:kocum/features/welcome/welcome_providers.dart';
 import 'package:kocum/features/welcome/welcome_screen.dart';
 
@@ -28,7 +29,7 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('ilk açılışta hoş geldin ekranı; Geç ile ana uygulamaya, bir daha çıkmaz', (tester) async {
+  testWidgets('ilk açılışta hoş geldin ekranı; Geç anlaşma sayfasına gider, cevaptan sonra bir daha çıkmaz', (tester) async {
     final (db, c) = await _setup(tester);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: c,
@@ -40,29 +41,41 @@ void main() {
 
     await tester.tap(find.byKey(const Key('welcome-skip')));
     await _settle(tester);
+    expect(find.text('ANA UYGULAMA'), findsNothing);
+    await tester.tap(find.byKey(const Key('anlasma-hayir')));
+    await _settle(tester);
+    await _settle(tester);
     expect(find.text('ANA UYGULAMA'), findsOneWidget);
+    expect((await tester.runAsync(() => c.read(nobetAyariProvider.future)))!.acik, isFalse);
     final row = await tester.runAsync(
         () => (db.select(db.appMeta)..where((m) => m.metaKey.equals('app.welcome_seen'))).getSingle());
     expect(row!.metaValue, '1');
   });
 
-  testWidgets('İleri ile sayfalar gezilir, son sayfada Başla görülür', (tester) async {
-    final (_, c) = await _setup(tester);
+  testWidgets('İleri ile sayfalar gezilir, son sayfada el sıkışılır ve nöbet açılır', (tester) async {
+    final (db, c) = await _setup(tester);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: c,
       child: const MaterialApp(home: WelcomeGate(child: Text('ANA UYGULAMA'))),
     ));
     await _settle(tester);
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 4; i++) {
       expect(find.text('İleri'), findsOneWidget);
       await tester.tap(find.byKey(const Key('welcome-next')));
       await tester.pumpAndSettle();
     }
-    expect(find.text('Başla'), findsOneWidget);
     expect(find.text('Geç'), findsNothing);
-    await tester.tap(find.byKey(const Key('welcome-next')));
+    expect(find.text('El sıkışmak için telefonu salla.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('el-sikisma-dokun')));
+    await tester.pump();
+    expect(find.text('Anlaştık.'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 700));
+    await _settle(tester);
     await _settle(tester);
     expect(find.text('ANA UYGULAMA'), findsOneWidget);
+    expect((await tester.runAsync(() => c.read(nobetAyariProvider.future)))!.acik, isTrue);
+    final a = await tester.runAsync(() => db.select(db.kocAnlasmalar).getSingle());
+    expect((a!.id, a.durum), ('anlasma-ilk', 'gecerli'));
   });
 
   testWidgets('görüldüyse hoş geldin ekranı çıkmaz; ayardan sıfırlanınca yine çıkar', (tester) async {
@@ -78,6 +91,25 @@ void main() {
     await tester.runAsync(() => c.read(welcomeSeenProvider.notifier).reset());
     await _settle(tester);
     expect(find.text('Koçum\'a hoş geldin'), findsOneWidget);
+  });
+
+  testWidgets('eski yedekten sonra (hoş geldin görülmüş, anlaşma yok) yalnız anlaşma sorulur', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final c = ProviderContainer(overrides: [appDatabaseProvider.overrideWithValue(db), nobetAktifProvider.overrideWithValue(true)]);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+      await tester.runAsync(db.close);
+    });
+    await tester.runAsync(() => WelcomeRepository(db).set(true));
+    await tester.pumpWidget(UncontrolledProviderScope(container: c, child: const MaterialApp(home: WelcomeGate(child: Text('ANA UYGULAMA')))));
+    await _settle(tester);
+    await _settle(tester);
+    expect(find.text('Koçunla anlaş'), findsOneWidget);
+    expect(find.text('Koçum\'a hoş geldin'), findsNothing);
+    await tester.tap(find.byKey(const Key('anlasma-hayir')));
+    await _settle(tester);
+    expect(find.text('ANA UYGULAMA'), findsOneWidget);
   });
 
   testWidgets('alt çubukta 5 sekme: Bugün, Koç, Defter, Kitaplar, Deneme; logo Bugün\'e döner', (tester) async {

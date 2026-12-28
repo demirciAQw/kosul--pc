@@ -36,6 +36,7 @@ import '../domain/koc_arac_tanimlari.dart';
 import '../domain/koc_bilgi.dart';
 import '../domain/koc_cizelge.dart';
 import '../domain/koc_dosya.dart';
+import '../../nobet/domain/anlasma.dart' show ilkAnlasmaId;
 import '../domain/koc_gorev.dart';
 import '../domain/koc_gunluk.dart';
 import '../domain/koc_istek.dart';
@@ -46,6 +47,7 @@ import '../domain/kisa_kimlik.dart';
 import '../domain/konu_durumu.dart';
 import 'koc_araclari.dart';
 import 'koc_bilgi_deposu.dart';
+import '../../nobet/data/anlasma_deposu.dart';
 import 'koc_cizelge_deposu.dart';
 import 'koc_dosya_deposu.dart';
 import 'koc_gizli_deposu.dart';
@@ -118,6 +120,7 @@ class KocAracYurutucu {
         uzun = uzun ?? UzunGorevDeposu(db, clock: clock, ids: ids),
         gunluk = KocGunlukDeposu(db, clock: clock, ids: ids),
         gorevler = KocGorevDeposu(db, clock: clock, ids: ids),
+        anlasmalar = AnlasmaDeposu(db, clock: clock, ids: ids),
         tablolar = KocTabloDeposu(db, clock: clock, ids: ids),
         defter = KocSoruDefteri(db, clock: clock),
         sohbet = KocSohbetDeposu(db, clock: clock),
@@ -144,6 +147,7 @@ class KocAracYurutucu {
   final UzunGorevDeposu uzun;
   final KocGunlukDeposu gunluk;
   final KocGorevDeposu gorevler;
+  final AnlasmaDeposu anlasmalar;
   final KocTabloDeposu tablolar;
   final KocSoruDefteri defter;
   final KocSohbetDeposu sohbet;
@@ -194,6 +198,7 @@ class KocAracYurutucu {
     'tablo_kur',
     'tablo_yaz',
     'gorev_yaz',
+    'anlasma_yaz',
   };
 
   /// Claude'un görsel başına sınırı 5 MB (base64). Ham dosya bunun altında kalmalı.
@@ -236,6 +241,7 @@ class KocAracYurutucu {
     'tablo_yaz.tablo': ['koc_tablolar'],
     'tablo_oku.tablo': ['koc_tablolar'],
     'gorev_yaz.id': ['koc_gorevler'],
+    'anlasma_yaz.id': ['koc_anlasmalar'],
     'okul_kaydi_id': ['okulda_islenen'],
     'deneme_id': ['mock_exams'],
     'idler': ['question_cards'],
@@ -1114,6 +1120,19 @@ class KocAracYurutucu {
     return KocAracCevabi(r.yeni ? 'Yazıldı: ${r.id}' : 'Güncel: ${r.id}');
   }
 
+  /// Yeni anlaşma yalnız tekliftir; geçerli olması için öğrenci telefonda el sıkışır. Koç bitirebilir.
+  Future<KocAracCevabi> _anlasmaYaz(Map<String, Object?> g) async {
+    final id = _sOrNull(g, 'id');
+    if (id != null) {
+      if (!(await anlasmalar.hepsi()).any((a) => a.id == id)) return KocAracCevabi('Anlaşma bulunamadı: $id', hata: true);
+      if (id == ilkAnlasmaId) return const KocAracCevabi('Telefon nöbetini öğrenci Ayarlar > Telefon nöbeti\'nden kapatır.', hata: true);
+      await anlasmalar.bitir(id);
+      return KocAracCevabi('Bitti: $id', ozet: 'Anlaşmayı bitirdim');
+    }
+    final yeni = await anlasmalar.teklifEt(_s(g, 'metin', zorunlu: true), bitis: _sOrNull(g, 'bitis') == null ? null : _gunu(g, 'bitis', _clock()));
+    return KocAracCevabi('Teklif: $yeni', ozet: 'Anlaşma önerdim: telefonu sallayıp el sıkış');
+  }
+
   Future<KocAracCevabi> _gorevYaz(Map<String, Object?> g) async {
     final anM = _sOrNull(g, 'an'), an = GorevAni.coz(anM);
     if (anM != null && an == null) throw ArgumentError('an geçersiz.');
@@ -1284,6 +1303,8 @@ class KocAracYurutucu {
         return _tabloYaz(g, mesajId);
       case 'gorev_yaz':
         return _gorevYaz(g);
+      case 'anlasma_yaz':
+        return _anlasmaYaz(g);
       case 'kitap_ekle':
         final baslik = _s(g, 'baslik', zorunlu: true);
         final sinav = _s(g, 'sinav', zorunlu: true).toUpperCase();

@@ -18,6 +18,8 @@ import '../../core/notifications/reminder_service.dart';
 import '../../app/routes.dart';
 import '../alarm/alarm_providers.dart';
 import '../alarm/domain/alarm.dart';
+import '../nobet/domain/anlasma.dart' show anlasmaOzeti;
+import '../nobet/nobet_providers.dart';
 import '../anlik/anlik_providers.dart';
 import '../ekran/ekran_providers.dart';
 import '../library/library_providers.dart';
@@ -414,6 +416,7 @@ final kocYenidenPlanlaProvider = Provider<Future<void> Function({bool sor})>((re
         await dene(() async => await ref.read(kocSoruServisiProvider).guncelle());
       }
       await dene(() async => await ref.read(kocBildirimServisiProvider).yenidenPlanla());
+      await dene(ref.read(nobetiKurProvider));
       await dene(ref.read(alarmlariKurProvider));
       await dene(ref.read(hatirlatmalariKurProvider));
     });
@@ -714,6 +717,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       takipler: takipOzeti(await cizelgeDeposu.acikTakipler(), simdi),
       ekrandaki: await _ekrandakiSoru(gizli),
       gorevler: gorevOzeti(await ref.read(kocSoruServisiProvider).gorevHalleriOku()),
+      anlasmalar: anlasmaOzeti(await ref.read(anlasmaDeposuProvider).hepsi(), ref.read(clockProvider)()),
       tablolar: '- ${tabloDizini(await ref.read(kocTabloDeposuProvider).dizin())}',
       raf: rafDizini((await ref.read(kocDosyaDeposuProvider).hepsi()).values, bilgi.islenen),
     );

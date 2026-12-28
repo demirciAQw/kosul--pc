@@ -1538,6 +1538,22 @@ class KocTablolar extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Öğrenciyle koçun anlaşmaları (şema 35, senkron). `durum`: teklif | gecerli | bitti; öğrenci telefonu
+/// sallayınca geçerli olur. [bitis] YYYY-AA-GG.
+@DataClassName('KocAnlasmaRow')
+class KocAnlasmalar extends Table {
+  TextColumn get id => text()();
+  TextColumn get metin => text()();
+  TextColumn get durum => text().withDefault(const Constant('teklif'))();
+  TextColumn get bitis => text().nullable()();
+  DateTimeColumn get elSikisma => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Tablo satırı. [degerler]: JSON `{"Miktar": "500"}`; değerler sütun türüne göre denetlenmiş metindir.
 /// [mesajId]: hangi öğrenci mesajından yazıldı; o mesaj koçtan gizlenirse satır da koça gitmez.
 /// `kaynak`: ogrenci_dedi | ekran_goruntusu | cikarim.

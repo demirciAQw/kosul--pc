@@ -67,9 +67,14 @@ void main() {
       'Gün toplamı ve en çok kullanılan uygulamalar (Koçum ve ana ekran hariç):',
       '- 27.12 (00:00–11:46, gün sürüyor): 1 sa 52 dk; Instagram 1 sa 15 dk, YouTube 20 dk',
       '- 26.12: 4 sa; Instagram 1 sa 15 dk, YouTube 20 dk',
-      '- 22.12 (yalnız 14:00 saatine kadar ölçüldü): 1 sa; Instagram 1 sa 15 dk, YouTube 20 dk',
       'Etüt ve oturum sırasında:',
       '- Etüt 26.12 19:00–20:00 (60 dk): telefonda 12 dk',
     ]);
+    // Eski günler tek tek değil, ortalama olarak gider.
+    expect(
+        ekranOzeti([
+          for (var g = 23; g < 27; g++) gun(DateTime(2026, 12, g), DateTime(2026, 12, g + 1), 60 * (g - 22)),
+        ], simdi: DateTime(2026, 12, 27, 12)),
+        contains('- önceki 4 günün ortalaması: 2 sa 30 dk'));
   });
 }

@@ -9,6 +9,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../../app/routes.dart';
 import '../../../core/di/core_providers.dart';
 import '../../../core/utils/alt_bosluk.dart';
+import '../../nobet/domain/anlasma.dart';
+import '../../nobet/nobet_providers.dart' show anlasmaDeposuProvider, anlasmalarProvider, nobetAyariProvider;
 import '../../saglik/domain/saglik.dart' show saglikGunAdi;
 import '../../takvim/domain/calisma_saatleri.dart' show gunAnahtariYaz;
 import '../data/koc_belge_okuyucu.dart' show belgeMetniOku, metinDosyasiOku;
@@ -87,6 +89,13 @@ class _KocDosyalarScreenState extends ConsumerState<KocDosyalarScreen> {
     }
   }
 
+  /// İlk anlaşma telefon nöbetidir: bitince nöbet kapanır.
+  Future<void> _anlasmaBitir(Anlasma a) async {
+    if (a.id != ilkAnlasmaId) return ref.read(anlasmaDeposuProvider).bitir(a.id);
+    final ayar = await ref.read(nobetAyariProvider.future);
+    await ref.read(nobetAyariProvider.notifier).guncelle(ayar.copyWith(acik: false));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -94,6 +103,8 @@ class _KocDosyalarScreenState extends ConsumerState<KocDosyalarScreen> {
     final gorevler = ref.watch(kocGorevHalleriProvider).value ?? const <GorevHali>[];
     final tablolar = ref.watch(kocTablolarProvider).value ?? hazirTablolar;
     final dosyalar = [for (final d in (ref.watch(kocDosyalarProvider).value ?? const <String, KocDosya>{}).values) if (d.rafta) d]..sort((a, b) => b.zaman.compareTo(a.zaman));
+    final bugun = gunAnahtariYaz(ref.read(clockProvider)());
+    final anlasmalar = [for (final a in ref.watch(anlasmalarProvider).value ?? const <Anlasma>[]) if (a.gecerli(bugun)) a];
     final ozetler = islenenDosyalar(ref.watch(kocBilgilerProvider).value ?? const []);
 
     Widget baslik(String s, {Widget? sag}) => Padding(
@@ -115,6 +126,21 @@ class _KocDosyalarScreenState extends ConsumerState<KocDosyalarScreen> {
         Text('Koç seni buradan tanır. Hepsini okuyabilir, düzeltebilir ve kapatabilirsin.', style: soluk),
         baslik('Görevleri', sag: IconButton(key: const Key('gorev-ekle'), tooltip: 'Görev ekle', onPressed: _gorevEkle, icon: const Icon(Icons.add_rounded))),
         Card(child: Column(children: [for (final h in gorevler) _GorevSatiri(h)])),
+        if (anlasmalar.isNotEmpty) ...[
+          baslik('Anlaşmalarımız'),
+          Card(
+            child: Column(children: [
+              for (final a in anlasmalar)
+                ListTile(
+                  key: Key('anlasma-${a.id}'),
+                  leading: const Icon(Icons.handshake_outlined),
+                  title: Text(a.metin),
+                  subtitle: a.elSikisma == null ? null : Text('${saglikGunAdi(gunAnahtariYaz(a.elSikisma!))} el sıkıştınız'),
+                  trailing: IconButton(tooltip: 'Bitir', onPressed: () => _anlasmaBitir(a), icon: const Icon(Icons.close_rounded, size: 20)),
+                ),
+            ]),
+          ),
+        ],
         baslik('Tablolar',
             sag: IconButton(
               key: const Key('tablo-ekle'),
