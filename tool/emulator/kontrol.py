@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""Uygulama kapalıyken kontrol, uygulama engeli ve titreşim: Android emülatöründe (GitHub Actions).
+
+  python3 tool/emulator/kontrol.py yeni.apk kontrol|gec|engel
+
+`kontrol`: uygulama son uygulamalardan atılmışken koçun mesajı; ekran kapalı, pil tasarrufu, derin uyku,
+ağ yok, uygulama tam o sırada açılınca, telefon yeniden başlayınca. `gec`: tam zamanlı alarm izni yokken
+pil tasarrufunda gecikme. `engel`: seçili uygulamadan çıkarma hızı, sürekli titreşim, el sıkışma.
+Gecikme, telefonun kurduğu an ile işin başladığı an arasıdır (logcat KocumKontrol).
+"""
+import json, os, re, subprocess, sys, time
+import dene as d
+from dene import P, adb, sh, sonuc, resim, bul, dokun, ekran, kur, ac, bildirimler
+
+DB = f'/data/data/{P}/app_flutter/kocum.sqlite'
+
+
+def sql(q):
+    return sh(f'sqlite3 {DB} "{q}"').strip()
+
+
+def istekler():
+    try:
+        return [json.loads(x) for x in open('/tmp/sahte_api.log')]
+    except FileNotFoundError:
+        return []
+
+
+def gunluk():
+    return re.findall(r'KocumKontrol: (.*)', sh('logcat -d -s KocumKontrol:I'))
+
+
+def tercih():
+    x = sh(f'cat /data/data/{P}/shared_prefs/kocum_kontrol.xml')
+    m = re.search(r'name="sonraki" value="(\d+)"', x)
+    return int(m[1]) // 1000 if m else None
+
+
+def saat(ts):
+    return sh(f'date -d @{ts} +%d.%H:%M:%S').strip() if ts else None
+
+
+def bildirim_metni():
+    _, x = bildirimler()
+    m = re.search(r'NotificationRecord\([^)]*pkg=' + re.escape(P) + r'[^\n]*id=5210.*?android\.text=\S* \((.*?)\)\n', x, re.S)
+    return m[1] if m else None
+
+
+def surec():
+    return sh(f'pidof {P}').strip()
+
+
+def at():
+    """Uygulamayı son uygulamalardan atar (öğrencinin yaptığı gibi)."""
+    sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME')
+    time.sleep(1)
+    sh('input keyevent KEYCODE_APP_SWITCH')
+    time.sleep(2)
+    sh('input swipe 540 1200 540 100 120')
+    time.sleep(2)
+    sh('input keyevent KEYCODE_HOME')
+    time.sleep(1)
+    atildi = P not in sh('dumpsys activity recents | grep "Recent #"')
+    if surec():
+        sh(f'am kill {P}')
+        time.sleep(1)
+    return atildi
+
+
+def tarih(gun, saat_, dk, sn=0):
+    """gun: 2026-12-29'dan bu yana geçen gün."""
+    t = time.gmtime(time.mktime(time.strptime('2026-12-29', '%Y-%m-%d')) + gun * 86400 + 43200)
+    sh(f'date {t.tm_mon:02}{t.tm_mday:02}{saat_:02}{dk:02}{t.tm_year}.{sn:02}')
+
+
+def bekle(kosul, sn):
+    t0 = time.time()
+    while time.time() - t0 < sn:
+        r = kosul()
+        if r:
+            return r, time.time() - t0
+        time.sleep(1)
+    return None, sn
+
+
+def donus(ad, gun, hazirla=lambda: None, hazir_metin=False, sinir=150):
+    """[gun] günü 16:30'da (programsız okul çıkışı + 30 dk) uygulama kapalıyken mesaj gelmeli."""
+    tarih(gun, 16, 26)
+    bekle(lambda: tercih() and saat(tercih()).endswith('16:30:00'), 100)
+    print('KURULU', saat(tercih()), 'şimdi', sh('date').strip(), flush=True)
+    n = len(istekler())
+    sh('cmd notification cancel_all 2>/dev/null; service call notification 1 >/dev/null')
+    sh('logcat -c')
+    kapali = not surec() or 'cached' in sh(f'dumpsys activity processes | grep -A3 "{P}" | head -8')
+    hazirla()
+    tarih(gun, 16, 28, 55)
+    m, sure = bekle(lambda: any('ne=donus' in x for x in gunluk()), sinir)
+    g = gunluk()
+    gec = [int(x) for x in re.findall(r'gecikme_sn=(-?\d+)', ' '.join(g))]
+    metin = bildirim_metni()
+    print('GÜNLÜK', g, 'METİN', metin, flush=True)
+    istek = len(istekler()) - n
+    tamam = bool(m) and metin is not None and (('Sahte' not in metin and istek == 0) if hazir_metin else ('Sahte' in metin and istek == 1))
+    sonuc(f'{ad}: koçun mesajı kapalıyken geldi', tamam, f'gecikme {gec} sn, istek {istek}, uygulama kapalı {kapali}, saat {sh("date +%H:%M:%S").strip()}, sıradaki {saat(tercih())}')
+    return tamam
+
+
+def basla(apk):
+    kur(apk)
+    sh(f'pm grant {P} android.permission.POST_NOTIFICATIONS; appops set {P} GET_USAGE_STATS allow; appops set {P} SYSTEM_ALERT_WINDOW allow')
+    subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sahte_api.py'), 'sunucu'])
+    ac()
+
+
+def odev_ekle(gun_ts):
+    sql(f"INSERT INTO yapilacaklar (id, baslik, tur, durum, kaynak, son_tarih, created_at, updated_at) VALUES ('emu{gun_ts}', 'Fizik testi', 'odev', 'acik', 'ben', {gun_ts}, 1798500000, 1798500000)")
+
+
+def kontrol(apk):
+    tarih(0, 16, 20)
+    basla(apk)
+    d.hosgeldin()
+    time.sleep(4)
+    sonuc('kontrol kuruldu: okuldan yarım saat sonra', bool(tercih()) and saat(tercih()).endswith('16:30:00'), str(saat(tercih())))
+    # Ölçülecek kullanım.
+    sh('monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1')
+    time.sleep(35)
+    sonuc('uygulama son uygulamalardan atıldı, süreç yok', at() and not surec(), surec())
+    odev_ekle(int(sh('date -d "2026-12-30 00:00:00" +%s').strip()))
+    print('ÖDEV', sql('SELECT baslik, durum FROM yapilacaklar'))
+
+    donus('ekran açık', 0)
+    if istekler():
+        print('İSTEK', istekler()[-1])
+        sonuc('istekte ölçülen telefon ve ödev var, anahtar güvenli depodan', 'Fizik testi' in istekler()[-1]['mesaj'] and 'Bugün telefon' in istekler()[-1]['mesaj'] and istekler()[-1]['anahtar'] == '0000')
+    sh('cmd statusbar expand-notifications')
+    time.sleep(2)
+    resim('mesaj-bildirimi')
+    # Dokununca sohbet açılır, mesaj bir kez durur.
+    dokun('Sahte koç mesajı', 5)
+    time.sleep(8)
+    resim('mesaj-sohbette')
+    adet = sql("SELECT COUNT(*) FROM koc_sohbet WHERE metin LIKE 'Sahte%'")
+    sonuc('bildirime dokununca sohbette bir kez', adet == '1' and bul('Sahte koç mesajı', 8) is not None, adet)
+    at()
+
+    donus('ekran kapalı', 1, lambda: sh('input keyevent KEYCODE_SLEEP'))
+    donus('pil tasarrufu açık, ekran kapalı', 2, lambda: sh('dumpsys battery unplug; cmd power set-mode 1; input keyevent KEYCODE_SLEEP'))
+    print('PİL', sh('dumpsys power | grep -i "mLowPower\\|mBatterySaver.*nabled" | head -3'))
+    donus('derin uyku (doze) ve pil tasarrufu', 6, lambda: print('DOZE', sh('input keyevent KEYCODE_SLEEP; dumpsys deviceidle force-idle').strip()))
+    sh('dumpsys deviceidle unforce; cmd power set-mode 0; dumpsys battery reset; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
+    donus('ağ yok', 7, lambda: sh('cmd connectivity airplane-mode enable'), hazir_metin=True, sinir=200)
+    sh('cmd connectivity airplane-mode disable')
+
+    # Koç yazarken uygulama açılıyor: iki motor aynı veritabanını açmaz, çökme olmaz, mesaj kaybolmaz.
+    open('/tmp/sahte_bekle', 'w').write('12')
+    tarih(8, 16, 26)
+    bekle(lambda: tercih() and saat(tercih()).endswith('16:30:00'), 100)
+    sh('logcat -c')
+    n = len(istekler())
+    tarih(8, 16, 28, 55)
+    bekle(lambda: len(istekler()) > n, 120)
+    t0 = time.time()
+    sh(f'am start -W -n {P}/.MainActivity')
+    acildi = time.time() - t0
+    os.remove('/tmp/sahte_bekle')
+    time.sleep(6)
+    resim('kontrol-surerken-acildi')
+    sonuc('koç yazarken uygulama açılınca çakışma yok', any('uygulama açıldı' in x for x in gunluk()) and len(ekran()) > 3, f'{gunluk()} açılış {acildi:.1f} sn')
+    tarih(8, 16, 31)
+    at()
+    m, s = bekle(lambda: any('ne=donus' in x for x in gunluk()), 260)
+    sonuc('yarıda kalan mesaj uygulama kapanınca yeniden yazıldı', bool(m), f'{s:.0f} sn {gunluk()}')
+
+    # Telefon yeniden başlıyor; uygulama hiç açılmıyor.
+    tarih(9, 16, 0)
+    time.sleep(3)
+    adb('reboot')
+    time.sleep(15)
+    adb('wait-for-device', sure=180)
+    bekle(lambda: sh('getprop sys.boot_completed').strip() == '1', 180)
+    adb('root')
+    time.sleep(4)
+    adb('wait-for-device')
+    time.sleep(20)
+    sh('input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard')
+    sonuc('yeniden başlayınca kontrol yeniden kuruldu', 'kocum.kontrol.VAKIT' in sh(f'dumpsys alarm | grep -A3 "{P}"'))
+    donus('telefon yeniden başladıktan sonra', 9)
+    cokme()
+
+
+def gec(apk):
+    """Android 12'de izin kapatılabilir; 13+ kendiliğinden verir. Burada izinsiz hâl zorlanır."""
+    tarih(0, 16, 20)
+    basla(apk)
+    d.hosgeldin()
+    time.sleep(4)
+    at()
+    donus('tam zamanlı alarm izni var, seyrek kullanılan uygulama', 1, lambda: sh(f'am set-standby-bucket {P} rare; dumpsys battery unplug; input keyevent KEYCODE_SLEEP'))
+    sh(f'appops set {P} SCHEDULE_EXACT_ALARM deny; pm revoke {P} android.permission.USE_EXACT_ALARM; cmd power set-mode 1')
+    print('TAM ZAMAN', sh(f'appops get {P} SCHEDULE_EXACT_ALARM').strip())
+    donus('izin yok, pil tasarrufu, seyrek', 2, lambda: sh('input keyevent KEYCODE_SLEEP'), sinir=900)
+    cokme()
+
+
+def titresim():
+    x = sh('dumpsys vibrator_manager')
+    m = re.search(r'mCurrentVibration:(.*?)(\n\s*\n|mNextVibration|$)', x, re.S) or re.search(r'CurrentVibration:(.*?)\n', x)
+    s = m[1] if m else ''
+    return ('null' not in s[:40] and P in s), s.strip()[:300]
+
+
+def salla(tur=8):
+    """Sallarken titreşim kaç örnekte sürüyordu."""
+    acik = 0
+    for i in range(tur):
+        adb('emu', 'sensor', 'set', 'acceleration', '30:5:5' if i % 2 else '-30:9:0')
+        acik += titresim()[0]
+    adb('emu', 'sensor', 'set', 'acceleration', '0:9.8:0')
+    return acik
+
+
+def onde():
+    m = re.search(r'topResumedActivity=.*? (\S+/\S+)', sh('dumpsys activity activities'))
+    return m[1] if m else ''
+
+
+def engel(apk):
+    tarih(0, 17, 30)
+    basla(apk)
+    dokun('^Geç$', 40)
+    time.sleep(2)
+    resim('el-sikisma')
+    n = 0
+    for i in range(10):
+        adb('emu', 'sensor', 'set', 'acceleration', '30:5:5' if i % 2 else '-30:9:0')
+        if i == 3:
+            resim('el-sallanirken')
+        n += titresim()[0]
+        if bul('Koçunla anlaş', 0) is None:
+            break
+    adb('emu', 'sensor', 'set', 'acceleration', '0:9.8:0')
+    print('TİTREŞİM', n, titresim())
+    sonuc('sallarken telefon sürekli titriyor (Android titreşimi başlattı)', n >= 1, f'{n} örnek')
+    time.sleep(3)
+    sonuc('sallayınca anlaşıldı', bul('Koçunla anlaş', 2) is None)
+    time.sleep(3)
+    # Çalışma saati 17:00–20:00 ve seçili uygulama (Chrome) doğrudan veritabanına.
+    sh(f'am force-stop {P}')
+    gun = '2026-12-29'
+    print(sql(f"INSERT INTO oturum_planlari (id, gun, baslangic_dk, bitis_dk, ne, durum, kaynak, created_at, updated_at) VALUES ('emup', '{gun}', 1020, 1200, 'Turev testi', 'planli', 'ben', 1798500000, 1798500000)"))
+    ayar = json.dumps({'acik': False, 'engelli': {'com.android.chrome': 'Chrome', 'com.android.settings': 'Ayarlar'}}).replace('"', '\\"')
+    print(sql(f"INSERT OR REPLACE INTO app_meta (meta_key, meta_value) VALUES ('nobet.ayar', '{ayar}')"))
+    ac()
+    dokun('^Ayarlar')
+    dokun('^Telefon nöbeti', 5, kaydir=3)
+    time.sleep(2)
+    sh('input swipe 540 1500 540 900 300')
+    resim('nobet-ekrani')
+    sonuc('seçili uygulamalar ekranda', bul('Chrome', 5) is not None, str([t[:60] for t, _ in ekran()][:14]))
+    sonuc('uygulama atıldı', at())
+    sh('logcat -c')
+    kac = 0
+    for i in range(8):
+        sh('monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1')
+        ok, _ = bekle(lambda: 'KocumNobetEkrani' in onde(), 8)
+        kac += bool(ok)
+        if i == 0:
+            time.sleep(1)
+            resim('engel-ekrani')
+        if i % 2:
+            sh('input keyevent KEYCODE_HOME')
+        time.sleep(1)
+    ms = [int(x) for x in re.findall(r'cikarildi com.android.chrome ms=(\d+)', sh('logcat -d -s KocumNobet:I'))]
+    sonuc('seçili uygulama 8 açılışta 8 kez kapatıldı', kac == 8, f'{kac}/8, ms {ms}')
+    sh('input keyevent KEYCODE_BACK')
+    time.sleep(1)
+    sonuc('geri tuşu uygulamaya değil ana ekrana döner', 'chrome' not in onde(), onde())
+    sh('am start -a android.settings.SETTINGS')
+    time.sleep(4)
+    sonuc('Ayarlar listede olsa da engellenmez', 'settings' in onde().lower(), onde())
+    # Ara: çıkarma da durur.
+    sh('monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1')
+    bekle(lambda: 'KocumNobetEkrani' in onde(), 8)
+    dokun('^10 dakika ara$', 5)
+    time.sleep(1)
+    sh('monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1')
+    time.sleep(6)
+    sonuc('10 dakika arada uygulama açılabiliyor', 'chrome' in onde(), onde())
+
+    # Nöbet uyarısında sürekli titreşim.
+    sh(f'am force-stop {P}')
+    ayar = json.dumps({'acik': True, 'flas': False}).replace('"', '\\"')
+    sql(f"INSERT OR REPLACE INTO app_meta (meta_key, meta_value) VALUES ('nobet.ayar', '{ayar}')")
+    sh(f'rm /data/data/{P}/shared_prefs/kocum_nobet.xml')
+    ac()
+    at()
+    sh('dumpsys battery unplug; cmd power set-mode 1')
+    sh('monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1')
+    time.sleep(12)
+    ornek = []
+    for _ in range(12):
+        ornek.append(titresim()[0])
+        time.sleep(1)
+    print('TİTREŞİM', ornek, titresim())
+    sonuc('nöbet uyarısı kesilmeden titriyor (pil tasarrufu açık)', sum(ornek) >= 10, f'{sum(ornek)}/12')
+    sh('input keyevent KEYCODE_SLEEP')
+    time.sleep(3)
+    sonuc('ekran kapanınca titreşim durdu', not titresim()[0], titresim()[1])
+    cokme()
+
+
+def cokme():
+    olum = sh(f'logcat -d -b crash | grep -A12 "{P}" | head -40')
+    sonuc('çökme yok', not olum.strip(), olum[:1500])
+
+
+if __name__ == '__main__':
+    adb('wait-for-device')
+    adb('root')
+    time.sleep(3)
+    adb('wait-for-device')
+    sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 1')
+    sh('settings put global hide_error_dialogs 1; settings put global auto_time 0; settings put system screen_off_timeout 600000; cmd alarm set-timezone Europe/Istanbul; setprop persist.sys.timezone Europe/Istanbul; locksettings set-disabled true')
+    {'kontrol': kontrol, 'gec': gec, 'engel': engel}[sys.argv[2]](sys.argv[1])
+    print('SONUC: HATALAR', d.hatalar)
+    sys.exit(1 if d.hatalar else 0)
