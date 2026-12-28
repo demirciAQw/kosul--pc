@@ -233,7 +233,7 @@ void main() {
           sonrakiKontrol(simdi: t, ayar: a, takvim: _okul, saatler: calismaSaatleri(const [_etut], const [], _t(0), gunSayisi: 2), acele: acele, yazilan: y);
       expect(s(_t(8)), _t(16));
       expect(s(_t(16)), _t(16, 30));
-      expect(s(_t(15, 59)), _t(16), reason: 'bir dakika kala bakıldıysa dönüş anı atlanmaz');
+      expect(s(DateTime(2026, 11, 30, 15, 59, 57)), _t(16), reason: 'saniyeler kala bakıldıysa dönüş anı atlanmaz');
       expect(s(_t(16), a: ayar.copyWith(evVarisDk: 45)), _t(16, 15));
       expect(s(_t(19)), _t(19, 30));
       expect(s(_t(19, 30)), _t(19, 32)); // etüt 19:30'da bitti

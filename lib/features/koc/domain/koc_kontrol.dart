@@ -257,8 +257,8 @@ DateTime? sonrakiKontrol({
       for (final c in saatler) if (gunAnahtariYaz(c.bit) == gunAnahtariYaz(gun)) c.bit.add(const Duration(minutes: 2)),
     ]..sort();
     for (final t in anlar) {
-      // Az önce çalışan kontrol kendi anını yeniden kurmasın.
-      if (t.difference(bas) > const Duration(seconds: 5) && !kontrolSessiz(t, takvim, ayar)) return t;
+      // Kurulu an erken çalmaz: şimdiden sonraki ilk an alınır, saniyeler kalmış olsa da atlanmaz.
+      if (t.isAfter(bas) && !kontrolSessiz(t, takvim, ayar)) return t;
     }
   }
   return bas.add(const Duration(days: 1));
