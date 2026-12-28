@@ -3,8 +3,10 @@
 /// cevap gelmedi, koçun koyduğu takip zamanı geldi, uzun süredir konuşulmadı. Sorulacak bir şey yoksa
 /// bildirim de yoktur. Uygulama açıkken aynı sorular ekranda görünür (koc_sorular.dart).
 ///
+/// Koçun günlük görevleri de ana bağlıdır (uyanınca, dersler bitince, akşam: koc_gunluk_sorular.dart).
+///
 /// Kural sırası ([kocMesajKarari]): kapalı → sus → sessiz saat → yatma gecesi bitti mi → günlük
-/// tavan → art arda [ardisikSinir] cevapsız (24 saat). Yatma hatırlatması soru değildir: cevapsız
+/// tavan → art arda [ardisikSinir] cevapsız (günde tek soru). Yatma hatırlatması soru değildir: cevapsız
 /// sayılmaz, tavandan ve cevapsız kuralından etkilenmez; ama sessiz saat KESİNDİR.
 library;
 
@@ -17,7 +19,12 @@ enum MesajSablonu {
   oturumSonrasi('oturum_sonrasi'),
   calismaSonrasi('calisma_sonrasi'),
   yapilacakSonrasi('yapilacak_sonrasi'),
-  takip('takip');
+  takip('takip'),
+  uyku('uyku'),
+  kurs('kurs'),
+  bosZaman('bos_zaman'),
+  gorev('gorev'),
+  tablo('tablo');
 
   const MesajSablonu(this.anahtar);
   final String anahtar;
@@ -108,7 +115,8 @@ String suskunlukMetni(int gun) => '$gun gündür konuşmadık; bu günlerde nele
 /// Bu kadar konuşulmayınca bir kez sorulur.
 const suskunlukSuresi = Duration(hours: 48);
 
-/// Art arda bu kadar cevapsız sorudan sonra son sorudan itibaren 24 saat susulur.
+/// Art arda bu kadar cevapsız sorudan sonra günde tek soruya inilir (uyku sorusu hiç gitmez). Büsbütün
+/// susulmaz: öğrenci düzenli sorulmasını istedi.
 const ardisikSinir = 3;
 
 /// Sağlık verisinden türeyen şablonlar (10.4 ve öncesinin kayıtları): paylaşım kapalıyken Claude'a
@@ -166,7 +174,7 @@ KocMesajKarari kocMesajKarari(KocMesajGirdisi g, KocOlay olay) {
 
   final sorular = [for (final r in onceki) if (!r.yatmaMi) r]..sort((x, y) => y.zaman.compareTo(x.zaman));
   if (sorular.where((r) => _ayniGun(r.zaman, simdi)).length >= a.siklik.gunlukTavan) return const KocMesajKarari.yok('tavan');
-  if (sorular.takeWhile((r) => r.cevapsiz).length >= ardisikSinir && simdi.isBefore(sorular.first.zaman.add(const Duration(hours: 24)))) {
+  if (sorular.takeWhile((r) => r.cevapsiz).length >= ardisikSinir && (olay.sablon == MesajSablonu.uyku || _ayniGun(sorular.first.zaman, simdi))) {
     return const KocMesajKarari.yok('ardisik_cevapsiz');
   }
   return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.anahtar);

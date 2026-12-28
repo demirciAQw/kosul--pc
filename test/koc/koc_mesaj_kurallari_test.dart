@@ -90,10 +90,11 @@ void main() {
       expect(karar(g(20), gecmis: [for (var i = 0; i < 9; i++) kayit(g(9 + i, 0, 29), cevap: true), kayit(g(9), durum: 'iptal')]).varMi, isTrue);
     });
 
-    test('art arda 3 cevapsızdan sonra son sorudan 24 saat susar; cevap zinciri keser', () {
+    test('art arda 3 cevapsızdan sonra günde tek soru, uyku sorusu hiç; cevap zinciri keser', () {
       final uc = [kayit(g(13, 0, 28)), kayit(g(10, 0, 29)), kayit(g(18, 0, 29))];
-      expect(karar(g(17, 59), gecmis: uc).neden, 'ardisik_cevapsiz');
-      expect(karar(g(18, 1), gecmis: uc).varMi, isTrue);
+      expect(karar(g(19, 0, 29), gecmis: uc).neden, 'ardisik_cevapsiz');
+      expect(karar(g(8), gecmis: uc).varMi, isTrue);
+      expect(karar(g(8), gecmis: uc, o: olay(g(8), 'uyku:x', MesajSablonu.uyku)).neden, 'ardisik_cevapsiz');
       expect(karar(g(17), gecmis: [uc[0], uc[1], kayit(g(18, 0, 29), cevap: true)]).varMi, isTrue);
       expect(karar(g(17), gecmis: uc.sublist(1)).varMi, isTrue);
     });
@@ -136,9 +137,9 @@ void main() {
       expect([for (final m in p) (m.zaman, m.neden)], [(g(15), 'okul:x'), (g(20), 'calisma:a')]);
     });
 
-    test('planlanan soru da cevapsız sayılır: üçüncüden sonra 24 saat ara', () {
-      final p = kocMesajPlani(girdi(g(8), olaylar: [for (var i = 0; i < 6; i++) olay(g(10 + i), 'o:$i')]));
-      expect([for (final m in p) m.zaman.hour], [10, 11, 12]);
+    test('planlanan soru da cevapsız sayılır: üçüncüden sonra günde bir', () {
+      final p = kocMesajPlani(girdi(g(8), olaylar: [for (var i = 0; i < 6; i++) olay(g(10 + i), 'o:$i'), for (var i = 0; i < 2; i++) olay(g(15 + i, 0, 1, 12), 'y:$i')]));
+      expect([for (final m in p) (m.zaman.day, m.zaman.hour)], [(30, 10), (30, 11), (30, 12), (1, 15)]);
     });
 
     test('48 saat konuşulmayınca bir kez, 16:00–21:00 arasında', () {

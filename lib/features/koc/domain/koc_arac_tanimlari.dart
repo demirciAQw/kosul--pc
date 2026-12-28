@@ -16,7 +16,9 @@ library;
 import '../../claude_api/domain/claude_request.dart';
 import '../../takvim/domain/calisma_saatleri.dart' show PlanDurumu;
 import 'koc_bilgi.dart';
+import 'koc_gorev.dart';
 import 'koc_gunluk.dart';
+import 'koc_tablo.dart';
 
 Map<String, Object?> _obj(Map<String, Object?> props, [List<String> required = const []]) => {
       'type': 'object',
@@ -104,6 +106,11 @@ final List<ClaudeToolDef> kocOkumaAraclari = [
     description: 'Open a file by path: photo, PDF, text, docx, xlsx, pptx, OpenDocument, EPUB, web page. A zip returns its list; open one inside with ic_yol. '
         'Long documents come in parts. A processed file returns its stored facts instead; use yeniden_oku only for a detail missing there.',
     inputSchema: _obj({'yol': _str, 'ic_yol': _str, 'parca': _i(), 'yeniden_oku': _bool}, ['yol']),
+  ),
+  ClaudeToolDef(
+    name: 'tablo_oku',
+    description: 'Rows of one table, newest first, with averages: uyku, okul, dyk_etut, bos_zaman (with the phone\'s own measurement) or one from "Tabloların". Default the last 30 days.',
+    inputSchema: _obj({'tablo': _str, 'bas': _s('YYYY-MM-DD'), 'bit': _s('YYYY-MM-DD'), 'etiket': _str}, ['tablo']),
   ),
   ClaudeToolDef(
     name: 'bilgi_ara',
@@ -316,8 +323,8 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   ),
   ClaudeToolDef(
     name: 'okulda_islenen_yaz',
-    description: 'SILENT. topic taught in a school lesson; with id it corrects that entry',
-    inputSchema: _obj({'tarih': _gun, 'ders': _str, 'konu': _str, 'not_aldi': _bool, 'id': _str}),
+    description: 'SILENT. topic taught in a school lesson (dyk true: in DYK or a course); with id it corrects that entry',
+    inputSchema: _obj({'tarih': _gun, 'ders': _str, 'konu': _str, 'dyk': _bool, 'not_aldi': _bool, 'id': _str}),
   ),
   ClaudeToolDef(
     name: 'cizelge_yaz',
@@ -374,16 +381,51 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   ),
   ClaudeToolDef(
     name: 'uyku_stres_yaz',
-    description: 'only numbers readable in a watch or health app screenshot; one record per day. gun = the day they woke up',
+    description: 'sleep the student tells, or numbers readable in a watch or health app screenshot (then ek); one record per day. gun = the day they woke up, verim = sleep efficiency or score',
     inputSchema: _obj({
       'ek': _str,
       'gun': _gun,
       'uyku': _s('duration HH:MM'),
+      'verim': _i(1, 100),
       'yatti': _saat,
       'kalkti': _saat,
       'stres_ortalama': _i(1, 100),
       'stres_en_yuksek': _i(1, 100),
-    }, ['ek', 'gun']),
+    }, ['gun']),
+  ),
+  // --- Görevler ve tablolar ---
+  ClaudeToolDef(
+    name: 'tablo_kur',
+    description: 'a new table when they want to track something new; agree on few columns first, the day is always there. soru + an: the phone asks for it daily by itself. With id: new columns are added, durum arsiv hides it',
+    inputSchema: _obj({
+      'id': _str,
+      'ad': _str,
+      'aciklama': _str,
+      'sutunlar': _l(_obj({'ad': _str, 'tur': _e([for (final t in SutunTuru.values) t.anahtar]), 'birim': _str, 'secenekler': _l(_str)}, ['ad', 'tur']), max: tabloEnCokSutun),
+      'soru': _str,
+      'an': _e([for (final a in GorevAni.values) a.anahtar]),
+      'gunler': _l(_i(1, 7)),
+      'durum': _e(['acik', 'arsiv']),
+    }),
+  ),
+  ClaudeToolDef(
+    name: 'tablo_yaz',
+    description: 'SILENT. one row of bos_zaman (Ne, Süre) or of a table you opened; with id it corrects that row. uyku, okul, dyk_etut fill from their own records',
+    inputSchema: _obj({'tablo': _str, 'gun': _gun, 'degerler': {'type': 'object', 'description': '{"column": value}'}, 'etiketler': _l(_str), 'id': _str}, ['tablo', 'gun', 'degerler']),
+  ),
+  ClaudeToolDef(
+    name: 'gorev_yaz',
+    description: 'your own recurring task, when something about them is worth learning regularly. With soru the phone asks it on those days; without soru it is work for you. durum closes it, yapildi marks today done',
+    inputSchema: _obj({
+      'id': _str,
+      'baslik': _str,
+      'soru': _str,
+      'an': _e([for (final a in GorevAni.values) a.anahtar]),
+      'gunler': _l(_i(1, 7)),
+      'bitis': _gun,
+      'durum': _e([for (final d in GorevDurumu.values) d.anahtar]),
+      'yapildi': _bool,
+    }),
   ),
 ];
 
@@ -423,7 +465,7 @@ String _tip(Map<String, Object?> s) {
   if (s['enum'] case final List l) return '${l.join('|')}$ek';
   return switch (s['type']) {
     'array' => '[${s['minItems'] == 4 && s['maxItems'] == 4 ? '4 int' : _tip((s['items'] as Map).cast<String, Object?>())}]$ek',
-    'object' => _alanlar(s),
+    'object' => s['properties'] == null ? '$d' : _alanlar(s),
     'integer' => '${s['maximum'] != null && s['minimum'] != null ? '${s['minimum']}-${s['maximum']}' : 'int'}$ek',
     'boolean' => 'bool$ek',
     _ => ek.trim(),

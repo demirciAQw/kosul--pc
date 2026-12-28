@@ -66,6 +66,16 @@ class _SettingsBody extends ConsumerWidget {
             onTap: () => context.push(AppRoutes.tools),
           ),
         ),
+        Card(
+          child: ListTile(
+            key: const Key('settings-koc-dosyalari'),
+            leading: ToneIcon(Icons.folder_open_rounded, color: KocumColors.green),
+            title: const Text('Koçun dosyaları'),
+            subtitle: const Text('Koçun görevleri, tabloları, senin hakkında bildikleri ve ona verdiğin dosyalar'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => context.push(AppRoutes.kocDosyalar),
+          ),
+        ),
         if (isAndroid)
           Card(
             child: ListTile(

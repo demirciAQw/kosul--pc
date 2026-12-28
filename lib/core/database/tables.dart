@@ -955,7 +955,10 @@ class SaglikGunluk extends Table {
   IntColumn get egzersizDk => integer().nullable()();
   TextColumn get egzersizOzet => text().nullable()();
 
-  /// 'health_connect' | 'ekran_goruntusu' | 'manuel' | 'huawei_zip'
+  /// Şema 35: saatin gösterdiği uyku verimi ya da puanı (1..100).
+  IntColumn get uykuVerim => integer().nullable()();
+
+  /// 'health_connect' | 'ekran_goruntusu' | 'manuel' | 'huawei_zip' | 'ogrenci_dedi'
   TextColumn get kaynak => text()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
@@ -1293,6 +1296,9 @@ class OkuldaIslenen extends Table {
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 
+  /// Şema 35: okul | dyk (DYK ya da kurs dersi).
+  TextColumn get yer => text().withDefault(const Constant('okul'))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -1453,6 +1459,10 @@ class KocDosyalar extends Table {
   IntColumn get boyut => integer()();
   IntColumn get createdAt => integer()();
 
+  /// Şema 35: öğrenci dosyayı "Koçun dosyaları"na kendisi koydu; [aciklama] onun notu.
+  BoolColumn get rafta => boolean().withDefault(const Constant(false))();
+  TextColumn get aciklama => text().withDefault(const Constant(''))();
+
   @override
   Set<Column> get primaryKey => {yol};
 }
@@ -1475,6 +1485,72 @@ class KocBilgiler extends Table {
   TextColumn get mesajId => text().nullable()();
   TextColumn get durum => text().withDefault(const Constant('gecerli'))();
   DateTimeColumn get gecerliSon => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Koçun görevleri (şema 35, senkron): her gün ya da belli günlerde öğreneceği şeyler. Hazır görevler
+/// kodda durur (`koc_gorev.dart`); burada yalnız öğrencinin değiştirdiği hazır görev (kimliği `gorev-…`)
+/// ve koçun ya da öğrencinin açtığı görevler vardır. [soru] doluysa telefon o gün kendisi sorar;
+/// [tabloId] doluysa cevap o tabloya yazılır; ikisi de boşsa koçun kendi işidir. `an`: sabah |
+/// ders_sonrasi | aksam | gun. `durum`: acik | kapali | bitti. Günler YYYY-AA-GG.
+@DataClassName('KocGorevRow')
+class KocGorevler extends Table {
+  TextColumn get id => text()();
+  TextColumn get baslik => text()();
+  TextColumn get soru => text().withDefault(const Constant(''))();
+  TextColumn get an => text().withDefault(const Constant('gun'))();
+  IntColumn get gunler => integer().withDefault(const Constant(127))();
+  TextColumn get durum => text().withDefault(const Constant('acik'))();
+  TextColumn get kaynak => text().withDefault(const Constant('koc'))();
+  TextColumn get tabloId => text().nullable()();
+  TextColumn get bitis => text().nullable()();
+
+  /// Bu güne kadar (o gün dahil) duraklatıldı.
+  TextColumn get beklet => text().nullable()();
+  TextColumn get sonYapilan => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Koçun açtığı tablolar (şema 35, senkron): öğrenci "yeni bir şey takip etmek istiyorum" deyince.
+/// [sutunlar]: JSON `[{"ad": "Miktar", "tur": "sayi", "birim": "ml"}]` (`koc_tablo.dart`). Hazır
+/// tabloların (uyku, okul, DYK ve etüt, boş zaman) satırı yoktur; onlar kodda tanımlıdır.
+/// `durum`: acik | arsiv (silinmez).
+@DataClassName('KocTabloRow')
+class KocTablolar extends Table {
+  TextColumn get id => text()();
+  TextColumn get ad => text()();
+  TextColumn get aciklama => text().withDefault(const Constant(''))();
+  TextColumn get sutunlar => text()();
+  TextColumn get durum => text().withDefault(const Constant('acik'))();
+  TextColumn get kaynak => text().withDefault(const Constant('koc'))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Tablo satırı. [degerler]: JSON `{"Miktar": "500"}`; değerler sütun türüne göre denetlenmiş metindir.
+/// [mesajId]: hangi öğrenci mesajından yazıldı; o mesaj koçtan gizlenirse satır da koça gitmez.
+/// `kaynak`: ogrenci_dedi | ekran_goruntusu | cikarim.
+@DataClassName('KocTabloSatiriRow')
+@TableIndex(name: 'ix_koc_tablo_satiri', columns: {#tabloId, #gun})
+class KocTabloSatirlari extends Table {
+  TextColumn get id => text()();
+  TextColumn get tabloId => text()();
+  TextColumn get gun => text()();
+  TextColumn get degerler => text().withDefault(const Constant('{}'))();
+  TextColumn get etiketler => text().withDefault(const Constant('[]'))();
+  TextColumn get kaynak => text().withDefault(const Constant('ogrenci_dedi'))();
+  TextColumn get mesajId => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 

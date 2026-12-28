@@ -4,6 +4,7 @@ import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/features/koc/data/koc_sohbet_deposu.dart';
 import 'package:kocum/features/koc/data/koc_soru_servisi.dart';
 import 'package:kocum/features/koc/domain/gun_raporu.dart';
+import 'package:kocum/features/koc/domain/koc_gorev.dart';
 import 'package:kocum/features/koc/domain/koc_istek.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_ayarlari.dart';
 import 'package:kocum/features/koc/domain/koc_sorular.dart';
@@ -11,6 +12,8 @@ import 'package:kocum/features/takvim/domain/takvim.dart';
 import 'package:kocum/features/uzun/domain/uzun_gorev.dart';
 import 'package:kocum/features/yapilacaklar/data/yapilacak_deposu.dart';
 import 'package:kocum/features/yapilacaklar/domain/yapilacak.dart';
+
+import 'gorev_yardimci.dart';
 
 final _sabah = DateTime(2026, 11, 30, 7); // Pazartesi
 final _okulSonrasi = DateTime(2026, 11, 30, 15, 30);
@@ -90,6 +93,7 @@ void main() {
     var ayar = const KocMesajAyarlari(rapor: false);
     final sohbet = KocSohbetDeposu(db, clock: () => simdi);
     final servis = KocSoruServisi(db, sohbet: sohbet, ayarOku: () async => ayar, clock: () => simdi);
+    await gorevleriKapat(db, acik: const {gorevOkul});
     await db.into(db.takvimKalemleri).insert(TakvimKalemleriCompanion.insert(id: 'd', tur: 'ders', baslik: 'Fizik', gunler: 127, baslangicDk: 480, bitisDk: 900, createdAt: _sabah, updatedAt: _sabah));
     expect(await servis.raporVer(), isNull);
     ayar = const KocMesajAyarlari();
@@ -108,13 +112,5 @@ void main() {
     expect(await servis.guncelle(), isNull);
     final m = await db.select(db.kocSohbet).get();
     expect([for (final x in m) if (x.kaynak == kocRaporKaynagi) x.id], ['r-2026-11-30-acilis', 'r-2026-11-30-okul']);
-  });
-
-  test('ödev yazıldıysa ödev sorulmaz, işlenen sorulur; ikisi de yazıldıysa hiç sorulmaz', () {
-    expect(okulSorusu('g', const ['Fizik'], odevVar: true)!.metin.toLowerCase(), isNot(contains('ödev')));
-    expect(okulSorusu('g', const ['Fizik'], konuVar: true)!.metin.toLowerCase(), contains('ödev'));
-    expect(okulSorusu('g', const ['Fizik'], konuVar: true, odevVar: true), isNull);
-    expect(hizliCevaplar(okulSorusu('g', const ['Fizik'])!), ['Bugün ödev yok']);
-    expect(hizliCevaplar(okulSorusu('g', const ['Fizik'], odevVar: true)!), isEmpty);
   });
 }

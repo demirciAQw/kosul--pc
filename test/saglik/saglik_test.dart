@@ -68,9 +68,29 @@ void main() {
       String o(SaglikAyari a) => saglikOzeti(gunler, simdi: simdi, ayar: a);
       expect(o(const SaglikAyari()), '');
       expect(o(const SaglikAyari(hareket: true)),
-          '- 2026-03-11 Çar (bugün, şu ana kadar): 1.200 adım\nUyku ve stres paylaşımı kapalı: sorma, görüntüsünü isteme.');
+          '- 2026-03-11 Çar (bugün, şu ana kadar): 1.200 adım\nSaatinin uyku kaydı ve stres paylaşılmıyor: görüntüsünü isteme.');
       expect(o(const SaglikAyari(uyku: true)),
           '- 2026-03-10 Sal: uyku 6 sa 40 dk [ekran görüntüsünden]; stres ortalama 34, en yüksek 78 /100 [ekran görüntüsünden]\nBu sabah biten gecenin uykusu kayıtlı değil.');
+    });
+
+    test('öğrencinin söylediği uyku paylaşım kapalıyken de gider; saatin kaydı ve stres gitmez', () {
+      const gunler = [
+        SaglikGunu(gun: '2026-03-11', kaynak: healthSourceSaid, uykuDk: 420, uykuVerim: 81),
+        SaglikGunu(gun: '2026-03-11', kaynak: healthSourceConnect, uykuDk: 480, adim: 900),
+        SaglikGunu(gun: '2026-03-10', kaynak: healthSourceScreenshot, uykuDk: 400, stresOrt: 34),
+      ];
+      expect(saglikOzeti(gunler, simdi: simdi, ayar: const SaglikAyari()),
+          '- 2026-03-11 Çar (bugün, şu ana kadar): uyku 7 sa, verim %81 [öğrenciden]\nSaatinin uyku kaydı ve stres paylaşılmıyor: görüntüsünü isteme.');
+      final s = saglikSec(gunler).first;
+      expect((s.uyku!.uykuDk, s.verim), (480, 81), reason: 'ekranda ölçüm sözün önündedir, verim öbür kayıttan gelir');
+    });
+
+    test('özet: dün ve bugün satır, gerisi ortalama', () {
+      final o = saglikOzeti([
+        for (var i = 5; i < 12; i++) SaglikGunu(gun: '2026-03-${'$i'.padLeft(2, '0')}', kaynak: healthSourceScreenshot, uykuDk: 400 + i),
+      ], simdi: simdi, ayar: const SaglikAyari(uyku: true));
+      expect(RegExp('^- ', multiLine: true).allMatches(o), hasLength(2));
+      expect(o, contains('Son 7 gün ortalaması: uyku 6 sa 48 dk (n=7)'));
     });
 
     test('ayar: varsayılan ve bozuk kayıt KAPALI; istenen izinler ayara göre', () {

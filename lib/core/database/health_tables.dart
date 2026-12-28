@@ -15,6 +15,9 @@ const healthSourceManual = 'manuel';
 /// Koçun, öğrencinin gönderdiği ekran görüntüsünden okuduğu değer.
 const healthSourceScreenshot = 'ekran_goruntusu';
 
+/// Öğrencinin koça söylediği uyku ("7 saat uyudum"). Ölçüm değildir: en zayıf kaynaktır.
+const healthSourceSaid = 'ogrenci_dedi';
+
 /// Aynı günü birden çok kaynak yazdıysa geçerli olan (küçük olan önde): elle düzeltilen, ekran
-/// görüntüsünden okunan, telefonun kaydı. `saglikKaynakSirasi` ile aynı sıradır.
-const saglikKaynakSirasiSql = "CASE kaynak WHEN 'manuel' THEN 0 WHEN 'ekran_goruntusu' THEN 1 WHEN 'health_connect' THEN 2 ELSE 3 END";
+/// görüntüsünden okunan, telefonun kaydı, öğrencinin sözü. `saglikKaynakSirasi` ile aynı sıradır.
+const saglikKaynakSirasiSql = "CASE kaynak WHEN 'manuel' THEN 0 WHEN 'ekran_goruntusu' THEN 1 WHEN 'health_connect' THEN 2 WHEN 'ogrenci_dedi' THEN 4 ELSE 3 END";

@@ -106,7 +106,7 @@ class _SaglikKartiState extends ConsumerState<SaglikKarti> with WidgetsBindingOb
           leading: Icon(Icons.bedtime_outlined),
           title: Text('Uyku, stres ve hareket'),
           subtitle: Text('Açtıkların koça gider: son 7 günün özeti her mesajınla Claude\'a gönderilir. Koç bunu yalnız planını '
-              'ayarlamak için kullanır. Kapatınca yeni veri gitmez; sohbette daha önce yazılanlar konuşmada kalır. Kayıtlar bu telefonda durur ve yedeğine girer.'),
+              'ayarlamak için kullanır. Koça kendin söylediğin uyku bu ayardan bağımsız olarak gider. Kapatınca yeni veri gitmez; sohbette daha önce yazılanlar konuşmada kalır. Kayıtlar bu telefonda durur ve yedeğine girer.'),
           isThreeLine: true,
         ),
         SwitchListTile(

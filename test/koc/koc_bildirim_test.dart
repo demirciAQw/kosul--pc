@@ -18,6 +18,7 @@ import 'package:kocum/features/koc/koc_bildirim_servisi.dart';
 import 'package:kocum/features/takvim/domain/takvim.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import 'gorev_yardimci.dart';
 import 'sahte_bildirim_eklentisi.dart';
 
 // 2026-11-30 Pazartesi 08:00 (yerel).
@@ -59,6 +60,7 @@ class _Kurulum {
 
 Future<_Kurulum> _kur({KocMesajAyarlari ayar = const KocMesajAyarlari(), bool izin = true}) async {
   final db = await _open();
+  await gorevleriKapat(db);
   // Son temas 28 Kasım 16:00: 48 saat sonra (bugün 16:00) bir kez sorulur. Yarın 13:00'te koçun takibi var.
   await _anlik(db, 'a0', DateTime(2026, 11, 28, 16));
   await _takip(db, 't0', DateTime(2026, 12, 1, 13), 'Fizik denemesini konuşalım mı?');
@@ -140,6 +142,7 @@ void main() {
 
     test('ders saatine düşen soru dersin bitişine kayar', () async {
       final d = await _open();
+      await gorevleriKapat(d);
       final b = KocBildirimDeposu(d, clock: () => _simdi);
       final p = SahteBildirimEklentisi();
       await _takip(d, 't', DateTime(2026, 11, 30, 10), 'Soru?');
@@ -374,34 +377,41 @@ void main() {
     Future<void> kalem(AppDatabase d, String id, String tur, String baslik, int bas, int bit) => d.into(d.takvimKalemleri).insert(
         TakvimKalemleriCompanion.insert(id: id, tur: tur, baslik: baslik, gunler: 127, baslangicDk: bas, bitisDk: bit, createdAt: _simdi, updatedAt: _simdi));
 
-    test('okul çıkışı ve çalışma saati olay olur; konu yazıldıysa ödev sorulur, ödev de yazıldıysa bugünkü düşer', () async {
+    test('okul çıkışı ve çalışma saati olay olur; konu yazıldıysa bugünkü okul sorusu düşer', () async {
       final d = await _open();
       await kalem(d, 'm', 'ders', 'Matematik', 8 * 60 + 30, 9 * 60 + 10);
       await kalem(d, 'f', 'ders', 'Fizik', 14 * 60, 14 * 60 + 40);
       await kalem(d, 'e', 'etut', 'Akşam etüdü', 19 * 60, 20 * 60);
       await kalem(d, 'k', 'ders', 'Kimya', 10 * 60, 12 * 60 + 30);
       final l = await olaylar(d, _simdi);
-      expect([for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first, DateTime(2026, 11, 30, 15));
+      expect([for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first.difference(DateTime(2026, 11, 30, 15)).inMinutes, inInclusiveRange(0, 9));
       expect([for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.metin].first, allOf(contains('Matematik'), contains('Fizik'), contains('Kimya')));
       expect([for (final o in l) if (o.sablon == MesajSablonu.calismaSonrasi) (o.zaman, o.anahtar)].first, (DateTime(2026, 11, 30, 20, 2), 'calisma:etut:e:2026-11-30'));
       await d.into(d.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(id: 'o', tarih: DateTime(2026, 11, 30, 12), ders: 'Fizik', konu: 'Optik', createdAt: _simdi, updatedAt: _simdi));
-      final odev = [for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o].first;
-      expect(odev.zaman, DateTime(2026, 11, 30, 15));
-      expect(odev.metin.toLowerCase(), contains('ödev'));
-      Future<void> ekle(String id, int saat) => d.into(d.yapilacaklar).insert(YapilacaklarCompanion.insert(id: id, baslik: 'x', tur: const Value('odev'), createdAt: DateTime(2026, 11, 30, saat), updatedAt: _simdi));
-      await ekle('sabah', 7); // okuldan önce yazılan, bugünün ödevi değildir
-      expect([for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first, DateTime(2026, 11, 30, 15));
-      await ekle('teneffus', 10);
-      expect([for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first, DateTime(2026, 12, 1, 15));
+      expect([for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o.zaman.day].first, 1, reason: 'yazıldı, bugün sorulmaz');
     });
 
     test('ekranda sorulup cevapsız kalan soru 10 dk sonra bir kez bildirilir; merak bildirilmez', () async {
       final d = await _open();
+      await gorevleriKapat(d);
       await _takip(d, 's', _simdi.subtract(const Duration(minutes: 3)), 'Türev testi nasıl geçti?', durum: 'soruldu', olay: 'oturum', anahtar: 'oturum:1');
       await _takip(d, 'm', _simdi.subtract(const Duration(minutes: 3)), 'Kaçta yatıyorsun?', durum: 'soruldu', olay: 'merak', anahtar: 'merak:uyku');
       await _takip(d, 'g', _simdi, 'Eski', durum: 'gecti', olay: 'yapilacak', anahtar: 'yapilacak:1');
       final l = await olaylar(d, _simdi);
       expect([for (final o in l) (o.zaman, o.anahtar)], [(_simdi.add(const Duration(minutes: 7)), 'oturum:1')]);
+    });
+
+    test('günlük sorular bir hafta kurulur: uyku sabah, boş zaman akşam; dakikası her gün aynı değil', () async {
+      final d = await _open();
+      final l = await olaylar(d, DateTime(2026, 11, 30, 6));
+      final uyku = [for (final o in l) if (o.sablon == MesajSablonu.uyku) o.zaman];
+      final bos = [for (final o in l) if (o.sablon == MesajSablonu.bosZaman) o.zaman];
+      expect((uyku.length, bos.length), (7, 7));
+      expect(uyku.every((t) => t.hour == 7), isTrue);
+      expect(bos.every((t) => t.hour == 20), isTrue);
+      expect({for (final t in bos) t.minute}.length, greaterThan(2));
+      await d.into(d.saglikGunluk).insert(SaglikGunlukCompanion.insert(id: 'u', gun: '2026-11-30', kaynak: 'ogrenci_dedi', uykuToplamDk: const Value(420), createdAt: _simdi, updatedAt: _simdi));
+      expect((await olaylar(d, DateTime(2026, 11, 30, 6))).where((o) => o.sablon == MesajSablonu.uyku), hasLength(6));
     });
 
     test('bildirim geçmişi okunur', () async {

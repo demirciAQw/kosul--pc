@@ -83,7 +83,7 @@ class _GunKarti extends StatelessWidget {
               Expanded(child: Text(saglikGunAdi(gun.gun), style: theme.textTheme.titleSmall)),
               Icon(Icons.edit_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
             ]),
-            if (u != null) satir(Icons.bedtime_outlined, uykuMetni(u), saglikKaynakAdi(u.kaynak)),
+            if (u != null) satir(Icons.bedtime_outlined, uykuMetni(u, gun.verim), u.kaynak == healthSourceSaid ? 'sen söyledin' : saglikKaynakAdi(u.kaynak)),
             if (s != null) satir(Icons.insights_outlined, 'Stres ${stresMetni(s)}', saglikKaynakAdi(s.kaynak)),
             if (h != null && hareketMetni(h).isNotEmpty) satir(Icons.directions_walk_rounded, hareketMetni(h), null),
           ]),
@@ -149,7 +149,7 @@ class _SaglikDuzeltSayfasiState extends ConsumerState<SaglikDuzeltSayfasi> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final silinir = [widget.gun.uyku?.kaynak, widget.gun.stres?.kaynak].any((k) => k == healthSourceManual || k == healthSourceScreenshot);
+    final silinir = [widget.gun.uyku?.kaynak, widget.gun.stres?.kaynak].any((k) => k == healthSourceManual || k == healthSourceScreenshot || k == healthSourceSaid);
     Widget alan(String anahtar, TextEditingController c, String ad) => Expanded(
           child: TextField(key: Key(anahtar), controller: c, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: ad)),
         );

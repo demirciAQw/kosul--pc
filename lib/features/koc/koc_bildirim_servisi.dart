@@ -90,6 +90,9 @@ class KocBildirimServisi {
 
   static const ilkNo = 5200;
   static const enCok = 10;
+
+  /// Uygulama hiç açılmasa da bu kadar saatin bildirimi kurulur.
+  static const ufuk = 24 * KocMesajGirdiOkuyucu.gorevGunu;
   static const kanal = 'kocum_koc_soru';
   static const yatmaKanali = 'kocum_koc_yatma';
   static const yukOnEki = 'koc:';
@@ -143,7 +146,7 @@ class KocBildirimServisi {
 
   /// Yeniden planlama TEK SIRADA çalışır (iç içe çağrılar birbirini ezmez); her çağrı güncel ayarı okur.
   /// Önce yalnız hâlâ bekleyen ve zamanı GELECEKTE olan koç bildirimleri iptal edilir (gösterilmiş ya da
-  /// zamanı gelmiş olana dokunulmaz); ayar açık ve izin varsa önümüzdeki 72 saatin mesajları kurulur.
+  /// zamanı gelmiş olana dokunulmaz); ayar açık ve izin varsa önümüzdeki bir haftanın mesajları kurulur (en çok [enCok]).
   /// Numaralar 5200–5209 içinde döngüsel verilir (gösterilmiş bildirimin numarası hemen yeniden kullanılmaz).
   Future<List<PlanlananMesaj>> yenidenPlanla() {
     final f = _son.then((_) => _planla());
@@ -170,7 +173,7 @@ class KocBildirimServisi {
     await _bildirimler.eskiIptalleriSil(simdi);
     final ayar = await _ayarOku();
     if (!ayar.acik || !await izinVar()) return const [];
-    final plan = (await _takvimeUydur(kocMesajPlani(await _girdi.oku(simdi: simdi, ayar: ayar)), ayar)).take(enCok - kullanilan.length).toList();
+    final plan = (await _takvimeUydur(kocMesajPlani(await _girdi.oku(simdi: simdi, ayar: ayar), saat: ufuk), ayar)).take(enCok - kullanilan.length).toList();
     var n = await _bildirimler.sonNo() ?? (ilkNo + enCok - 1);
     final mod = plan.isEmpty ? AndroidScheduleMode.inexactAllowWhileIdle : await zamanlamaModu(_plugin);
     for (final m in plan) {
@@ -194,7 +197,7 @@ class KocBildirimServisi {
   /// Ayarlar önizlemesi: şu an planlanacak mesajlar (kuruma yapmaz).
   Future<List<PlanlananMesaj>> onizle() async {
     final ayar = await _ayarOku();
-    return (await _takvimeUydur(kocMesajPlani(await _girdi.oku(simdi: _clock(), ayar: ayar)), ayar)).take(enCok).toList();
+    return (await _takvimeUydur(kocMesajPlani(await _girdi.oku(simdi: _clock(), ayar: ayar), saat: ufuk), ayar)).take(enCok).toList();
   }
 
   /// Yükten bildirim kimliği: `koc:<id>` → `<id>`; başka yük null.

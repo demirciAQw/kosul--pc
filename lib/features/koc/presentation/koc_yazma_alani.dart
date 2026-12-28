@@ -33,6 +33,10 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
     super.initState();
     _taslakAc();
     _field.addListener(_taslakYaz);
+    // Ekran bu istekle ilk kez açılmış olabilir.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _disaridan(ref.read(kocYazilacakProvider));
+    });
   }
 
   @override
@@ -53,6 +57,18 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
     final t = KocTaslak(metin: _field.text, ekler: [..._ekler]);
     final h = ref.read(kocTaslaklarProvider);
     t.bos ? h.remove(_kanal) : h[_kanal] = t;
+  }
+
+  /// "Koçun dosyaları"ndan gelen metin ve ekler; göndermez.
+  void _disaridan(KocTaslak? t) {
+    if (t == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(kocYazilacakProvider.notifier).sec(null);
+      setState(() => _ekler = [for (final e in _ekler) if (!t.ekler.contains(e)) e, ...t.ekler].take(kocEnCokEk).toList());
+      if (t.metin.isNotEmpty) yaz(t.metin);
+      _taslakYaz();
+    });
   }
 
   /// Öneri çipi: metni yazar, göndermez.
@@ -106,7 +122,7 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
     final duzenlenenin = ref.read(kocDuzenlenenProvider)?.ekler.contains(yol) ?? false;
     setState(() => _ekler.remove(yol));
     _taslakYaz();
-    if (duzenlenenin) return; // eski mesajın dosyası; mesaj değişene kadar onun
+    if (duzenlenenin || (ref.read(kocDosyalarProvider).value?[yol]?.rafta ?? false)) return; // eski mesajın ya da rafın dosyası
     // Henüz hiçbir mesaja bağlı değil: silmek güvenli.
     try {
       await ref.read(mediaStorageProvider).delete(yol);
@@ -125,6 +141,7 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
           _taslakAc();
           _field.addListener(_taslakYaz);
         }));
+    ref.listen<KocTaslak?>(kocYazilacakProvider, (_, t) => _disaridan(t));
     ref.listen<KocMesaj?>(kocDuzenlenenProvider, (_, m) {
       if (m != null) {
         setState(() => _ekler = [...m.ekler]);

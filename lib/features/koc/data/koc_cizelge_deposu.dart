@@ -165,7 +165,7 @@ class KocCizelgeDeposu {
 
   // --- Okulda işlenenler ---
 
-  Future<String> okulEkle({required DateTime tarih, required String ders, required String konu, bool? notAldi, String kaynak = 'koc'}) async {
+  Future<String> okulEkle({required DateTime tarih, required String ders, required String konu, bool? notAldi, String kaynak = 'koc', bool dyk = false}) async {
     final id = _ids.next();
     final now = _clock();
     await _db.into(_db.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(
@@ -175,6 +175,7 @@ class KocCizelgeDeposu {
           konu: konu,
           notAldi: Value(notAldi),
           kaynak: Value(kaynak),
+          yer: Value(dyk ? 'dyk' : 'okul'),
           createdAt: now,
           updatedAt: now,
         ));
@@ -191,12 +192,15 @@ class KocCizelgeDeposu {
     return n > 0;
   }
 
+  /// Yalnız öğrenci siler (Koçun dosyaları).
+  Future<void> okulSil(String id) => (_db.delete(_db.okuldaIslenen)..where((o) => o.id.equals(id))).go();
+
   Future<List<OkulKaydi>> okul({required DateTime bas}) async {
     final q = _db.select(_db.okuldaIslenen)
       ..where((o) => o.tarih.isBiggerOrEqualValue(DateTime(bas.year, bas.month, bas.day)))
       ..orderBy([(o) => OrderingTerm.asc(o.tarih), (o) => OrderingTerm.asc(o.createdAt)]);
     return [
-      for (final r in await q.get()) OkulKaydi(id: r.id, tarih: r.tarih, ders: r.ders, konu: r.konu, notAldi: r.notAldi, notId: r.notId),
+      for (final r in await q.get()) OkulKaydi(id: r.id, tarih: r.tarih, ders: r.ders, konu: r.konu, notAldi: r.notAldi, notId: r.notId, dyk: r.yer == 'dyk'),
     ];
   }
 

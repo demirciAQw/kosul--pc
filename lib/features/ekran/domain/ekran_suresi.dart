@@ -142,16 +142,18 @@ const ekranIzinYokMetni = 'Kullanım erişimi izni KAPALI; hangi uygulamada ne k
     'Koçum\'da Ayarlar > Ekran süresi > Aç ile izin verince görürsün.';
 const ekranOlcumYokMetni = 'İzin açık ama telefon henüz kullanım kaydı vermedi. Sorarsa bunu söyle; biraz sonra yeniden denesin.';
 
-/// Koç bağlamı: günlerin toplamı (en çok 7), sonra etüt ve oturum ölçümleri (en çok [sinir]).
-/// Ölçüm yoksa boş metin.
-String ekranOzeti(List<EkranOlcumu> l, {required DateTime simdi, int sinir = 8}) {
+/// Koç bağlamı: bugün ve dün, son günlerin ortalaması, sonra etüt ve oturum ölçümleri (en çok
+/// [sinir]). Eski günler `tablo_oku` ile (boş zaman tablosu). Ölçüm yoksa boş metin.
+String ekranOzeti(List<EkranOlcumu> l, {required DateTime simdi, int sinir = 5}) {
   if (l.isEmpty) return '';
   final hepsi = l.toList()..sort((a, b) => b.bas.compareTo(a.bas));
   final gunler = [for (final o in hepsi) if (o.baglam == 'gun') o];
   final s = [for (final o in hepsi) if (o.baglam != 'gun') o];
   return [
     if (gunler.isNotEmpty) 'Gün toplamı ve en çok kullanılan uygulamalar (Koçum ve ana ekran hariç):',
-    for (final (i, o) in gunler.take(7).indexed) _gunSatiri(o, i < 2 ? 6 : 2, simdi),
+    for (final o in gunler.take(2)) _gunSatiri(o, 4, simdi),
+    if ([for (final o in gunler.take(7)) if (o.bas.day != simdi.day) o.toplamDk] case final l when l.length >= 3)
+      '- önceki ${l.length} günün ortalaması: ${ekranSureMetni(l.reduce((a, b) => a + b) ~/ l.length)}',
     if (gunler.isNotEmpty && s.isNotEmpty) 'Etüt ve oturum sırasında:',
     for (final o in s.take(sinir))
       '- ${o.baglam == 'etut' ? 'Etüt' : 'Oturum'} ${o.bas.day}.${o.bas.month} ${_saat(o.bas)}–${_saat(o.bit)} '

@@ -10,7 +10,7 @@ import '../../../app/routes.dart';
 import '../../../core/di/core_providers.dart';
 import '../../../core/ledger/ledger_service.dart';
 import '../../claude_api/claude_providers.dart';
-import '../../saglik/domain/saglik.dart' show saglikIslemOneki;
+import '../../saglik/domain/saglik.dart' show saglikIslemOneki, saglikSozOneki;
 import '../../study_session/presentation/screens/session_setup_screen.dart';
 import '../data/koc_arac_yurutucu.dart' show HazirOturum;
 import '../data/koc_kanal_deposu.dart';
@@ -25,6 +25,8 @@ import 'koc_gizle.dart';
 import 'koc_logo.dart';
 import 'koc_mesaj_gorunumu.dart';
 import 'koc_sohbet_listesi.dart';
+import 'koc_form.dart';
+import 'koc_soruyor.dart';
 import 'koc_yazma_alani.dart';
 
 const kocIlkBilgi = 'Mesajların ve özet Anthropic\'e gider; gizli kayıtlar gitmez; daha önce gönderilen mesaj gizlenince geri alınmaz.';
@@ -97,6 +99,9 @@ class _KocScreenState extends ConsumerState<KocScreen> {
         // Bildirim ana kanala düşer: başka sohbet açık kalmışsa oraya geçilir.
         ref.read(kocAktifKanalProvider.notifier).sec(anaKanal);
         await ref.read(kocBildirimServisiProvider).dokunuldu(id);
+        // Günlük sorunun bildirimi: formu hemen açılır.
+        final s = await ref.read(kocSoruServisiProvider).izle().first;
+        if (s != null && s.olay.form && mounted) await kocFormuAc(context, s);
       } catch (_) {}
     });
   }
@@ -275,6 +280,8 @@ class _KocScreenState extends ConsumerState<KocScreen> {
         await context.push(AppRoutes.kocHakkimda);
       case 'bildikleri':
         await context.push(AppRoutes.kocBilgi);
+      case 'dosyalar':
+        await context.push(AppRoutes.kocDosyalar);
       case 'ayarlar':
         await context.push(AppRoutes.settings);
       case 'paylas':
@@ -385,6 +392,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
               if (mesajlar.isNotEmpty) const PopupMenuItem(value: 'paylas', child: Text('Sohbeti paylaş')),
               const PopupMenuItem(key: Key('koc-degisiklikler'), value: 'degisiklikler', child: Text('Koçun değişiklikleri')),
               const PopupMenuItem(key: Key('koc-hakkimda'), value: 'hakkimda', child: Text('Hakkımda')),
+              const PopupMenuItem(key: Key('koc-dosyalar'), value: 'dosyalar', child: Text('Koçun dosyaları')),
               const PopupMenuItem(key: Key('koc-bildikleri'), value: 'bildikleri', child: Text('Koçun bildikleri')),
               const PopupMenuItem(key: Key('koc-ayarlar'), value: 'ayarlar', child: Text('Koç ayarları')),
             ],
@@ -394,6 +402,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
       body: Column(children: [
         const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 0), child: AlarmOnayCubugu()),
         const _UstKartlar(),
+        const KocSoruSeridi(),
         Expanded(
           child: bos
               ? _BosSohbet(ana: aktifKanal == anaKanal, sec: (s) => _yazma.currentState?.yaz(s))
@@ -477,7 +486,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
     final m = o.mesaj!;
     if (m.kaynak == kocIslemKaynagi) {
       final isler = m.metin.split('\n');
-      final okunan = isler.where((s) => s.startsWith('• $saglikIslemOneki')).length;
+      final okunan = isler.where((s) => s.startsWith('• $saglikIslemOneki') || s.startsWith('• $saglikSozOneki')).length;
       return KocIslemKarti(
         key: Key('koc-islem-${m.id}'),
         metin: m.metin,

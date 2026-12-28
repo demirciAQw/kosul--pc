@@ -103,16 +103,60 @@ List<CalismaSaati> calismaSaatleri(Iterable<TakvimKalemi> takvim, Iterable<Oturu
 }
 
 /// Okuldan çıkış: o günün ilk ders bloğunun sonu. Aradaki boşluk [ara] dakikayı geçerse (akşam
-/// dershanesi) blok biter. Öğleden sonra başlayan ilk ders okul sayılmaz. Ders yoksa null.
+/// dershanesi) blok biter. Öğleden sonra başlayan ilk ders okul sayılmaz; yalnız DYK ya da kurs olan gün de
+/// okul günü değildir. Ders yoksa null.
 DateTime? okulCikisi(Iterable<TakvimKalemi> takvim, DateTime gun, {int ara = 100}) {
   final dersler = [for (final k in takvim) if (k.tur == TakvimTuru.ders && k.gunde(gun.weekday) && !k.geceyiGecer) k]..sort((a, b) => a.baslangicDk.compareTo(b.baslangicDk));
-  if (dersler.isEmpty || dersler.first.baslangicDk >= 13 * 60) return null;
+  if (dersler.every(kursMu) || dersler.first.baslangicDk >= 13 * 60) return null;
   var son = dersler.first.bitisDk;
   for (final k in dersler.skip(1)) {
     if (k.baslangicDk - son > ara) break;
     if (k.bitisDk > son) son = k.bitisDk;
   }
   return _an(gun, son);
+}
+
+/// Programda okul dersi varsa [okulCikisi]; hiç yoksa hafta içi için varsayılan çıkış: koç program
+/// girilmeden de sorabilsin.
+const varsayilanOkulCikisi = 16 * 60;
+DateTime? okulBitisi(Iterable<TakvimKalemi> takvim, DateTime gun) {
+  final c = okulCikisi(takvim, gun);
+  if (c != null || gun.weekday > 5) return c;
+  return takvim.any((k) => k.tur == TakvimTuru.ders && !kursMu(k)) ? null : _an(gun, varsayilanOkulCikisi);
+}
+
+/// Günün ders programı satırı.
+class DersSatiri {
+  const DersSatiri({required this.ders, required this.saatler, required this.bitisDk, required this.kurs});
+  final String ders;
+
+  /// "08:30, 09:20": aynı ders bir gün içinde bir satırdır.
+  final String saatler;
+  final int bitisDk;
+  final bool kurs;
+}
+
+final _genelDers = RegExp(r'^\s*(okul|ders|dersler|okul saatleri|)\s*$', caseSensitive: false);
+
+/// O günün dersleri program sırasıyla: önce okul, sonra DYK ve kurs. "Okul" gibi genel kalemler girmez.
+List<DersSatiri> gununDersleri(Iterable<TakvimKalemi> takvim, DateTime gun) {
+  final out = <(String, bool), DersSatiri>{};
+  for (final k in gununKalemleri(takvim, gun)) {
+    if (k.tur != TakvimTuru.ders) continue;
+    final kurs = kursMu(k);
+    final ad = kurs ? kursDersi(k.baslik) : k.baslik.trim();
+    if (_genelDers.hasMatch(ad)) continue;
+    final eski = out[(ad, kurs)];
+    out[(ad, kurs)] = DersSatiri(ders: ad, saatler: [if (eski != null) eski.saatler, saatMetni(k.baslangicDk)].join(', '), bitisDk: k.bitisDk, kurs: kurs);
+  }
+  final l = out.values.toList();
+  return [...l.where((d) => !d.kurs), ...l.where((d) => d.kurs)];
+}
+
+/// Son DYK ya da kurs dersinin bitişi. O gün yoksa null.
+DateTime? kursBitisi(Iterable<TakvimKalemi> takvim, DateTime gun) {
+  final l = [for (final k in gununKalemleri(takvim, gun)) if (kursMu(k) && !k.geceyiGecer) k.bitisDk]..sort();
+  return l.isEmpty ? null : _an(gun, l.last);
 }
 
 /// O gün okulda olan derslerin adları (yinelenenler bir kez), saat sırasıyla.

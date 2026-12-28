@@ -129,13 +129,16 @@ String cizelgeOzeti(List<CizelgeKaydi> kayitlar, DateTime simdi) {
 }
 
 class OkulKaydi {
-  const OkulKaydi({required this.id, required this.tarih, required this.ders, required this.konu, this.notAldi, this.notId});
+  const OkulKaydi({required this.id, required this.tarih, required this.ders, required this.konu, this.notAldi, this.notId, this.dyk = false});
   final String id;
   final DateTime tarih;
   final String ders;
   final String konu;
   final bool? notAldi;
   final String? notId;
+
+  /// DYK ya da kurs dersi.
+  final bool dyk;
 }
 
 /// Son [gun] günde okulda işlenenler, derse göre. Öğrencinin bitirmesi gereken konular buradan
@@ -143,14 +146,14 @@ class OkulKaydi {
 String okulOzeti(List<OkulKaydi> kayitlar, DateTime simdi, {int gun = 21}) {
   final sinir = DateTime(simdi.year, simdi.month, simdi.day - gun);
   final son = [for (final k in kayitlar) if (!k.tarih.isBefore(sinir)) k]..sort((a, b) => a.tarih.compareTo(b.tarih));
-  if (son.isEmpty) return 'Okulda işlenen konu kaydı yok. Okul dönüşü hangi derste ne işlendiğini sor.';
+  if (son.isEmpty) return 'Kayıt yok.';
   final dersler = <String, List<OkulKaydi>>{};
   for (final k in son) {
     dersler.putIfAbsent(k.ders, () => []).add(k);
   }
   return [
     for (final e in dersler.entries)
-      '- ${e.key}: ${e.value.map((k) => '${_iki(k.tarih.day)}.${_iki(k.tarih.month)} ${k.konu}'
+      '- ${e.key}: ${e.value.map((k) => '${_iki(k.tarih.day)}.${_iki(k.tarih.month)}${k.dyk ? ' DYK' : ''} ${k.konu}'
           '${k.notAldi == null ? '' : k.notAldi! ? (k.notId == null ? ' (not aldı, fotoğraf yok)' : ' (not kayıtlı)') : ' (not almadı)'}'
           ' [${k.id}]').join('; ')}',
   ].join('\n');

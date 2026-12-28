@@ -36,9 +36,11 @@ import '../domain/koc_arac_tanimlari.dart';
 import '../domain/koc_bilgi.dart';
 import '../domain/koc_cizelge.dart';
 import '../domain/koc_dosya.dart';
+import '../domain/koc_gorev.dart';
 import '../domain/koc_gunluk.dart';
 import '../domain/koc_istek.dart';
 import '../domain/koc_mesaj_kurallari.dart' show saglikTurevSablonlari;
+import '../domain/koc_tablo.dart';
 import '../domain/koc_zaman.dart';
 import '../domain/kisa_kimlik.dart';
 import '../domain/konu_durumu.dart';
@@ -47,12 +49,14 @@ import 'koc_bilgi_deposu.dart';
 import 'koc_cizelge_deposu.dart';
 import 'koc_dosya_deposu.dart';
 import 'koc_gizli_deposu.dart';
+import 'koc_gorev_deposu.dart';
 import 'koc_gunluk_deposu.dart';
 import 'koc_kanal_deposu.dart';
 import 'koc_proje_deposu.dart';
 import 'koc_sohbet_deposu.dart';
 import 'koc_soru_defteri.dart';
 import 'koc_bildirim_deposu.dart';
+import 'koc_tablo_deposu.dart';
 
 /// Koçun hazırladığı oturum: öğrenci BAŞLA'ya basınca başlar.
 class HazirOturum {
@@ -113,6 +117,8 @@ class KocAracYurutucu {
         planlar = planlar ?? OturumPlaniDeposu(db, clock: clock, ids: ids),
         uzun = uzun ?? UzunGorevDeposu(db, clock: clock, ids: ids),
         gunluk = KocGunlukDeposu(db, clock: clock, ids: ids),
+        gorevler = KocGorevDeposu(db, clock: clock, ids: ids),
+        tablolar = KocTabloDeposu(db, clock: clock, ids: ids),
         defter = KocSoruDefteri(db, clock: clock),
         sohbet = KocSohbetDeposu(db, clock: clock),
         kanallar = KocKanalDeposu(db, clock: clock),
@@ -137,6 +143,8 @@ class KocAracYurutucu {
   final OturumPlaniDeposu planlar;
   final UzunGorevDeposu uzun;
   final KocGunlukDeposu gunluk;
+  final KocGorevDeposu gorevler;
+  final KocTabloDeposu tablolar;
   final KocSoruDefteri defter;
   final KocSohbetDeposu sohbet;
   final KocKanalDeposu kanallar;
@@ -183,6 +191,9 @@ class KocAracYurutucu {
     'alarm_kur',
     'uzun_gorev_yaz',
     'gunluk_yaz',
+    'tablo_kur',
+    'tablo_yaz',
+    'gorev_yaz',
   };
 
   /// Claude'un görsel başına sınırı 5 MB (base64). Ham dosya bunun altında kalmalı.
@@ -220,6 +231,11 @@ class KocAracYurutucu {
     'okulda_islenen_yaz.id': ['okulda_islenen'],
     'okulda_islenen_guncelle.id': ['okulda_islenen'],
     'soru_guncelle.id': ['question_cards'],
+    'tablo_kur.id': ['koc_tablolar'],
+    'tablo_yaz.id': ['koc_tablo_satirlari'],
+    'tablo_yaz.tablo': ['koc_tablolar'],
+    'tablo_oku.tablo': ['koc_tablolar'],
+    'gorev_yaz.id': ['koc_gorevler'],
     'okul_kaydi_id': ['okulda_islenen'],
     'deneme_id': ['mock_exams'],
     'idler': ['question_cards'],
@@ -521,6 +537,8 @@ class KocAracYurutucu {
         return _bilgiAra(g);
       case 'dosya_ac':
         return _dosyaAc(g);
+      case 'tablo_oku':
+        return _tabloOku(g);
     }
     return KocAracCevabi('Bilinmeyen araç: $ad', hata: true);
   }
@@ -800,6 +818,9 @@ class KocAracYurutucu {
         out.putIfAbsent(y, () => (kanal: 'proje: ${p.ad}', zaman: p.guncellendi));
       }
     }
+    for (final d in (await dosyalar.hepsi()).values) {
+      if (d.rafta) out.putIfAbsent(d.yol, () => (kanal: 'Koçun dosyaları', zaman: d.zaman));
+    }
     return out;
   }
 
@@ -969,16 +990,23 @@ class KocAracYurutucu {
     return KocAracCevabi(n == 0 ? 'Zaten ${durum.ad}.' : 'İşaretlendi: ${durum.ad}.');
   }
 
-  /// Ekran görüntüsünden okunan uyku ve stres. Sağlık tablosu defterde değildir: "geri al" yerine
-  /// öğrenci sohbetteki "Düzelt" ile açılan ekranda düzeltir ya da siler.
+  /// Öğrencinin söylediği ya da ekran görüntüsünden okunan uyku; stres yalnız görüntüden ve paylaşım
+  /// açıkken. Sağlık tablosu defterde değildir: "geri al" yerine öğrenci sohbetteki "Düzelt" ile açılan
+  /// ekranda düzeltir ya da siler.
   Future<KocAracCevabi> _uykuStresYaz(Map<String, Object?> g) async {
-    if (!(await saglik.ayarOku()).uyku) {
-      return const KocAracCevabi('Uyku ve stres paylaşımı kapalı, kaydedilmedi. Öğrenci isterse Ayarlar > Uyku, stres ve hareket\'ten açar, '
-          'sonra görüntüyü yeniden gönderir.', hata: true);
+    final paylasim = (await saglik.ayarOku()).uyku;
+    final ek = _sOrNull(g, 'ek');
+    if (ek != null) {
+      if (sohbetEkTuru(ek) == null) throw ArgumentError('ek bir ekran görüntüsü olmalı.');
+      await _ek(ek);
     }
-    final ek = _s(g, 'ek', zorunlu: true);
-    if (sohbetEkTuru(ek) == null) throw ArgumentError('ek bir ekran görüntüsü olmalı.');
-    await _ek(ek);
+    // Paylaşım kapalıyken yalnız öğrencinin kendi verdiği uyku yazılır; stres yazılmaz.
+    if (g['stres_ortalama'] != null || g['stres_en_yuksek'] != null) {
+      if (ek == null) throw ArgumentError('Stres yalnız ekran görüntüsünden yazılır.');
+      if (!paylasim && _sOrNull(g, 'uyku') == null) {
+        return const KocAracCevabi('Stres paylaşımı kapalı, kaydedilmedi. Öğrenci isterse Ayarlar > Uyku, stres ve hareket\'ten açar.', hata: true);
+      }
+    }
     final gun = tarihCoz(_s(g, 'gun', zorunlu: true));
     if (gun == null) throw ArgumentError('gun YYYY-AA-GG olmalı.');
     final yas = gunFarki(gun, _clock());
@@ -1008,19 +1036,118 @@ class KocAracYurutucu {
       return v.toDouble();
     }
 
-    final ort = puan('stres_ortalama'), maks = puan('stres_en_yuksek');
+    final ort = paylasim ? puan('stres_ortalama') : null, maks = paylasim ? puan('stres_en_yuksek') : null;
+    final verim = puan('verim')?.round();
     if (ort != null && maks != null && maks < ort) throw ArgumentError('stres_en_yuksek ortalamadan küçük olamaz; yeniden oku.');
-    if (uyku == null && ort == null && maks == null) throw ArgumentError('Kaydedilecek uyku ya da stres değeri yok.');
-    final k = SaglikGunu(gun: gunMetni(gun), kaynak: healthSourceScreenshot, uykuDk: uyku, uykuBas: bas, uykuBit: bit, stresOrt: ort, stresMaks: maks);
-    await saglik.ekrandanYaz(k);
-    final okunan = [if (k.uykuVar) 'uyku ${uykuMetni(k)}', if (k.stresVar) 'stres ${stresMetni(k)}'].join(', ');
+    if (uyku == null && ort == null && maks == null && verim == null) throw ArgumentError('Kaydedilecek uyku ya da stres değeri yok.');
+    // Paylaşım kapalıyken görüntü de öğrencinin sözü sayılır: koça yalnız onun verdiği gider.
+    final ekrandan = ek != null && paylasim;
+    final k = SaglikGunu(gun: gunMetni(gun), kaynak: ekrandan ? healthSourceScreenshot : healthSourceSaid, uykuDk: uyku, uykuBas: bas, uykuBit: bit, uykuVerim: verim, stresOrt: ort, stresMaks: maks);
+    ekrandan ? await saglik.ekrandanYaz(k) : await saglik.soylenenYaz(k);
+    final okunan = [if (k.uykuVar) 'uyku ${uykuMetni(k)}' else if (verim != null) 'uyku verimi %$verim', if (k.stresVar) 'stres ${stresMetni(k)}'].join(', ');
     final elle = (await saglik.son(gun: enEskiEkranGunu + 1)).any((x) =>
         x.gun == k.gun && x.kaynak == healthSourceManual && ((k.uykuVar && x.uykuVar) || (k.stresVar && x.stresVar)));
     return KocAracCevabi('Kaydedildi: ${k.gun} $okunan.${elle ? ' Bu günü öğrenci elle düzeltmişti; onun değeri geçerli kalır.' : ''}',
-        ozet: '$saglikIslemOneki${saglikGunAdi(k.gun)}, $okunan');
+        ozet: '${ek == null ? saglikSozOneki : saglikIslemOneki}${saglikGunAdi(k.gun)}, $okunan');
   }
 
-  /// Sohbet eki: yalnız gizli olmayan bir mesajın eki ya da bir projenin dosyası kabul edilir
+  // --- Tablolar ve görevler ---
+
+  Future<KocTablo> _tablo(String v) async => await tablolar.bul(v) ?? (throw ArgumentError('Tablo bulunamadı: $v. Yeni bir şeyse önce tablo_kur.'));
+
+  static String _gunu(Map<String, Object?> g, String k, DateTime varsayilan) {
+    final m = _sOrNull(g, k);
+    final d = m == null ? varsayilan : tarihCoz(m) ?? (throw ArgumentError('$k YYYY-AA-GG olmalı.'));
+    return gunMetni(d);
+  }
+
+  Future<KocAracCevabi> _tabloOku(Map<String, Object?> g) async {
+    final t = await _tablo(_s(g, 'tablo', zorunlu: true));
+    final simdi = _clock();
+    final bit = _gunu(g, 'bit', simdi), bas = _gunu(g, 'bas', DateTime(simdi.year, simdi.month, simdi.day - 29));
+    final l = await tablolar.satirlar(t, bas: bas, bit: bit, kocIcin: true, etiket: _sOrNull(g, 'etiket'));
+    if (t.id == tabloUyku) await araclar.gunlugeYaz('saglik', turler: const ['uyku'], adet: {'gun': l.length});
+    return KocAracCevabi(tabloMetni(t, l, kimlik: true).replaceAll('[okul:', '['));
+  }
+
+  Future<KocAracCevabi> _tabloKur(Map<String, Object?> g) async {
+    final sutunlar = g['sutunlar'] == null ? const <KocSutun>[] : sutunlariCoz(g['sutunlar']);
+    final arsiv = switch (_sOrNull(g, 'durum')) { null => null, 'arsiv' => true, _ => false };
+    var id = _sOrNull(g, 'id');
+    if (id != null) {
+      final t = await _tablo(id);
+      await tablolar.guncelle(t.id, ad: _sOrNull(g, 'ad'), aciklama: _sOrNull(g, 'aciklama'), yeniSutunlar: sutunlar, arsiv: arsiv);
+      // Arşivlenen tablo artık sorulmaz.
+      if (arsiv ?? false) {
+        for (final x in await gorevler.hepsi()) {
+          if (x.tabloId == t.id && !x.hazir) await gorevler.guncelle(x.id, durum: GorevDurumu.kapali);
+        }
+      }
+      return KocAracCevabi('Güncellendi: ${t.id}', ozet: arsiv == true ? 'Tabloyu arşivledim: ${t.ad}' : 'Tabloyu güncelledim: ${t.ad}');
+    }
+    final ad = _s(g, 'ad', zorunlu: true);
+    id = await tablolar.kur(ad: ad, sutunlar: sutunlar, aciklama: _s(g, 'aciklama'));
+    final soru = _sOrNull(g, 'soru'), anM = _sOrNull(g, 'an');
+    if ((soru != null || anM != null) && !(await gorevler.hepsi()).any((x) => x.tabloId == id && !x.hazir)) {
+      await gorevler.ekle(baslik: '$ad tablosunu doldurmak', soru: soru ?? '', an: GorevAni.coz(anM) ?? GorevAni.aksam, gunler: _gunMaskesi(g), tabloId: id);
+    }
+    return KocAracCevabi('Tablo: $id', ozet: 'Yeni tablo açtım: $ad');
+  }
+
+  static int _gunMaskesi(Map<String, Object?> g) {
+    final l = _gunler(g['gunler']);
+    return l.isEmpty ? herGun : gunMaskesi(l);
+  }
+
+  Future<KocAracCevabi> _tabloYaz(Map<String, Object?> g, String? mesajId) async {
+    final t = await _tablo(_s(g, 'tablo', zorunlu: true));
+    if (!KocTabloDeposu.yazilabilir(t)) {
+      return KocAracCevabi('"${t.ad}" kendi kayıtlarından dolar: uyku için uyku_stres_yaz, okul ve DYK için okulda_islenen_yaz, etüt için calisma_yaz.', hata: true);
+    }
+    final gun = tarihCoz(_s(g, 'gun', zorunlu: true));
+    if (gun == null) throw ArgumentError('gun YYYY-AA-GG olmalı.');
+    if (gunFarki(gun, _clock()) < 0) throw ArgumentError('Tabloya gelecek gün yazılmaz.');
+    final ham = g['degerler'];
+    if (ham is! Map) throw ArgumentError('degerler {"sütun": değer} olmalı.');
+    final r = await tablolar.satirYaz(t,
+        id: _sOrNull(g, 'id'), gun: gunMetni(gun), degerler: tabloSatiriCoz(t, ham), etiketler: g['etiketler'] == null ? null : etiketleriTemizle(g['etiketler']), mesajId: mesajId);
+    return KocAracCevabi(r.yeni ? 'Yazıldı: ${r.id}' : 'Güncel: ${r.id}');
+  }
+
+  Future<KocAracCevabi> _gorevYaz(Map<String, Object?> g) async {
+    final anM = _sOrNull(g, 'an'), an = GorevAni.coz(anM);
+    if (anM != null && an == null) throw ArgumentError('an geçersiz.');
+    final durumM = _sOrNull(g, 'durum'), durum = GorevDurumu.coz(durumM);
+    if (durumM != null && durum == null) throw ArgumentError('durum geçersiz.');
+    final bitisM = _sOrNull(g, 'bitis'), bitis = bitisM == null || bitisM == 'yok' ? null : _gunu(g, 'bitis', _clock());
+    final bugun = gunMetni(_clock());
+    final id = _sOrNull(g, 'id');
+    if (id != null) {
+      final eski = await gorevler.bul(id);
+      if (eski == null) return KocAracCevabi('Görev bulunamadı: $id', hata: true);
+      // Öğrencinin kapattığını koç kendiliğinden açamaz.
+      if (durum == GorevDurumu.acik && eski.durum == GorevDurumu.kapali) return const KocAracCevabi('Bu görevi öğrenci kapattı; Koçun dosyaları\'ndan kendisi açar.', hata: true);
+      if (eski.hazir && durum == GorevDurumu.bitti) return const KocAracCevabi('Hazır görev bitmez; öğrenci isterse Koçun dosyaları\'ndan kapatır.', hata: true);
+      await gorevler.guncelle(id,
+          baslik: _sOrNull(g, 'baslik'),
+          soru: _sOrNull(g, 'soru'),
+          an: an,
+          gunler: g['gunler'] == null ? null : _gunMaskesi(g),
+          durum: durum,
+          bitis: bitisM == null ? null : () => bitis,
+          sonYapilan: g['yapildi'] == true ? bugun : null);
+      return KocAracCevabi('Güncellendi: $id');
+    }
+    final baslik = _s(g, 'baslik', zorunlu: true);
+    for (final x in await gorevler.hepsi()) {
+      if (x.durum == GorevDurumu.acik && normalizeTr(x.baslik) == normalizeTr(baslik)) return KocAracCevabi('Zaten vardı: ${x.id}');
+    }
+    final yeni = await gorevler.ekle(baslik: baslik, soru: _s(g, 'soru'), an: an ?? GorevAni.gun, gunler: _gunMaskesi(g), bitis: bitis);
+    if (g['yapildi'] == true) await gorevler.guncelle(yeni, sonYapilan: bugun);
+    return KocAracCevabi('Görev: $yeni', ozet: 'Kendime görev ekledim: $baslik');
+  }
+
+  /// Sohbet eki: yalnız gizli olmayan bir mesajın eki, bir projenin ya da rafın dosyası kabul edilir
   /// (koç rastgele bir dosyayı içeri alamaz).
   Future<File> _ek(String ek) async {
     final m = medya;
@@ -1032,7 +1159,8 @@ class KocAracYurutucu {
     ).get();
     final gizliKume = await gizli.hepsi();
     final projede = (await projeler.hepsi()).any((p) => !p.arsiv && p.dosyalar.contains(ek));
-    final uygun = projede || satirlar.any((r) {
+    final rafta = (await dosyalar.bul(ek))?.rafta ?? false;
+    final uygun = projede || rafta || satirlar.any((r) {
       if (gizliKume.gizliMi('koc_sohbet', r.read<String>('id'))) return false;
       final l = jsonDecode(r.read<String>('ekler'));
       return l is List && l.contains(ek);
@@ -1150,6 +1278,12 @@ class KocAracYurutucu {
         return _bilgiIsaretle(g);
       case 'uyku_stres_yaz':
         return _uykuStresYaz(g);
+      case 'tablo_kur':
+        return _tabloKur(g);
+      case 'tablo_yaz':
+        return _tabloYaz(g, mesajId);
+      case 'gorev_yaz':
+        return _gorevYaz(g);
       case 'kitap_ekle':
         final baslik = _s(g, 'baslik', zorunlu: true);
         final sinav = _s(g, 'sinav', zorunlu: true).toUpperCase();
@@ -1369,14 +1503,15 @@ class KocAracYurutucu {
         final ders = _s(g, 'ders', zorunlu: true);
         final konu = _s(g, 'konu', zorunlu: true);
         final notAldi = g['not_aldi'];
+        final dyk = g['dyk'] == true;
         for (final o in await cizelge.okul(bas: tarih)) {
-          if (gunFarki(o.tarih, tarih) == 0 && dersKoku(o.ders) == dersKoku(ders) && normalizeTr(o.konu) == normalizeTr(konu)) {
+          if (o.dyk == dyk && gunFarki(o.tarih, tarih) == 0 && dersKoku(o.ders) == dersKoku(ders) && normalizeTr(o.konu) == normalizeTr(konu)) {
             if (notAldi is bool) await cizelge.okulGuncelle(o.id, notAldi: notAldi);
             return KocAracCevabi('Zaten vardı: ${o.id}');
           }
         }
-        final id = await cizelge.okulEkle(tarih: tarih, ders: ders, konu: konu, notAldi: notAldi is bool ? notAldi : null);
-        return KocAracCevabi('Okul kaydı: $id', ozet: 'Okulda işleneni kaydettim: $ders · $konu');
+        final id = await cizelge.okulEkle(tarih: tarih, ders: ders, konu: konu, notAldi: notAldi is bool ? notAldi : null, dyk: dyk);
+        return KocAracCevabi('Okul kaydı: $id', ozet: '${dyk ? 'DYK\'da' : 'Okulda'} işleneni kaydettim: $ders · $konu');
       case 'okulda_islenen_guncelle':
         final id = _s(g, 'id', zorunlu: true);
         final notAldi = g['not_aldi'];

@@ -3,6 +3,8 @@
 /// ayrı tutulur ve koçun gizli 24 saatlik çizelgesini besler.
 library;
 
+import '../../../core/text/turkish_text.dart';
+
 /// Kalem türü. [sessiz]: bu saatlerde koç yazmaz (etütte telefon kullanımı uyarısı hariç).
 enum TakvimTuru {
   ders('ders', 'Ders', true),
@@ -110,6 +112,14 @@ class TakvimKalemi {
 
   String get saatAraligi => '${saatMetni(baslangicDk)}–${saatMetni(bitisDk)}';
 }
+
+final _kursAdi = RegExp(r'\b(dyk|kurs|kursu|dershane|destekleme|yetistirme)\b');
+
+/// DYK, kurs ya da dershane dersi mi (adından ya da yerinden anlaşılır).
+bool kursMu(TakvimKalemi k) => k.tur == TakvimTuru.ders && _kursAdi.hasMatch(normalizeTr('${k.baslik} ${k.yer ?? ''}'));
+
+/// "DYK Matematik" → "Matematik". Geriye bir şey kalmıyorsa boş.
+String kursDersi(String baslik) => baslik.replaceAll(RegExp(r'(dyk|kursu|kurs|dershane|destekleme|yetiştirme|dersi)', caseSensitive: false), '').replaceAll(RegExp(r'[\s:()·-]+'), ' ').trim();
 
 /// O günün kalemleri, başlangıç saatine göre.
 List<TakvimKalemi> gununKalemleri(Iterable<TakvimKalemi> kalemler, DateTime gun) =>

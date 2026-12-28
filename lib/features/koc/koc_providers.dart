@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show File;
 import 'dart:ui' show PlatformDispatcher;
 
+import 'package:drift/drift.dart' show TableUpdateQuery;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/platform.dart';
@@ -36,6 +37,9 @@ import 'data/koc_bekleyen_deposu.dart';
 import 'data/koc_bilgi_deposu.dart';
 import 'data/koc_cizelge_deposu.dart';
 import 'data/koc_dosya_deposu.dart';
+import 'data/koc_form_kaydi.dart';
+import 'data/koc_gorev_deposu.dart';
+import 'data/koc_tablo_deposu.dart';
 import 'data/koc_kanal_deposu.dart';
 import 'data/koc_proje_deposu.dart';
 import 'data/koc_sohbet_bakimi.dart';
@@ -72,6 +76,8 @@ import 'data/koc_sohbet_deposu.dart';
 import 'domain/coach_model.dart';
 import 'domain/koc_ayarlar.dart';
 import 'domain/koc_gizli.dart';
+import 'domain/koc_gorev.dart';
+import 'domain/koc_tablo.dart';
 import 'domain/koc_hakkimda_oneri.dart';
 import 'domain/koc_istek.dart';
 import 'domain/koc_kullanim.dart';
@@ -260,6 +266,51 @@ final kocBilgiDeposuProvider = Provider<KocBilgiDeposu>((ref) => KocBilgiDeposu(
 
 final kocBilgilerProvider = StreamProvider<List<BilgiGozlemi>>((ref) => ref.watch(kocBilgiDeposuProvider).izle());
 
+final kocGorevDeposuProvider = Provider((ref) => KocGorevDeposu(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider), ids: ref.watch(idGeneratorProvider)));
+final kocTabloDeposuProvider = Provider((ref) => KocTabloDeposu(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider), ids: ref.watch(idGeneratorProvider)));
+final kocFormKaydiProvider = Provider((ref) => KocFormKaydi(ref.watch(appDatabaseProvider), clock: ref.watch(clockProvider), ids: ref.watch(idGeneratorProvider)));
+
+/// Tablolar, görevler ya da onları besleyen kayıtlar değişince yeni değer (ekranlar tazelensin).
+final kocDosyaSurumProvider = StreamProvider.autoDispose<int>((ref) async* {
+  final db = ref.watch(appDatabaseProvider);
+  var n = 0;
+  yield n;
+  final degisim = db.tableUpdates(TableUpdateQuery.onAllTables([
+    db.kocGorevler, db.kocTablolar, db.kocTabloSatirlari, db.kocTakipler, db.saglikGunluk, db.okuldaIslenen, db.oturumPlanlari, db.takvimKalemleri, db.ekranSuresi, //
+  ]));
+  await for (final _ in degisim) {
+    yield ++n;
+  }
+});
+
+/// Koçun görevleri, bugünkü hâlleriyle.
+final kocGorevHalleriProvider = FutureProvider.autoDispose<List<GorevHali>>((ref) {
+  ref.watch(kocDosyaSurumProvider);
+  return ref.watch(kocSoruServisiProvider).gorevHalleriOku();
+});
+
+/// Bütün tablolar (arşivdekiler dahil).
+final kocTablolarProvider = StreamProvider.autoDispose<List<KocTablo>>((ref) => ref.watch(kocTabloDeposuProvider).izle());
+
+/// Bir tablonun son [kocTabloGunu] günü.
+const kocTabloGunu = 90;
+final kocTabloSatirlariProvider = FutureProvider.autoDispose.family<List<TabloSatiri>, String>((ref, id) async {
+  ref.watch(kocDosyaSurumProvider);
+  final depo = ref.watch(kocTabloDeposuProvider);
+  final t = await depo.bul(id);
+  final s = ref.watch(clockProvider)();
+  return t == null ? const [] : depo.satirlar(t, bas: gunAnahtariYaz(DateTime(s.year, s.month, s.day - kocTabloGunu)), bit: gunAnahtariYaz(s));
+});
+
+/// Başka ekrandan yazma alanına konacak metin ("Yeni tablo", "Koça okut").
+class KocYazilacak extends Notifier<KocTaslak?> {
+  @override
+  KocTaslak? build() => null;
+  void sec(KocTaslak? t) => state = t;
+}
+
+final kocYazilacakProvider = NotifierProvider<KocYazilacak, KocTaslak?>(KocYazilacak.new);
+
 final kocCizelgeDeposuProvider = Provider<KocCizelgeDeposu>((ref) => KocCizelgeDeposu(
       ref.watch(appDatabaseProvider),
       clock: ref.watch(clockProvider),
@@ -430,8 +481,9 @@ final kocMesajVeriDegisimiProvider = StreamProvider<String>((ref) {
         '(SELECT COUNT(*) || \':\' || COALESCE(SUM(sorulacak), 0) || \':\' || COALESCE(SUM(durum IN (\'acik\', \'soruldu\')), 0) FROM koc_takipler) || \'/\' || '
         '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM oturum_planlari) || \'/\' || (SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM uzun_gorevler) || \'/\' || '
         '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM alarmlar) || \'/\' || (SELECT COUNT(*) FROM okulda_islenen) || \'/\' || '
+        '(SELECT COUNT(*) || \':\' || COALESCE(SUM(updated_at), 0) FROM koc_gorevler) || \'/\' || (SELECT COUNT(*) FROM koc_tablo_satirlari) || \'/\' || (SELECT COUNT(uyku_toplam_dk) FROM saglik_gunluk) || \'/\' || '
         '(SELECT COUNT(*) FROM mock_exams) || \'/\' || (SELECT COUNT(*) FROM question_cards WHERE mock_exam_id IS NOT NULL) AS koc_mesaj_degisim',
-        readsFrom: {db.anlikNotes, db.studySessions, db.planTasks, db.studyPlans, db.kocSohbet, db.yapilacaklar, db.takvimKalemleri, db.kocTakipler, db.oturumPlanlari, db.uzunGorevler, db.alarmlar, db.okuldaIslenen, db.mockExams, db.questionCards},
+        readsFrom: {db.anlikNotes, db.studySessions, db.planTasks, db.studyPlans, db.kocSohbet, db.yapilacaklar, db.takvimKalemleri, db.kocTakipler, db.oturumPlanlari, db.uzunGorevler, db.alarmlar, db.okuldaIslenen, db.mockExams, db.questionCards, db.kocGorevler, db.kocTabloSatirlari, db.saglikGunluk},
       )
       .watchSingle()
       .map((r) => r.read<String>('koc_mesaj_degisim'));
@@ -543,10 +595,10 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   Future<String> _saglikBaglami(DateTime simdi) async {
     final depo = ref.read(saglikDeposuProvider);
     final ayar = await depo.ayarOku();
-    if (!ayar.uyku && !ayar.hareket) return '';
-    final gunler = await depo.son();
+    final gunler = kocaGidenSaglik(await depo.son(), ayar);
+    if (!ayar.uyku && !ayar.hareket && !gunler.any((g) => g.uykuVar)) return '';
     await ref.read(kocAraclariProvider(false)).gunlugeYaz('saglik',
-        turler: [if (ayar.uyku) 'uyku', if (ayar.hareket) 'hareket'], adet: {'gun': {for (final g in gunler) g.gun}.length});
+        turler: [if (ayar.uyku || gunler.any((g) => g.uykuVar)) 'uyku', if (ayar.hareket) 'hareket'], adet: {'gun': {for (final g in gunler) g.gun}.length});
     return saglikOzeti(gunler, simdi: simdi, ayar: ayar);
   }
 
@@ -563,7 +615,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   }
 
   /// Bilgi deposu iki parça: seyrek bağlama giren sabit bölüm ve bu mesajla ilgili ek.
-  Future<({String sabit, String ek})> _bilgiBaglami(String mesaj, GizliKume gizli, DateTime simdi, {required bool takvimBos}) async {
+  Future<({String sabit, String ek, Map<String, String> islenen})> _bilgiBaglami(String mesaj, GizliKume gizli, DateTime simdi, {required bool takvimBos}) async {
     final gozlemler = await ref.read(kocBilgiDeposuProvider).gorunur(gizli);
     final alanlar = bilgiDerle(gozlemler, simdi);
     final islenen = islenenDosyalar(gozlemler);
@@ -576,10 +628,11 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     };
     final islenmemis = [
       for (final d in (await ref.read(kocDosyaDeposuProvider).hepsi()).values)
-        if (d.tur.okunur && gorunurEkler.contains(d.yol) && !islenen.containsKey(d.yol) && simdi.difference(d.zaman).inDays < 3) d,
+        if (d.tur.okunur && !d.rafta && gorunurEkler.contains(d.yol) && !islenen.containsKey(d.yol) && simdi.difference(d.zaman).inDays < 3) d,
     ]..sort((a, b) => b.zaman.compareTo(a.zaman));
     if (alanlar.isNotEmpty) await ref.read(kocAraclariProvider(false)).gunlugeYaz('bilgi', turler: const ['bilgi'], adet: {'bilgi': alanlar.length});
     return (
+      islenen: islenen,
       sabit: bilgiOzeti(alanlar: alanlar, simdi: simdi, mesaj: '', dosyalar: islenen, takvimBos: takvimBos),
       ek: [ilgiliBilgiler(alanlar, mesaj, simdi), islenmemisDosyaMetni({for (final d in islenmemis.take(5)) d.yol: d.ad})].where((s) => s.isNotEmpty).join('\n'),
     );
@@ -647,7 +700,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       calismaSaatleri: calismaSaatiOzeti(calismaSaatleri(takvim, await ref.read(oturumPlaniDeposuProvider).hepsi(bas: gunMetni(gun)), gun, gunSayisi: 2), simdi),
       alarm: _alarmMetni(await ref.read(alarmDeposuProvider).hepsi(), await ref.read(alarmDeposuProvider).ayarOku(), simdi),
       konular: konuDurumOzeti(await gunluk.konuDurumu(simdi)),
-      gunluk: gunlukOzeti(await gunluk.son(bas: gunMetni(gun.subtract(const Duration(days: 6))), kocIcin: true)),
+      gunluk: gunlukOzeti(await gunluk.son(bas: gunMetni(gun.subtract(const Duration(days: 3))), kocIcin: true)),
       sorular: [for (final q in gecilen) '- ${tarihSaatMetni(q.zaman ?? simdi)}: ${q.metin}'].join('\n'),
       ekranSuresi: ekran,
       saglik: await _saglikBaglami(simdi),
@@ -655,11 +708,14 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       cizelge: cizelgeOzeti([for (final k in await cizelgeDeposu.cizelge(simdi.subtract(const Duration(hours: 24)), simdi)) if (!k.id.startsWith('ekran:')) k], simdi),
       okul: okulOzeti([
         // Gizli ders notunun varlığı da koça söylenmez.
-        for (final o in await cizelgeDeposu.okul(bas: gun.subtract(const Duration(days: 7))))
-          o.notId != null && gizli.gizliMi('study_notes', o.notId!) ? OkulKaydi(id: o.id, tarih: o.tarih, ders: o.ders, konu: o.konu) : o,
-      ], simdi, gun: 7),
+        for (final o in await cizelgeDeposu.okul(bas: gun.subtract(const Duration(days: 1))))
+          o.notId != null && gizli.gizliMi('study_notes', o.notId!) ? OkulKaydi(id: o.id, tarih: o.tarih, ders: o.ders, konu: o.konu, dyk: o.dyk) : o,
+      ], simdi, gun: 1),
       takipler: takipOzeti(await cizelgeDeposu.acikTakipler(), simdi),
       ekrandaki: await _ekrandakiSoru(gizli),
+      gorevler: gorevOzeti(await ref.read(kocSoruServisiProvider).gorevHalleriOku()),
+      tablolar: '- ${tabloDizini(await ref.read(kocTabloDeposuProvider).dizin())}',
+      raf: rafDizini((await ref.read(kocDosyaDeposuProvider).hepsi()).values, bilgi.islenen),
     );
     return (
       yavas: yavas,

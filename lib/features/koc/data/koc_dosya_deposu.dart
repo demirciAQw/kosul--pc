@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 
 import '../../../core/database/app_database.dart';
 import '../domain/coach_model.dart';
@@ -36,12 +37,26 @@ class KocDosyaDeposu {
         tur: dosyaTuru(r.ad) == KocDosyaTuru.diger ? KocDosyaTuru.coz(r.tur) : dosyaTuru(r.ad),
         boyut: r.boyut,
         zaman: DateTime.fromMillisecondsSinceEpoch(r.createdAt * 1000),
+        rafta: r.rafta,
       );
 
   Future<KocDosya?> bul(String yol) async {
     final r = await (_db.select(_db.kocDosyalar)..where((d) => d.yol.equals(yol))).getSingleOrNull();
     return r == null ? null : _dosya(r);
   }
+
+  /// Dosyayı "Koçun dosyaları"na koyar. Fotoğrafın kaydı yoktur, burada açılır ([boyut] ile).
+  Future<void> rafaKoy(String yol, {required int boyut}) async {
+    if (await bul(yol) == null) await ekle(yol: yol, ad: 'Fotoğraf ${yol.split('/').last}', boyut: boyut);
+    await (_db.update(_db.kocDosyalar)..where((d) => d.yol.equals(yol))).write(const KocDosyalarCompanion(rafta: Value(true)));
+  }
+
+  /// Raftan çıkarır; dosyanın kendisi durur (sohbette ya da bilgi deposunda geçiyor olabilir).
+  Future<void> raftanCikar(String yol) =>
+      (_db.update(_db.kocDosyalar)..where((d) => d.yol.equals(yol))).write(const KocDosyalarCompanion(rafta: Value(false)));
+
+  Future<void> adlandir(String yol, String ad) =>
+      (_db.update(_db.kocDosyalar)..where((d) => d.yol.equals(yol))).write(KocDosyalarCompanion(ad: Value(temizDosyaAdi(ad))));
 
   Future<Map<String, KocDosya>> hepsi() async => {for (final r in await _db.select(_db.kocDosyalar).get()) r.yol: _dosya(r)};
 

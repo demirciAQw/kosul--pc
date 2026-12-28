@@ -279,12 +279,22 @@ void main() {
       expect(await c.read(saglikDeposuProvider).son(), isEmpty);
     });
 
-    test('paylaşım kapalıysa yazmaz; elle düzeltilen gün korunur', () async {
+    test('elle düzeltilen gün korunur; paylaşım kapalıyken yalnız verilen uyku yazılır, stres yazılmaz', () async {
       await c.read(saglikDeposuProvider).duzelt('2026-03-11', uykuDk: 390);
       expect((await calistir({'uyku': '06:41'})).metin, contains('elle düzeltmişti'));
       expect(saglikSec(await c.read(saglikDeposuProvider).son()).single.uyku!.uykuDk, 390);
       await c.read(saglikDeposuProvider).ayarYaz(const SaglikAyari());
-      expect((await calistir({'uyku': '06:00'})).hata, isTrue);
+      expect((await calistir({'stres_ortalama': 40})).hata, isTrue);
+      expect((await calistir({'gun': '2026-03-10', 'uyku': '06:00', 'verim': 84, 'stres_ortalama': 40})).hata, isFalse);
+      final g = (await c.read(saglikDeposuProvider).son()).firstWhere((x) => x.gun == '2026-03-10');
+      expect((g.kaynak, g.uykuDk, g.uykuVerim, g.stresOrt), (healthSourceSaid, 360, 84, null));
+    });
+
+    test('söylenen uyku görüntüsüz yazılır', () async {
+      final r = await c.read(kocAracYurutucuProvider).calistir('uyku_stres_yaz', {'gun': '2026-03-11', 'uyku': '07:30'}, oturum: 't');
+      expect((r.hata, r.ozet), (false, 'Uykunu kaydettim: 11 Mart, uyku 7 sa 30 dk'));
+      expect((await c.read(saglikDeposuProvider).son()).single.kaynak, healthSourceSaid);
+      expect((await c.read(kocAracYurutucuProvider).calistir('uyku_stres_yaz', {'gun': '2026-03-11', 'stres_ortalama': 40}, oturum: 't')).hata, isTrue);
     });
   });
 

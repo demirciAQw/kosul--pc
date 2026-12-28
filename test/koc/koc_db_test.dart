@@ -45,8 +45,8 @@ Future<void> _v33Dusur(AppDatabase d) async {
 }
 
 void main() {
-  test('şema sürümü 34 ve tek sabit', () async {
-    expect(AppDatabase.kSchemaVersion, 34);
+  test('şema sürümü 35 ve tek sabit', () async {
+    expect(AppDatabase.kSchemaVersion, 35);
     final d = await _open();
     expect(d.schemaVersion, AppDatabase.kSchemaVersion);
     expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
@@ -138,7 +138,7 @@ void main() {
     expect((await d.select(d.degisiklikler).get()).where((x) => x.tablo == 'koc_projeler'), hasLength(1));
   });
 
-  test('v31 -> v34: sağlık kayıtları kalır, egzersiz sütunları boş gelir', () async {
+  test('v31 -> v35: sağlık kayıtları kalır, egzersiz sütunları boş gelir', () async {
     final dir = await Directory.systemTemp.createTemp('koc_goc32');
     addTearDown(() => dir.delete(recursive: true));
     final file = File('${dir.path}/k.sqlite');
@@ -178,6 +178,7 @@ void main() {
         if (from < 29) 'koc_bilgiler',
         'koc_projeler', // v31
         ...['oturum_planlari', 'koc_gunluk', 'soru_ozetleri', 'alarmlar', 'uzun_gorevler'], // v33
+        ...['koc_gorevler', 'koc_tablolar', 'koc_tablo_satirlari'], // v35
       ]) {
         await d.customStatement('DROP TABLE IF EXISTS $t');
       }
@@ -214,7 +215,7 @@ void main() {
     }
 
     // v8.5–8.x yedeği (şema 11): yalnız o günün tabloları vardı; soru kartında PDF sütunları yoktu.
-    test('v11 -> v34 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
+    test('v11 -> v35 (v8.5 yedeği): eski veri kalır, sonraki tablolar ve sütunlar kurulur', () async {
       final dir = await Directory.systemTemp.createTemp('koc_goc11');
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/k.sqlite');
@@ -264,7 +265,7 @@ void main() {
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'study_notes'").get(), isNotEmpty);
     });
 
-    test('v32 -> v34 (10.4.0): ödevler, takvim ve koçun takipleri aynen kalır; yeni alanlar varsayılanla gelir', () async {
+    test('v32 -> v35 (10.4.0): ödevler, takvim ve koçun takipleri aynen kalır; yeni alanlar varsayılanla gelir', () async {
       final dir = await Directory.systemTemp.createTemp('koc_goc33');
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/k.sqlite');
@@ -290,7 +291,7 @@ void main() {
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'yapilacaklar'").get(), isNotEmpty);
     });
 
-    test('v33 -> v34 (10.5.0): alarmlar açık/kapalı hâliyle kalır, türü "diğer" gelir; uzun vadeli görevler kurulur', () async {
+    test('v33 -> v35 (10.5.0): alarmlar açık/kapalı hâliyle kalır, türü "diğer" gelir; uzun vadeli görevler kurulur', () async {
       final dir = await Directory.systemTemp.createTemp('koc_goc34');
       addTearDown(() => dir.delete(recursive: true));
       final file = File('${dir.path}/k.sqlite');
@@ -315,14 +316,54 @@ void main() {
       expect({for (final r in await d.customSelect('SELECT DISTINCT tablo FROM degisiklikler').get()) r.read<String>('tablo')}, containsAll(['uzun_gorevler', 'alarmlar']));
     });
 
-    test('v14 -> v34', () => migrate(14));
-    test('v22 -> v34', () => migrate(22));
-    test('v23 -> v34', () => migrate(23));
-    test('v24 -> v34', () => migrate(24));
-    test('v26 -> v34', () => migrate(26));
-    test('v27 -> v34', () => migrate(27));
-    test('v28 -> v34', () => migrate(28));
-    test('v29 -> v34', () => migrate(29));
+    test('v34 -> v35 (10.6.0): uyku, okul kaydı ve dosyalar aynen kalır; görev ve tablo kurulur', () async {
+      final dir = await Directory.systemTemp.createTemp('koc_goc35');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/k.sqlite');
+      var d = AppDatabase(NativeDatabase(file));
+      await d.into(d.saglikGunluk).insert(SaglikGunlukCompanion.insert(id: 'g', gun: '2026-11-20', kaynak: 'manuel', uykuToplamDk: const Value(400), createdAt: _t, updatedAt: _t));
+      await d.into(d.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(id: 'o', tarih: _t, ders: 'Fizik', konu: 'Optik', createdAt: _t, updatedAt: _t));
+      await d.into(d.kocDosyalar).insert(KocDosyalarCompanion.insert(yol: 'koc/a.pdf', ad: 'a.pdf', tur: 'pdf', boyut: 5, createdAt: 1));
+      await d.into(d.kocTakipler).insert(KocTakiplerCompanion.insert(id: 't', soru: 'x?', sorulacak: 100, durum: const Value('gecti'), olay: const Value('merak'), anahtar: const Value('merak:sinav'), createdAt: 1));
+      for (final t in ['okulda_islenen', 'saglik_gunluk', 'koc_dosyalar']) {
+        for (final n in ledgerTriggerNames(t)) {
+          await d.customStatement('DROP TRIGGER IF EXISTS "$n"');
+        }
+      }
+      for (final (t, c) in [('saglik_gunluk', 'uyku_verim'), ('okulda_islenen', 'yer'), ('koc_dosyalar', 'rafta'), ('koc_dosyalar', 'aciklama')]) {
+        await d.customStatement('ALTER TABLE $t DROP COLUMN $c');
+      }
+      for (final t in ['koc_gorevler', 'koc_tablolar', 'koc_tablo_satirlari']) {
+        await d.customStatement('DROP TABLE $t');
+      }
+      await d.customStatement('PRAGMA user_version = 34');
+      await d.close();
+
+      d = AppDatabase(NativeDatabase(file));
+      addTearDown(d.close);
+      expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
+      final g = await d.select(d.saglikGunluk).getSingle();
+      expect((g.uykuToplamDk, g.uykuVerim), (400, null));
+      final o = await d.select(d.okuldaIslenen).getSingle();
+      expect((o.konu, o.yer), ('Optik', 'okul'));
+      final f = await d.select(d.kocDosyalar).getSingle();
+      expect((f.ad, f.rafta, f.aciklama), ('a.pdf', false, ''));
+      expect((await d.select(d.kocTakipler).getSingle()).durum, 'gecti');
+      expect(await _names(d, 'index'), contains('ix_koc_tablo_satiri'));
+      await d.into(d.kocTablolar).insert(KocTablolarCompanion.insert(id: 'k', ad: 'Su', sutunlar: '[]', createdAt: _t, updatedAt: _t));
+      await d.into(d.kocGorevler).insert(KocGorevlerCompanion.insert(id: 'r', baslik: 'x', createdAt: _t, updatedAt: _t));
+      await d.into(d.kocTabloSatirlari).insert(KocTabloSatirlariCompanion.insert(id: 's', tabloId: 'k', gun: '2026-11-30', createdAt: _t, updatedAt: _t));
+      expect({for (final r in await d.customSelect('SELECT DISTINCT tablo FROM degisiklikler').get()) r.read<String>('tablo')}, containsAll(['koc_tablolar', 'koc_gorevler', 'koc_tablo_satirlari']));
+    });
+
+    test('v14 -> v35', () => migrate(14));
+    test('v22 -> v35', () => migrate(22));
+    test('v23 -> v35', () => migrate(23));
+    test('v24 -> v35', () => migrate(24));
+    test('v26 -> v35', () => migrate(26));
+    test('v27 -> v35', () => migrate(27));
+    test('v28 -> v35', () => migrate(28));
+    test('v29 -> v35', () => migrate(29));
   });
 
   test('tetikleyici: senkron koç tablolarında var, yerel tablolarda yok', () async {

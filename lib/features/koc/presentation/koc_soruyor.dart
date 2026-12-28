@@ -7,9 +7,11 @@ import '../../../core/utils/alt_bosluk.dart';
 import '../domain/koc_istek.dart';
 import '../domain/koc_sorular.dart';
 import '../koc_providers.dart';
+import 'koc_form.dart';
 
 /// Koçun sorusu ve cevap kutusu: Bugün'de kart, işaretlenen işte alttan açılan pencere. Cevap ana
-/// sohbete senin mesajın olarak gider; koç oradan okur ve değerlendirir. "Şimdi değil" konuyu kapatır.
+/// sohbete senin mesajın olarak gider; koç oradan okur ve değerlendirir. Günlük sorularda "Cevapla"
+/// formu açar ([KocFormu]). "Şimdi değil" konuyu kapatır.
 class KocSoruyor extends ConsumerStatefulWidget {
   const KocSoruyor({super.key, required this.soru, this.kapat});
   final KocSoru soru;
@@ -48,7 +50,8 @@ class _KocSoruyorState extends ConsumerState<KocSoruyor> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hizli = hizliCevaplar(widget.soru);
+    final form = widget.soru.olay.form;
+    final hizli = form ? const <String>[] : hizliCevaplar(widget.soru);
     final gonderiyor = ref.watch(kocSohbetDenetleyiciProvider.select((d) => d.gonderiyor));
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
@@ -62,6 +65,20 @@ class _KocSoruyorState extends ConsumerState<KocSoruyor> {
           child: Wrap(spacing: 8, children: [for (final h in hizli) ActionChip(label: Text(h), onPressed: gonderiyor ? null : () => _gonder(h))]),
         ),
       const SizedBox(height: 8),
+      if (form)
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(
+            key: const Key('koc-soru-form'),
+            onPressed: () {
+              final kok = Navigator.of(context, rootNavigator: true).context;
+              widget.kapat?.call();
+              kocFormuAc(kok, widget.soru);
+            },
+            child: const Text('Cevapla'),
+          ),
+        )
+      else
       Row(children: [
         Expanded(
           child: TextField(
@@ -97,6 +114,29 @@ class KocSoruyorKarti extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(key: const Key('koc-soruyor'), child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 8, 12), child: KocSoruyor(key: ValueKey(s.id), soru: s))),
+    );
+  }
+}
+
+/// Koç sekmesinde sohbetin üstünde: formla cevaplanan soru sohbete düşmediği için burada durur.
+class KocSoruSeridi extends ConsumerWidget {
+  const KocSoruSeridi({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(kocBekleyenSoruProvider).value;
+    if (s == null || !s.olay.form) return const SizedBox.shrink();
+    return Card(
+      key: const Key('koc-soru-seridi'),
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
+        child: Row(children: [
+          Expanded(child: Text(s.metin, maxLines: 3, overflow: TextOverflow.ellipsis)),
+          TextButton(key: const Key('koc-serit-cevapla'), onPressed: () => kocFormuAc(context, s), child: const Text('Cevapla')),
+          IconButton(tooltip: 'Şimdi değil', onPressed: () => ref.read(kocSoruServisiProvider).gec(s.id), icon: const Icon(Icons.close_rounded, size: 20)),
+        ]),
+      ),
     );
   }
 }

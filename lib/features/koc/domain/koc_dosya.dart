@@ -73,15 +73,29 @@ String boyutMetni(int bayt) {
 }
 
 class KocDosya {
-  const KocDosya({required this.yol, required this.ad, required this.tur, required this.boyut, required this.zaman});
+  const KocDosya({required this.yol, required this.ad, required this.tur, required this.boyut, required this.zaman, this.rafta = false});
   final String yol;
   final String ad;
   final KocDosyaTuru tur;
   final int boyut;
   final DateTime zaman;
 
+  /// Öğrenci "Koçun dosyaları"na kendisi koydu.
+  final bool rafta;
+
   /// İstekte mesajın altına giden satır.
   String get etiket => '[Ekli dosya: $yol · $ad · ${tur.ad}, ${boyutMetni(boyut)}${tur.okunur ? '' : ' · içeriği okunamıyor, yalnız saklandı'}]';
+}
+
+/// Koça her istekte giden raf dizini: yol, ad, tür ve varsa özeti. Dosyanın içi GİTMEZ; koç gerekince
+/// `dosya_ac` ile açar. [ozetler]: işlenmiş dosyaların özeti (yol → özet).
+String rafDizini(Iterable<KocDosya> dosyalar, Map<String, String> ozetler, {int enCok = 20}) {
+  final l = [for (final d in dosyalar) if (d.rafta) d]..sort((a, b) => b.zaman.compareTo(a.zaman));
+  String kisa(String s) => s.length > 100 ? '${s.substring(0, 100)}…' : s;
+  return [
+    for (final d in l.take(enCok)) '- ${d.yol} · ${d.ad} (${d.tur.ad}): ${ozetler[d.yol] == null ? (d.tur.okunur ? 'OKUNMADI' : 'içi okunamıyor') : kisa(ozetler[d.yol]!)}',
+    if (l.length > enCok) '(${l.length - enCok} dosya daha; dosya_listele)',
+  ].join('\n');
 }
 
 /// Uzun metnin [parca]. bölümü (1'den başlar) ve kaç bölüm olduğu. Bölüm satır sonunda biter.

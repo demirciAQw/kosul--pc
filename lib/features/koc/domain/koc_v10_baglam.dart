@@ -49,6 +49,9 @@ String kocV10Baglami({
   String? bilgi,
   String? sohbetZamani,
   String? ekrandaki,
+  String? gorevler,
+  String? tablolar,
+  String? raf,
 }) {
   final suAn = suAnkiKalemler(takvim, simdi);
   final bos = bosAraliklar(takvim, simdi);
@@ -64,6 +67,7 @@ String kocV10Baglami({
       ].join('\n')
     ),
     ('Ekranda (öğrencinin baktığı soru)', ekrandaki),
+    ('Görevlerin (hazır olanları telefon sorar)', gorevler),
     ('Yapılacaklar', yapilacakOzeti(yapilacaklar, simdi)),
     ('Uzun vadeli görevler', uzun),
     ('Çalışma saatleri (bugün ve yarın)', calismaSaatleri),
@@ -72,11 +76,13 @@ String kocV10Baglami({
     ('Koçun soruları (son iki günde cevapsız kalan; yineleme)', sorular),
     ('Konu durumu', konular),
     ('Koçun takvimi (son günler)', gunluk),
-    ('Okulda işlenenler (son 7 gün; eskisi gunluk_oku ile)', okul),
+    ('Okulda işlenenler (dün ve bugün; eskisi tablo_oku ile)', okul),
     ('Gizli çizelge (son 24 saat)', cizelge),
     ('Bu mesajla ilgili bilgiler', bilgi),
     ('Ekran süresi (telefonun kendi ölçümü)', ekranSuresi),
-    ('Uyku, stres ve hareket (son 7 gün; kaynağı köşeli parantezde)', saglik),
+    ('Uyku, stres ve hareket (kaynağı köşeli parantezde)', saglik),
+    ('Tabloların (içleri tablo_oku ile)', tablolar),
+    ('Koçun dosyaları (öğrencinin sana verdikleri; dosya_ac ile)', raf),
   ]);
 }
 

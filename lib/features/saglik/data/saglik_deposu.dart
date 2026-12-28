@@ -23,6 +23,7 @@ class SaglikDeposu {
         uykuDk: r.uykuToplamDk,
         uykuBas: _an(r.uykuBaslangic),
         uykuBit: _an(r.uykuBitis),
+        uykuVerim: r.uykuVerim,
         stresOrt: r.stresOrtalama,
         stresMaks: r.stresMaks,
         adim: r.adim,
@@ -61,6 +62,7 @@ class SaglikDeposu {
         final eski = await _satir(g.gun, healthSourceScreenshot);
         var c = const SaglikGunlukCompanion();
         if (g.uykuVar && (g.uykuBas != null || eski?.uykuToplamDk != g.uykuDk)) c = _uyku(g);
+        if (g.uykuVerim != null) c = c.copyWith(uykuVerim: Value(g.uykuVerim));
         if (g.stresVar) {
           final ort = g.stresOrt ?? eski?.stresOrtalama, maks = g.stresMaks ?? eski?.stresMaks;
           final tutar = ort == null || maks == null || maks >= ort;
@@ -79,6 +81,20 @@ class SaglikDeposu {
               stresOrtalama: stresAc ? const Value(null) : const Value.absent(),
             ),
           );
+        }
+      });
+
+  /// Öğrencinin koça söylediği uyku (soru kartı ya da sohbet). Verilmeyen alan eskisi gibi kalır;
+  /// süre değişince eski yatma ve kalkma saati düşer.
+  Future<void> soylenenYaz(SaglikGunu g) => _db.transaction(() async {
+        final eski = await _satir(g.gun, healthSourceSaid);
+        var c = const SaglikGunlukCompanion();
+        if (g.uykuVar && (g.uykuBas != null || eski?.uykuToplamDk != g.uykuDk)) c = _uyku(g);
+        if (g.uykuVerim != null) c = c.copyWith(uykuVerim: Value(g.uykuVerim));
+        await _yaz(g.gun, healthSourceSaid, c);
+        // Elle "yok" denmiş günü yeniden söylediyse söylediği görünür.
+        if (g.uykuVar && (await _satir(g.gun, healthSourceManual))?.uykuToplamDk == 0) {
+          await _yaz(g.gun, healthSourceManual, const SaglikGunlukCompanion(uykuToplamDk: Value(null)));
         }
       });
 
@@ -124,9 +140,9 @@ class SaglikDeposu {
   /// Koçun yazabildiği en eski günü de kapsar (`enEskiEkranGunu`): yazılan her gün düzeltilebilir.
   Stream<List<SaglikGunu>> izle({int gun = enEskiEkranGunu + 1}) => _sorgu(gun).watch().map((l) => [for (final r in l) _gun(r)]);
 
-  /// O günün elle ve ekran görüntüsünden girilen kaydını siler (Health Connect satırı kalır).
+  /// O günün elle, ekran görüntüsünden ve sözle girilen kaydını siler (Health Connect satırı kalır).
   Future<void> gunuSil(String gun) =>
-      (_db.delete(_db.saglikGunluk)..where((t) => t.gun.equals(gun) & t.kaynak.isIn([healthSourceManual, healthSourceScreenshot]))).go();
+      (_db.delete(_db.saglikGunluk)..where((t) => t.gun.equals(gun) & t.kaynak.isIn([healthSourceManual, healthSourceScreenshot, healthSourceSaid]))).go();
 
   /// Bütün sağlık kayıtları (eski sürümden kalanlar dahil).
   Future<int> hepsiniSil() => _db.transaction(() async {
