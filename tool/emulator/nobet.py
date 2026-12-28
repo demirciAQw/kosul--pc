@@ -131,7 +131,6 @@ def main(apk):
     # Uygulama kapalı (geri tuşuyla değil, son uygulamalardan atılmış gibi) ve başka uygulama açık.
     sh('input keyevent KEYCODE_HOME')
     sh('am kill ' + P)
-    sh('am start -a android.intent.action.VIEW -d content://com.android.contacts/contacts/ ; true')
     sh('monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1')
     print('ÖNDE', onde())
     time.sleep(14)
