@@ -145,7 +145,9 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                   ),
               ],
             ),
-            if (!last)
+            if (last)
+              const SizedBox(height: 32)
+            else
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
               child: SizedBox(
