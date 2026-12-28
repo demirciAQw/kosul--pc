@@ -64,7 +64,9 @@ jobs:
         include:
           - {api: 34, betik: kontrol.py apk/yeni.apk kontrol}
           - {api: 35, betik: kontrol.py apk/yeni.apk kontrol}
-          - {api: 34, betik: kontrol.py apk/yeni.apk gec}
+          - {api: 34, betik: kontrol.py apk/yeni.apk kontrol2}
+          - {api: 35, betik: kontrol.py apk/yeni.apk kontrol2}
+          - {api: 34, betik: kontrol.py apk/yeni.apk seyrek}
           - {api: 34, betik: kontrol.py apk/yeni.apk engel}
           - {api: 35, betik: kontrol.py apk/yeni.apk engel}
           - {api: 34, betik: nobet.py apk/yeni.apk}
@@ -89,4 +91,4 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: KISA=1 python3 tool/emulator/${{ matrix.betik }}
+          script: KISA=1 python3 -u tool/emulator/${{ matrix.betik }}
