@@ -11,6 +11,7 @@ import json, os, re, subprocess, sys, threading, time
 import dene as d
 from dene import P, adb, sh, sonuc, resim, bul, dokun, ekran, kur, ac, bildirimler
 
+SUNUCU = None
 DB = f'/data/data/{P}/app_flutter/kocum.sqlite'
 
 
@@ -102,7 +103,8 @@ def donus(ad, gun, hazirla=lambda: None, hazir_metin=False, sinir=150):
 def basla(apk):
     kur(apk)
     sh(f'pm grant {P} android.permission.POST_NOTIFICATIONS; appops set {P} GET_USAGE_STATS allow; appops set {P} SYSTEM_ALERT_WINDOW allow')
-    subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sahte_api.py'), 'sunucu'])
+    global SUNUCU
+    SUNUCU = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sahte_api.py'), 'sunucu'])
     ac()
 
 
@@ -328,7 +330,7 @@ def engel(apk):
     ok, _ = bekle(lambda: 'KocumNobetEkrani' in onde(), 10)
     sonuc('cumartesi 09:00: kapatıldı', bool(ok), onde())
     if not ok:
-        print('NEDEN', sh('date').strip(), sh(f'dumpsys activity services {P} | grep "ServiceRecord\|isForeground"'), sh('dumpsys audio | grep -i "mode owner\|mMode\|Audio mode" | head -4'), sh('logcat -d | grep -i "kocum" | tail -25'))
+        print('NEDEN', sh('date').strip(), sh(f'dumpsys activity services {P} | grep -E "ServiceRecord|isForeground"'), sh('dumpsys audio | grep -iE "mode owner|mMode|Audio mode" | head -4'), sh('logcat -d | grep -i "kocum" | tail -25'))
         ok, s_ = bekle(lambda: 'KocumNobetEkrani' in onde(), 60)
         print('SONRA', bool(ok), s_, onde())
     tarih(4, 12, 0, 5)
@@ -384,7 +386,10 @@ if __name__ == '__main__':
     time.sleep(3)
     adb('wait-for-device')
     sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 1')
-    sh('settings put global hide_error_dialogs 1; settings put global auto_time 0; settings put system screen_off_timeout 600000; cmd alarm set-timezone Europe/Istanbul; setprop persist.sys.timezone Europe/Istanbul; locksettings set-disabled true')
+    sh('settings put global hide_error_dialogs 1; settings put global auto_time 0; settings put global auto_time_zone 0; cmd time_zone_detector set_auto_detection_enabled false; settings put system screen_off_timeout 600000; cmd alarm set-timezone Europe/Istanbul; setprop persist.sys.timezone Europe/Istanbul; locksettings set-disabled true')
     {'kontrol': kontrol, 'kontrol2': kontrol2, 'seyrek': seyrek, 'engel': engel}[sys.argv[2]](sys.argv[1])
+    if SUNUCU:
+        SUNUCU.kill()
+    print('SAAT DİLİMİ', sh('getprop persist.sys.timezone; date').split())
     print('SONUC: HATALAR', d.hatalar)
     sys.exit(1 if d.hatalar else 0)
