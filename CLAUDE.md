@@ -221,7 +221,7 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
   güncelleme ezmez, Sıfırla siler; değişmediyse İngilizcesi gider. `kocTeknikKurallar` (kayıt, araç, zaman, veri, güvenlik) düzenlenmez.
   Davranış metninin Türkçesi ile İngilizcesi birlikte değişir. Yeni bir kural uygulamanın çalışmasını etkiliyorsa teknik bölüme yazılır.
 
-## Uygulama kapalıyken kontrol, uygulama engeli, el sıkışma (v10.8, şema 35)
+## Uygulama kapalıyken kontrol, odak modu, el sıkışma (v10.8, şema 35)
 
 - **Kontrol** (`koc_kontrol.dart` kurallar, `koc_kontrol_servisi.dart`, `koc_kontrol_girisi.dart`, `tool/kontrol_patch.dart`): sunucu yok. Yerel alarm vakti gelince
   kısa bir iş ekransız Flutter motoruyla `kocKontrolGirisi`ni çalıştırır; ekran süresi, ödev ve çalışma saatini telefonun kendisi ölçer, TOKEN HARCAMAZ. Yalnız
@@ -232,9 +232,10 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
 - **Vakitler:** okuldan eve varınca (`evVarisDk`), çalışma saatinin sonunda, akşam ödevi, arada yarım saatte bir. Okulda, uykuda, sessiz saatte ve nöbet uyarırken alarm da
   mesaj da yok. Aynı olay için ne iki mesaj ne de iki bildirim gider: `ayniOlay`; hazır şablon bildirimler 10 dk arkada yedektir. Mesaj sınırları `kocMesajKarari`ndadır.
 - Android gecikmesi `adb logcat -s KocumKontrol`de okunur (`gecikme_sn`). Ağır pil kısıtlamasında iş gecikir; bir saatlik yedek alarm işten önce kurulur.
-- **Uygulama engeli** nöbet servisindedir: pencerede `engel` varsa ve öndeki uygulama seçiliyse ana ekrana çıkarır, "şimdi kapalı" ekranını açar; HER açılışta. Pencereler
-  planlı çalışma saatleri, istenirse okul dersleri. Liste boş gelir. Telefon, mesaj, ayarlar, saat ve Koçum engellenemez (yerel taraf seçilmiş olsalar da çıkarmaz: `tool/nobet_patch.dart`).
-  Erişilebilirlik izni KULLANILMAZ (ekrandaki her şeyi okuyabilir); kullanım erişimi ve üstte gösterme yeter.
+- **Odak modu** (`nobetPencereleri` `engel`, `NobetAyari.odak`, açık gelir) nöbet servisindedir: takvimdeki ders, etüt ve DYK saatlerinde (her kalem kendi gününün saatiyle,
+  teneffüs boş) ve hafta sonu uyanmadan 12:00'ye kadar kendi açılır; seçilen uygulama öne gelince HER seferinde ana ekrana çıkarır. SESSİZDİR: ses, titreşim, flaş yok, bildirimi
+  `kocum_odak` (düşük önem); bu saatlerde nöbet de uyarmaz. Uygulama listesi boş gelir. Aramalar, mesaj, WhatsApp, ayarlar, saat ve Koçum kapatılamaz (`kapatilamaz`,
+  `odaktaHepAcik`); görüşme sürerken kimse çıkarılmaz. "10 dakika ara" ve "Bugünlük kapat" KALMALI. Erişilebilirlik izni KULLANILMAZ (ekrandaki her şeyi okuyabilir).
 - **Titreşim** `KocumTitresim`: alarm nitelikli dalga, `iptal` edilene kadar döner. Bildirim kanalının titreşimine güvenme: pil tasarrufunda susar. Kanal kimliği bu yüzden değişti.
 - **El sıkışma** `presentation/el_sikisma.dart`: elleri `CustomPainter` çizer (dış görsel yok), ivmeyi izler. Sallayamayan için basılı tutma ve "Dokunarak onayla" KALMALI.
 

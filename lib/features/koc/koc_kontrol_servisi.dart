@@ -142,6 +142,9 @@ Future<KontrolGirdisi> _girdi(Ref ref, DateTime simdi, KocMesajAyarlari ayar) as
       simdi: simdi,
       gunSayisi: 1,
     ).any((p) => p.uyar && !p.bas.isAfter(simdi) && p.bit.isAfter(simdi)),
+    sorulan: {
+      for (final r in await ref.read(appDatabaseProvider).customSelect("SELECT anahtar FROM koc_takipler WHERE anahtar IS NOT NULL AND durum != 'acik'").get()) r.read<String>('anahtar'),
+    },
     okulYazildi: (await gunKayitlari(ref.read(appDatabaseProvider), gun)).okul,
   );
 }
@@ -176,7 +179,7 @@ Future<({String metin, bool koc})> _yazdir(Ref ref, KontrolGirdisi g, Bulgu b, K
             b,
             saatTelefonu: saatte == null ? null : _kullanim(saatte),
             sonYazilan: son.length > 3 ? son.sublist(son.length - 3) : son,
-            hakkimda: [for (final h in await ref.read(kocHakkimdaDeposuProvider).hepsi()) h.metin],
+            hakkimda: [for (final h in await ref.read(kocHakkimdaDeposuProvider).hepsi()) if (!gizli.gizliMi('koc_hakkimda', h.id)) h.metin],
           ),
           maxTokens: 2000,
         ).timeout(kontrolYazmaSuresi);

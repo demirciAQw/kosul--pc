@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../app/routes.dart';
 import '../../../core/di/core_providers.dart';
 import '../../../core/utils/alt_bosluk.dart';
 import '../../alarm/presentation/bildirim_sagligi_karti.dart';
 import '../../ekran/domain/ekran_suresi.dart';
 import '../../ekran/ekran_providers.dart';
-import '../../takvim/domain/takvim.dart' show saatMetni;
+import '../../koc/domain/koc_mesaj_ayarlari.dart';
+import '../../koc/koc_providers.dart' show kocMesajAyarlariProvider;
+import '../../takvim/domain/takvim.dart';
+import '../../takvim/presentation/takvim_screen.dart' show kalemDuzenle;
+import '../../takvim/takvim_providers.dart';
 import '../domain/nobet.dart';
 import '../nobet_providers.dart';
 
-/// Telefon nöbeti: çalışma saatinde ve ödev bitene kadar telefonu bıraktıran uyarı.
+/// Odak modu ve telefon nöbeti: çalışma saatinde ve ödev bitene kadar telefonu bıraktıran uyarı.
 class NobetScreen extends ConsumerStatefulWidget {
   const NobetScreen({super.key});
 
@@ -82,6 +88,9 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
     final soluk = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final a = ref.watch(nobetAyariProvider).value ?? const NobetAyari();
     final d = ref.watch(nobetDurumuProvider).value;
+    final takvim = ref.watch(takvimProvider).value ?? const <TakvimKalemi>[];
+    final mesaj = ref.watch(kocMesajAyarlariProvider).value ?? const KocMesajAyarlari();
+    String haftaSonu(int gun) => '${saatMetni(haftaSonuBaslangici(a, takvim, mesaj, gun))}–${saatMetni(odakHaftaSonuBitisi)}';
     Future<void> yaz(NobetAyari y) => ref.read(nobetAyariProvider.notifier).guncelle(y);
     Widget izin(String anahtar, String ad, String alt, bool verildi, VoidCallback ac) => ListTile(
           key: Key(anahtar),
@@ -91,8 +100,69 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
           trailing: verildi ? null : TextButton(onPressed: ac, child: const Text('Aç')),
         );
     return Scaffold(
-      appBar: AppBar(title: const Text('Telefon nöbeti')),
+      appBar: AppBar(title: const Text('Odak modu ve telefon nöbeti')),
       body: ListView(key: const Key('nobet-ekrani'), padding: EdgeInsets.fromLTRB(16, 4, 16, 32 + altBosluk(context)), children: [
+        Card(
+          child: Column(children: [
+            SwitchListTile(
+              key: const Key('odak-acik'),
+              title: const Text('Odak modu'),
+              subtitle: const Text('Ders, etüt ve DYK saatlerinde kendi açılır, teneffüste kapanır. Seçtiğin uygulamaları her açılışta kapatır. Sessizdir; aramalara ve WhatsApp\'a dokunmaz'),
+              value: a.odak,
+              onChanged: (v) => yaz(a.copyWith(odak: v)),
+            ),
+            ListTile(
+              key: const Key('odak-uygulamalar'),
+              enabled: a.odak,
+              title: const Text('Kapatılacak uygulamalar'),
+              subtitle: Text(
+                a.engelli.isEmpty ? 'Daha seçmedin. Seçene kadar hiçbir uygulama kapanmaz' : a.engelli.values.join(', '),
+                style: a.engelli.isEmpty && a.odak ? TextStyle(color: theme.colorScheme.error) : null,
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                final s = await _uygulamaSec('Kapatılacak uygulamalar', a.engelli, cikar: {...a.izinli.keys, ...odaktaHepAcik});
+                if (s != null) await yaz(a.copyWith(engelli: s));
+              },
+            ),
+            SwitchListTile(
+              key: const Key('odak-hafta-sonu'),
+              title: const Text('Hafta sonu sabahı'),
+              subtitle: Text('Cumartesi ${haftaSonu(6)}, pazar ${haftaSonu(7)}'),
+              value: a.haftaSonu,
+              onChanged: a.odak ? (v) => yaz(a.copyWith(haftaSonu: v)) : null,
+            ),
+            if (a.odak && a.haftaSonu)
+              ListTile(
+                key: const Key('odak-hafta-sonu-bas'),
+                title: const Text('Hafta sonu başlangıcı'),
+                subtitle: Text(a.haftaSonuBas == null ? 'Uyanma saatine göre. Değiştirmek için dokun' : 'Senin seçtiğin saat'),
+                trailing: Text(saatMetni(haftaSonuBaslangici(a, takvim, mesaj, 6)), style: theme.textTheme.titleMedium),
+                onTap: () async {
+                  final b = haftaSonuBaslangici(a, takvim, mesaj, 6);
+                  final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: b ~/ 60, minute: b % 60));
+                  if (t == null || !mounted) return;
+                  final dk = t.hour * 60 + t.minute;
+                  if (dk >= odakHaftaSonuBitisi) return _soyle('12:00\'den önce bir saat seç.');
+                  await yaz(a.copyWith(haftaSonuBas: dk));
+                },
+              ),
+            for (final (b, n) in [for (final e in odakGunleri(takvim).entries) (e.key, e.value)])
+              ListTile(
+                key: Key('odak-${b.name}'),
+                enabled: a.odak,
+                title: Text(n > 0 ? '${b.ad} saatleri' : '${b.ad} saatlerin takvimde yok'),
+                subtitle: Text(n > 0 ? 'Haftada $n gün, takvimden alınır' : 'Varsa ekle, odak modu o saatlerde de açılsın'),
+                trailing: TextButton(
+                  onPressed: () => n > 0
+                      ? context.push(AppRoutes.takvim)
+                      : kalemDuzenle(context, ref, yeniTur: b == OdakBolumu.etut ? TakvimTuru.etut : TakvimTuru.ders, yeniBaslik: b == OdakBolumu.dyk ? 'DYK ' : ''),
+                  child: Text(n > 0 ? 'Gör' : 'Ekle'),
+                ),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 16),
         Text('Sen telefonu bırakana kadar sürekli titreşim, bildirim ve flaşla uyarır. Ekranı kapatınca ya da Koçum\'u açınca susar. Uygulama kapalıyken de çalışır, token harcamaz.', style: soluk),
         const SizedBox(height: 8),
         Card(
@@ -100,7 +170,7 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
             SwitchListTile(key: const Key('nobet-acik'), title: const Text('Telefon nöbeti'), value: a.acik, onChanged: (v) => yaz(a.copyWith(acik: v))),
             SwitchListTile(
               title: const Text('Çalışma saatlerinde'),
-              subtitle: const Text('Takvimdeki etütler ve koçla kararlaştırdığın saatler'),
+              subtitle: Text(a.odak ? 'Koçla kararlaştırdığın saatler. Etütte odak modu sessizce çalışır' : 'Takvimdeki etütler ve koçla kararlaştırdığın saatler'),
               value: a.calisma,
               onChanged: a.acik ? (v) => yaz(a.copyWith(calisma: v)) : null,
             ),
@@ -121,28 +191,6 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
                 final s = await _uygulamaSec('Nöbette serbest uygulamalar', a.izinli, cikar: a.engelli.keys.toSet());
                 if (s != null) await yaz(a.copyWith(izinli: s));
               },
-            ),
-          ]),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(children: [
-            ListTile(
-              key: const Key('nobet-engelli'),
-              title: const Text('Çalışma saatinde kapalı uygulamalar'),
-              subtitle: Text(a.engelli.isEmpty ? 'Seçtiğin uygulamayı açınca Koçum seni her seferinde ana ekrana çıkarır. Şimdi seçili uygulama yok' : a.engelli.values.join(', ')),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () async {
-                final s = await _uygulamaSec('Çalışma saatinde kapalı uygulamalar', a.engelli, cikar: a.izinli.keys.toSet());
-                if (s != null) await yaz(a.copyWith(engelli: s));
-              },
-            ),
-            SwitchListTile(
-              key: const Key('nobet-engel-ders'),
-              title: const Text('Okuldaki ders saatlerinde de'),
-              subtitle: const Text('Takvimdeki dersler. Orada titreşim ve flaş olmaz, yalnız uygulamadan çıkarır'),
-              value: a.engelDers,
-              onChanged: a.engelli.isEmpty ? null : (v) => yaz(a.copyWith(engelDers: v)),
             ),
           ]),
         ),

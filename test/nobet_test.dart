@@ -12,7 +12,8 @@ import 'package:kocum/features/yapilacaklar/domain/yapilacak.dart';
 /// Pazartesi.
 final _gun = DateTime(2026, 11, 30);
 DateTime _s(int gun, int saat, [int dk = 0]) => DateTime(2026, 11, 30 + gun, saat, dk);
-const _acik = NobetAyari(acik: true);
+/// Odak modu kapalı: nöbetin kendi pencereleri.
+const _acik = NobetAyari(acik: true, odak: false);
 const _okul = TakvimKalemi(id: 'o', tur: TakvimTuru.ders, baslik: 'Matematik', gunler: 31, baslangicDk: 510, bitisDk: 900);
 
 Yapilacak _odev(String id, DateTime? son, {YapilacakTuru tur = YapilacakTuru.odev, YapilacakDurumu durum = YapilacakDurumu.acik}) =>
@@ -58,24 +59,73 @@ void main() {
     expect(_p(takvim: const [_okul, etut], isler: [_odev('a', _s(1, 0))]), [(_s(0, 16), _s(0, 19)), (_s(0, 19), _s(0, 20)), (_s(0, 20), _s(0, 23, 30))]);
   });
 
-  test('uygulama engeli: nöbet kapalıyken de çalışma saatinde; okul dersi yalnız istenirse ve uyarısız', () {
-    const etut = TakvimKalemi(id: 'e', tur: TakvimTuru.etut, baslik: 'Etüt 1', gunler: 127, baslangicDk: 19 * 60, bitisDk: 20 * 60);
-    List<NobetPenceresi> p(NobetAyari a, {List<Yapilacak> isler = const [], List<OturumPlani> planlar = const []}) =>
-        nobetPencereleri(ayar: a, mesaj: const KocMesajAyarlari(), takvim: const [_okul, etut], planlar: planlar, yapilacaklar: isler, simdi: _s(0, 6), gunSayisi: 1);
+  group('odak modu', () {
     const secili = NobetAyari(engelli: {'com.instagram.android': 'Instagram'});
-    var l = p(secili);
-    expect([for (final x in l) (x.bas, x.uyar, x.engel)], [(_s(0, 19), false, true)]);
-    l = p(secili.copyWith(engelDers: true));
-    expect([for (final x in l) (x.bas, x.bit, x.uyar, x.engel)], [(_s(0, 8, 30), _s(0, 15), false, true), (_s(0, 19), _s(0, 20), false, true)]);
-    // Nöbet açıkken aynı pencere hem uyarır hem engeller; ödev penceresi engellemez.
-    l = p(secili.copyWith(acik: true), isler: [_odev('a', _s(1, 0))]);
-    expect([for (final x in l) (x.bas, x.uyar, x.engel)], [(_s(0, 16), true, false), (_s(0, 19), true, true), (_s(0, 20), true, false)]);
-    // "Tamamladım" denince engel de kalkar; seçim boşsa engel yok.
-    expect(p(secili, planlar: const [OturumPlani(id: 'p', gun: '2026-11-30', baslangicDk: 1140, bitisDk: 1200, takvimId: 'e', durum: PlanDurumu.tamam)]), isEmpty);
-    expect(p(const NobetAyari(engelDers: true)), isEmpty);
-    final a = NobetAyari.coz(secili.copyWith(engelDers: true, titresim: false).toJson());
-    expect(a.engelli, {'com.instagram.android': 'Instagram'});
-    expect((a.engelDers, a.titresim, a.acik), (true, false, false));
+    // Uydurma program: hafta içi iki ders, cuma öğleden sonrası başka saatte; akşam etüdü ve DYK.
+    const takvim = [
+      TakvimKalemi(id: '1', tur: TakvimTuru.ders, baslik: 'Matematik', gunler: haftaIci, baslangicDk: 9 * 60, bitisDk: 9 * 60 + 40),
+      TakvimKalemi(id: '2', tur: TakvimTuru.ders, baslik: 'Fizik', gunler: 15, baslangicDk: 12 * 60 + 45, bitisDk: 13 * 60 + 25),
+      TakvimKalemi(id: '3', tur: TakvimTuru.ders, baslik: 'Fizik', gunler: 16, baslangicDk: 13 * 60 + 5, bitisDk: 13 * 60 + 45),
+      TakvimKalemi(id: '4', tur: TakvimTuru.ders, baslik: 'DYK Kimya', gunler: 34, baslangicDk: 16 * 60, bitisDk: 17 * 60),
+      TakvimKalemi(id: '5', tur: TakvimTuru.etut, baslik: 'Akşam etüdü', gunler: haftaIci, baslangicDk: 19 * 60, bitisDk: 20 * 60),
+      TakvimKalemi(id: '6', tur: TakvimTuru.uyku, baslik: 'Uyku', gunler: herGun, baslangicDk: 23 * 60, bitisDk: 8 * 60 + 15),
+    ];
+    List<NobetPenceresi> p(NobetAyari a, DateTime simdi, {List<TakvimKalemi> t = takvim, List<Yapilacak> isler = const [], List<OturumPlani> planlar = const [], KocMesajAyarlari mesaj = const KocMesajAyarlari(), int gun = 1}) =>
+        nobetPencereleri(ayar: a, mesaj: mesaj, takvim: t, planlar: planlar, yapilacaklar: isler, simdi: simdi, gunSayisi: gun);
+    List<(DateTime, DateTime)> aralik(List<NobetPenceresi> l) => [for (final x in l) (x.bas, x.bit)];
+
+    test('ders, etüt ve DYK saatinde kendi açılır; teneffüs boş; cumanın saati ayrı', () {
+      final sali = p(secili, _s(1, 6));
+      expect(aralik(sali), [(_s(1, 9), _s(1, 9, 40)), (_s(1, 12, 45), _s(1, 13, 25)), (_s(1, 16), _s(1, 17)), (_s(1, 19), _s(1, 20))]);
+      expect(sali.every((x) => x.engel && !x.uyar), isTrue);
+      expect(sali.first.metin, 'Matematik, 09:00–09:40');
+      expect(aralik(p(secili, _s(4, 6))), [(_s(4, 9), _s(4, 9, 40)), (_s(4, 13, 5), _s(4, 13, 45)), (_s(4, 19), _s(4, 20))]);
+    });
+
+    test('hafta sonu uyanınca başlar, 12:00\'de biter; DYK ayrıca; saat seçilebilir, kapatılabilir', () {
+      expect(aralik(p(secili, _s(5, 6))), [(_s(5, 8, 15), _s(5, 12)), (_s(5, 16), _s(5, 17))]);
+      expect(aralik(p(secili, _s(6, 6))), [(_s(6, 8, 15), _s(6, 12))]);
+      expect(aralik(p(secili, _s(6, 6), t: const [])), [(_s(6, 7), _s(6, 12))]);
+      expect(aralik(p(secili.copyWith(haftaSonuBas: 10 * 60), _s(6, 6))), [(_s(6, 10), _s(6, 12))]);
+      expect(p(secili.copyWith(haftaSonu: false), _s(6, 6)), isEmpty);
+      // Hafta sonu sabahındaki ders iki pencere yapmaz.
+      const ders = TakvimKalemi(id: '7', tur: TakvimTuru.ders, baslik: 'DYK', gunler: 32, baslangicDk: 9 * 60, bitisDk: 13 * 60);
+      expect(aralik(p(secili, _s(5, 6), t: const [ders])), [(_s(5, 7), _s(5, 9)), (_s(5, 9), _s(5, 13))]);
+    });
+
+    test('bu saatlerde nöbet uyarmaz; ödev nöbeti ve kararlaştırılan saat uyarmayı sürdürür', () {
+      final l = p(secili.copyWith(acik: true), _s(0, 6), isler: [_odev('a', _s(1, 0))], planlar: const [OturumPlani(id: 'p', gun: '2026-11-30', baslangicDk: 1290, bitisDk: 1320, ne: 'Test')]);
+      expect([for (final x in l) (x.bas, x.uyar, x.engel)], [
+        (_s(0, 9), false, true),
+        (_s(0, 12, 45), false, true),
+        (_s(0, 14, 25), true, false),
+        (_s(0, 19), false, true),
+        (_s(0, 20), true, false),
+        (_s(0, 21, 30), true, true),
+        (_s(0, 22), true, false),
+      ]);
+      // Uygulama seçilmese de derste ve etütte sessizdir.
+      final bos = p(const NobetAyari(acik: true), _s(0, 6), isler: [_odev('a', _s(1, 0))]);
+      expect(aralik(bos), [(_s(0, 14, 25), _s(0, 19)), (_s(0, 20), _s(0, 23))]);
+    });
+
+    test('koçun susturulması odak modunu kapatmaz; seçim yoksa ya da kapalıysa pencere yok', () {
+      expect(p(secili, _s(0, 6), mesaj: KocMesajAyarlari(susBitis: _s(3, 0))), hasLength(3));
+      expect(p(const NobetAyari(), _s(0, 6)), isEmpty);
+      expect(p(secili.copyWith(odak: false), _s(0, 6)), isEmpty);
+      expect(p(secili, _s(0, 9, 20)).first.bas, _s(0, 9), reason: 'süren ders de sayılır');
+    });
+
+    test('eksik bölüm bilinir; ayar saklanır; WhatsApp hep açık', () {
+      expect(odakGunleri(takvim), {OdakBolumu.ders: 5, OdakBolumu.etut: 5, OdakBolumu.dyk: 2});
+      expect(odakGunleri(const [_okul]), {OdakBolumu.ders: 5, OdakBolumu.etut: 0, OdakBolumu.dyk: 0});
+      final a = NobetAyari.coz(secili.copyWith(odak: false, haftaSonu: false, haftaSonuBas: 570, titresim: false).toJson());
+      expect(a.engelli, {'com.instagram.android': 'Instagram'});
+      expect((a.odak, a.haftaSonu, a.haftaSonuBas, a.titresim, a.acik), (false, false, 570, false, false));
+      // 10.7'den kalan kayıtta bu alanlar yok: odak modu açık gelir.
+      expect(NobetAyari.coz('{"acik":true}').odak, isTrue);
+      expect(odaktaHepAcik, contains('com.whatsapp'));
+    });
   });
 
   test('susturma, uyku ve gece: nöbet yok', () {

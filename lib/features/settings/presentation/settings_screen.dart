@@ -92,8 +92,8 @@ class _SettingsBody extends ConsumerWidget {
             child: ListTile(
               key: const Key('settings-nobet'),
               leading: ToneIcon(Icons.phonelink_erase_rounded, color: KocumColors.red),
-              title: const Text('Telefon nöbeti'),
-              subtitle: const Text('Çalışma saatinde ve ödev bitene kadar telefonu bıraktırır'),
+              title: const Text('Odak modu ve telefon nöbeti'),
+              subtitle: const Text('Derste, etütte ve DYK\'da seçtiğin uygulamaları kapatır; ödev bitene kadar telefonu bıraktırır'),
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () => context.push(AppRoutes.nobet),
             ),

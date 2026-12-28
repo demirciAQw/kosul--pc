@@ -126,9 +126,13 @@ const ardisikSinir = 3;
 /// Kontrol mesajı ile öbür koç bildirimleri arasında en az bu kadar boşluk olur.
 const kontrolArasi = Duration(minutes: 45);
 
-/// "Okuldan geldin" mesajı o günün okul ve DYK bildirimlerinin yerine geçer.
-bool ayniOlay(String gonderilen, String anahtar) =>
-    gonderilen == anahtar || (gonderilen.startsWith('donus:') && (anahtar == gonderilen.replaceFirst('donus:', 'okul:') || anahtar == gonderilen.replaceFirst('donus:', 'kurs:')));
+/// "Okuldan geldin" mesajı ile o günün okul ve DYK bildirimleri birbirinin yerine geçer: hangisi önce
+/// gittiyse öbürü gitmez.
+bool ayniOlay(String gonderilen, String anahtar) {
+  if (gonderilen == anahtar) return true;
+  bool yerine(String a, String b) => a.startsWith('donus:') && (b == a.replaceFirst('donus:', 'okul:') || b == a.replaceFirst('donus:', 'kurs:'));
+  return yerine(gonderilen, anahtar) || yerine(anahtar, gonderilen);
+}
 
 /// Sağlık verisinden türeyen şablonlar (10.4 ve öncesinin kayıtları): paylaşım kapalıyken Claude'a
 /// giden isteğe girmez.

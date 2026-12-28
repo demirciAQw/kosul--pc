@@ -158,10 +158,10 @@ class _EskiProgramKarti extends ConsumerWidget {
 }
 
 /// Ekle / düzenle penceresi. [kalem] verilirse düzenler ve silme düğmesi çıkar.
-Future<void> kalemDuzenle(BuildContext context, WidgetRef ref, {TakvimKalemi? kalem, int? gun}) async {
-  final baslik = TextEditingController(text: kalem?.baslik ?? '');
+Future<void> kalemDuzenle(BuildContext context, WidgetRef ref, {TakvimKalemi? kalem, int? gun, TakvimTuru? yeniTur, String yeniBaslik = ''}) async {
+  final baslik = TextEditingController(text: kalem?.baslik ?? yeniBaslik);
   final yer = TextEditingController(text: kalem?.yer ?? '');
-  var tur = kalem?.tur ?? TakvimTuru.ders;
+  var tur = kalem?.tur ?? yeniTur ?? TakvimTuru.ders;
   var gunler = kalem?.gunler ?? (gun == null ? haftaIci : gunMaskesi([gun]));
   var bas = TimeOfDay(hour: (kalem?.baslangicDk ?? 8 * 60) ~/ 60, minute: (kalem?.baslangicDk ?? 8 * 60) % 60);
   var bit = TimeOfDay(hour: (kalem?.bitisDk ?? 9 * 60) ~/ 60, minute: (kalem?.bitisDk ?? 9 * 60) % 60);

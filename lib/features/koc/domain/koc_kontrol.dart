@@ -16,7 +16,7 @@ import '../../takvim/domain/calisma_saatleri.dart';
 import '../../takvim/domain/takvim.dart';
 import '../../yapilacaklar/domain/yapilacak.dart';
 import 'koc_mesaj_ayarlari.dart';
-import 'koc_mesaj_kurallari.dart' show sessizMi;
+import 'koc_mesaj_kurallari.dart' show ayniOlay, sessizMi;
 import 'koc_sorular.dart' show calismaSorusu, listeMetni;
 
 /// Özel an yokken iki kontrol arası.
@@ -118,6 +118,7 @@ class KontrolGirdisi {
     this.etutSorulur = true,
     this.nobette = false,
     this.okulYazildi = false,
+    this.sorulan = const {},
   });
   final DateTime simdi;
   final KocMesajAyarlari ayar;
@@ -147,6 +148,9 @@ class KontrolGirdisi {
 
   /// Bugün okulda ne işlendiği zaten yazıldı.
   final bool okulYazildi;
+
+  /// Uygulama açıkken koçun zaten sorduğu olaylar.
+  final Set<String> sorulan;
 }
 
 String _enCok(TelefonKullanimi t) => t.uygulamalar.isEmpty ? '' : ', en çok ${t.uygulamalar.first.ad} (${sureYaz(t.uygulamalar.first.dk)})';
@@ -182,7 +186,7 @@ List<Bulgu> bulgular(KontrolGirdisi g) {
   }
 
   final biten = g.saatler.reversed.where((c) => !c.bit.isAfter(simdi)).firstOrNull;
-  if (g.etutSorulur && biten != null && biten.durum == PlanDurumu.planli && taze(biten.bit, calismaOmru) && !g.oturumlar.any((o) => o.$1.isBefore(biten.bit) && biten.bas.isBefore(o.$2))) {
+  if (g.etutSorulur && biten != null && biten.durum == PlanDurumu.planli && !g.sorulan.contains(calismaSorusu(biten).anahtar) && taze(biten.bit, calismaOmru) && !g.oturumlar.any((o) => o.$1.isBefore(biten.bit) && biten.bas.isBefore(o.$2))) {
     final ne = biten.ne.isEmpty ? '' : ' "${biten.ne}"';
     out.add(Bulgu(
       tur: BulguTuru.calisma,
@@ -238,7 +242,7 @@ DateTime? sonrakiKontrol({
   if (acele && !ayar.susuyor(simdi)) {
     final t = simdi.add(const Duration(minutes: 3));
     final gun = gunAnahtariYaz(simdi);
-    bool vakti(DateTime? an, Duration omur, String anahtar) => an != null && !t.isBefore(an) && t.difference(an) < omur && !yazilan.contains(anahtar);
+    bool vakti(DateTime? an, Duration omur, String anahtar) => an != null && !t.isBefore(an) && t.difference(an) < omur && !yazilan.any((y) => ayniOlay(y, anahtar));
     if (!kontrolSessiz(t, takvim, ayar) &&
         (vakti(donusAni(takvim, simdi, ayar), donusOmru, 'donus:$gun') || vakti(odevAni(simdi, ayar), odevAkisi, 'odev:$gun'))) {
       return t;

@@ -112,6 +112,7 @@ import android.os.Vibrator
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.provider.Telephony
 import android.telecom.TelecomManager
 import android.view.Gravity
 import android.widget.Button
@@ -130,8 +131,10 @@ object KocumNobet {
     /// 10.7.0'ın kendi titreşen kanalı: ayarı değiştirilemediği için yenisi açıldı.
     const val ESKI_KANAL = "kocum_nobet"
     const val KANAL_SESSIZ = "kocum_nobet_sessiz"
+    const val KANAL_ODAK = "kocum_odak"
     const val NO_SERVIS = 5651
     const val NO_UYARI = 5652
+    const val NO_ODAK = 5653
     const val VAKIT = "kocum.nobet.VAKIT"
     const val ARA = "kocum.nobet.ARA"
     const val BUGUN = "kocum.nobet.BUGUN"
@@ -257,6 +260,18 @@ object KocumNobet {
         }
         return out
     }
+
+    /// Odak modunda hiç kapatılmayanlar: hep serbest olanlar, mesaj uygulaması ve WhatsApp.
+    fun kapatilamaz(c: Context): HashSet<String> {
+        val out = hepSerbest(c)
+        out.add("com.whatsapp")
+        out.add("com.whatsapp.w4b")
+        try {
+            Telephony.Sms.getDefaultSmsPackage(c)?.let { out.add(it) }
+        } catch (t: Throwable) {
+        }
+        return out
+    }
 }
 
 /// Alarm niteliğinde titreşim: sessizde ve pil tasarrufunda da çalışır.
@@ -351,6 +366,9 @@ class KocumNobetServisi : Service() {
     private var cikarilan = 0L
     private var cikarilanPaket: String? = null
 
+    /// Kapatılan son açılışın anı: kayıtta yeniden okunan aynı olay atlanır.
+    private var islenen = 0L
+
     /// Öndeki uygulamanın öne geldiği an.
     private var ondeZaman = 0L
     private var flasId: String? = null
@@ -420,7 +438,7 @@ class KocumNobetServisi : Service() {
         val l = KocumNobet.ayar(this).optJSONArray("izinli")
         if (l != null) for (i in 0 until l.length()) serbest.add(l.optString(i))
         engelli = HashSet()
-        val hep = KocumNobet.hepSerbest(this)
+        val hep = KocumNobet.kapatilamaz(this)
         val e = KocumNobet.ayar(this).optJSONArray("engelli")
         if (e != null) for (i in 0 until e.length()) e.optString(i).let { if (!hep.contains(it)) engelli.add(it) }
         basla()
@@ -445,6 +463,11 @@ class KocumNobetServisi : Service() {
             val s = NotificationChannel(KocumNobet.KANAL_SESSIZ, "Telefon nöbeti", NotificationManager.IMPORTANCE_LOW)
             s.description = "Nöbet sürerken duran sessiz bildirim"
             m.createNotificationChannel(s)
+            val o = NotificationChannel(KocumNobet.KANAL_ODAK, "Odak modu", NotificationManager.IMPORTANCE_LOW)
+            o.description = "Kapatılan uygulamayı sessizce söyler"
+            o.setSound(null, null)
+            o.enableVibration(false)
+            m.createNotificationChannel(o)
         }
         return m
     }
@@ -499,7 +522,7 @@ class KocumNobetServisi : Service() {
         while (olaylar.hasNextEvent()) {
             olaylar.getNextEvent(e)
             // 1: ön plana geldi. Uyarı sayfası Koçum'un paketindedir; altındaki uygulama değişmiş sayılmaz.
-            if (e.eventType == 1 && !(e.packageName == packageName && (e.className ?: "").endsWith("KocumNobetEkrani"))) {
+            if (e.eventType == 1 && e.timeStamp > islenen && !(e.packageName == packageName && (e.className ?: "").endsWith("KocumNobetEkrani"))) {
                 onde = e.packageName
                 ondeZaman = e.timeStamp
                 cikarilanPaket = null
@@ -520,6 +543,10 @@ class KocumNobetServisi : Service() {
     private fun cikar(p: JSONObject): Boolean {
         val simdi = System.currentTimeMillis()
         if (!ekranKullaniliyor() || !KocumNobet.kullanimIzni(this) || !KocumNobet.ustteIzni(this)) return false
+        // Görüşme (WhatsApp ve benzeri de) ve çalan alarm bölünmez.
+        if ((getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode != AudioManager.MODE_NORMAL) return false
+        if (KocumAlarmServisi.canli != null) return false
+        if (KocumNobetEkrani.gorunur && KocumNobetEkrani.engel) return true
         var paket = ondekiUygulama()
         // Üç saniyede ana ekran gelmediyse yeniden denenir.
         if (paket == null && simdi - cikarilan > 3000L) paket = cikarilanPaket
@@ -528,6 +555,7 @@ class KocumNobetServisi : Service() {
         cikarilanPaket = paket
         // Yeni bir açılış olayı gelene kadar aynı açılış yeniden işlenmez.
         onde = null
+        islenen = maxOf(islenen, ondeZaman)
         val ad = try {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(paket, 0)).toString()
         } catch (t: Throwable) {
@@ -546,6 +574,13 @@ class KocumNobetServisi : Service() {
             return false
         }
         android.util.Log.i("KocumNobet", "cikarildi " + paket + " ms=" + (System.currentTimeMillis() - ondeZaman))
+        val b = kurucu(KocumNobet.KANAL_ODAK)
+            .setContentTitle(ad + " şimdi kapalı")
+            .setContentText(p.optString("baslik") + ": " + p.optString("metin"))
+            .setContentIntent(ac())
+            .setAutoCancel(true)
+        dugmeler(b)
+        kanallar().notify(KocumNobet.NO_ODAK, b.build())
         return true
     }
 
@@ -666,6 +701,7 @@ class KocumNobetServisi : Service() {
         el.removeCallbacksAndMessages(null)
         sus()
         KocumNobetEkrani.canli?.finish()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(KocumNobet.NO_ODAK)
         @Suppress("DEPRECATION")
         stopForeground(true)
         stopSelf()
@@ -688,6 +724,10 @@ class KocumNobetEkrani : Activity() {
 
         @Volatile
         var gorunur = false
+
+        /// Görünen sayfa odak modunun mu (nöbet uyarısı değil).
+        @Volatile
+        var engel = false
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -738,6 +778,7 @@ class KocumNobetEkrani : Activity() {
         l.setBackgroundColor(Color.rgb(11, 18, 32))
         l.setPadding(64, 64, 64, 64)
         val engel = i.getStringExtra("engel")
+        KocumNobetEkrani.engel = engel != null
         l.addView(yazi(if (engel == null) "Telefonu bırak" else engel + " şimdi kapalı", 32f, Color.WHITE))
         l.addView(yazi((i.getStringExtra("baslik") ?: "") + ": " + (i.getStringExtra("metin") ?: ""), 20f, Color.rgb(200, 210, 230)))
         if (engel == null) l.addView(yazi("Ekranı kapatınca susar.", 16f, Color.rgb(160, 172, 196)))
@@ -772,6 +813,9 @@ class KocumNobetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, SensorE
     private var toplam = 0f
     private var titriyor = false
 
+    /// Ele basılı tutuluyor (Dart söyler).
+    private var basili = false
+
     override fun onAttachedToEngine(b: FlutterPlugin.FlutterPluginBinding) {
         ctx = b.applicationContext
         channel = MethodChannel(b.binaryMessenger, "kocum/nobet").also { it.setMethodCallHandler(this) }
@@ -789,6 +833,7 @@ class KocumNobetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, SensorE
     private fun birak(oldu: Boolean) {
         val c = ctx
         if (c != null) sensorler(c).unregisterListener(this)
+        basili = false
         titresimAyarla(false)
         toplam = 0f
         ilkOrnek = true
@@ -827,7 +872,7 @@ class KocumNobetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, SensorE
         if (Math.abs(en) >= 0.7f) sonHareket = simdi
         val sallaniyor = simdi - sonHareket < 350L
         toplam = if (sallaniyor) toplam + gecen else maxOf(0f, toplam - gecen * 0.5f)
-        titresimAyarla(sallaniyor)
+        titresimAyarla(sallaniyor || basili)
         val oran = minOf(1f, toplam / 1500f)
         if (simdi - sonHaber >= 30L) {
             sonHaber = simdi
@@ -879,10 +924,12 @@ class KocumNobetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, SensorE
                 // Sallayamayan ele basılı tutar: titreşim aynı, süreyi Dart sayar.
                 "titret" -> {
                     if (call.argument<Boolean>("son") == true) {
+                        basili = false
                         titresimAyarla(false)
                         KocumTitresim.ver(c, KocumTitresim.SON, false)
                     } else {
-                        titresimAyarla(call.argument<Boolean>("acik") == true)
+                        basili = call.argument<Boolean>("acik") == true
+                        titresimAyarla(basili)
                     }
                     result.success(null)
                 }
