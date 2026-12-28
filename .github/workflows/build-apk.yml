@@ -91,6 +91,21 @@ jobs:
             done
           done
 
+      # Sirlar varsa iki APK de sabit anahtarla imzalanmis olmali (hata ayiklama anahtariyla degil).
+      # Yazilan sertifika parmak izi gizli degildir; APK'nin icinde de durur.
+      - name: Imzayi denetle
+        env:
+          SABIT: ${{ secrets.KEYSTORE_BASE64 != '' && secrets.KEYSTORE_PASSWORD != '' }}
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          for apk in "$RUNNER_TEMP/kocum.apk" build/app/outputs/flutter-apk/app-release.apk; do
+            imza="$("$APKSIGNER" verify --print-certs "$apk")"
+            echo "$imza" | grep -iE "certificate (DN|SHA-256 digest)"
+            if [ "$SABIT" = true ] && echo "$imza" | grep -q "Android Debug"; then
+              echo "::error::$apk sabit anahtarla imzalanmamis"; exit 1
+            fi
+          done
+
       - uses: actions/upload-artifact@v4
         with:
           name: kocum-apk
