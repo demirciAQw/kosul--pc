@@ -10,6 +10,7 @@ android/
 # İmza anahtarı ve şifreleri ASLA depoya girmez (depo herkese açık)
 *.jks
 *.keystore
+*.p12
 key.properties
 imza.env
 imza_bilgileri.txt
