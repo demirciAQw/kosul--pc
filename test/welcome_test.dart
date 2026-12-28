@@ -67,6 +67,7 @@ void main() {
     }
     expect(find.text('Geç'), findsNothing);
     expect(find.text('El sıkışmak için telefonu salla.'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('el-sikisma-dokun')));
     await tester.tap(find.byKey(const Key('el-sikisma-dokun')));
     await tester.pump();
     expect(find.text('Anlaştık.'), findsOneWidget);
@@ -108,6 +109,7 @@ void main() {
     await _settle(tester);
     expect(find.text('Koçunla anlaş'), findsOneWidget);
     expect(find.text('Koçum\'a hoş geldin'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('anlasma-hayir')));
     await tester.tap(find.byKey(const Key('anlasma-hayir')));
     await _settle(tester);
     expect(find.text('ANA UYGULAMA'), findsOneWidget);
