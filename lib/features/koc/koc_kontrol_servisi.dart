@@ -141,7 +141,7 @@ Future<KontrolGirdisi> _girdi(Ref ref, DateTime simdi, KocMesajAyarlari ayar) as
       yapilacaklar: yapilacaklar,
       simdi: simdi,
       gunSayisi: 1,
-    ).any((p) => !p.bas.isAfter(simdi) && p.bit.isAfter(simdi)),
+    ).any((p) => p.uyar && !p.bas.isAfter(simdi) && p.bit.isAfter(simdi)),
     okulYazildi: (await gunKayitlari(ref.read(appDatabaseProvider), gun)).okul,
   );
 }

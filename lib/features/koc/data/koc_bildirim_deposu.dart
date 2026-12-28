@@ -101,7 +101,7 @@ class KocBildirimDeposu {
 
   /// Planlama sırasında yeniden kullanılacak sıradaki bildirim numarası için son kullanılan.
   Future<int?> sonNo() async {
-    final r = await _db.customSelect('SELECT bildirim_no AS n FROM koc_bildirimler WHERE sablon != 'kontrol' ORDER BY rowid DESC LIMIT 1').getSingleOrNull();
+    final r = await _db.customSelect("SELECT bildirim_no AS n FROM koc_bildirimler WHERE sablon != 'kontrol' ORDER BY rowid DESC LIMIT 1").getSingleOrNull();
     return r?.read<int>('n');
   }
 

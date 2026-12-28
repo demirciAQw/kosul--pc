@@ -36,11 +36,11 @@ class NobetServisi {
 
   Future<void> kur(List<NobetPenceresi> l, NobetAyari a) => _cagir<void>('kur', {
         'liste': jsonEncode([for (final p in l) p.toJson()]),
-        'ayar': jsonEncode({'flas': a.flas, 'izinli': a.izinli.keys.toList()}),
+        'ayar': jsonEncode({'flas': a.flas, 'titresim': a.titresim, 'izinli': a.izinli.keys.toList(), 'engelli': a.engelli.keys.toList()}),
       });
 
   /// Uyarıyı 20 saniye gösterir.
-  Future<void> dene(NobetAyari a) => _cagir<void>('dene', {'ayar': jsonEncode({'flas': a.flas, 'izinli': const <String>[]})});
+  Future<void> dene(NobetAyari a) => _cagir<void>('dene', {'ayar': jsonEncode({'flas': a.flas, 'titresim': a.titresim, 'izinli': const <String>[]})});
 
   /// Verilmiş arayı kaldırır.
   Future<void> araBitir() => _cagir<void>('araBitir');
@@ -57,7 +57,27 @@ class NobetServisi {
 
   Future<void> ustteIzniAc() => _cagir<void>('ustteAc');
 
-  /// Telefon sallanınca bir kez tamamlanır. Sensör yoksa null döner. [iptal] dinlemeyi bırakır.
-  Future<bool?> sallamaBekle() => _cagir<bool>('salla');
-  Future<void> sallamaBirak() => _cagir<void>('sallaBirak');
+  /// Toplam bir buçuk saniye sallanınca true ile tamamlanır; sensör yoksa null, bırakılınca false.
+  /// [hareket]: sallanırken elin o anki ivmesi (g, işaretli) ve ilerleme (0–1).
+  Future<bool?> sallamaBekle({void Function(double g, double oran)? hareket}) {
+    _ch.setMethodCallHandler(hareket == null
+        ? null
+        : (c) async {
+            if (c.method != 'hareket' || c.arguments is! Map) return;
+            final m = c.arguments as Map;
+            hareket((m['g'] as num?)?.toDouble() ?? 0, (m['oran'] as num?)?.toDouble() ?? 0);
+          });
+    return _cagir<bool>('salla');
+  }
+
+  Future<void> sallamaBirak() {
+    _ch.setMethodCallHandler(null);
+    return _cagir<void>('sallaBirak');
+  }
+
+  /// Ele basılı tutulurken titreşim; [son]: anlaşınca tek güçlü titreşim.
+  Future<void> titret({bool acik = false, bool son = false}) => _cagir<void>('titret', {'acik': acik, 'son': son});
+
+  /// `yok` | `kapali` | `acik`; bilinmiyorsa null.
+  Future<String?> titresimDurumu() => _cagir<String>('titresim');
 }

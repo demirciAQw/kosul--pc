@@ -58,6 +58,25 @@ void main() {
     expect(_p(takvim: const [_okul, etut], isler: [_odev('a', _s(1, 0))]), [(_s(0, 16), _s(0, 19)), (_s(0, 19), _s(0, 20)), (_s(0, 20), _s(0, 23, 30))]);
   });
 
+  test('uygulama engeli: nöbet kapalıyken de çalışma saatinde; okul dersi yalnız istenirse ve uyarısız', () {
+    const etut = TakvimKalemi(id: 'e', tur: TakvimTuru.etut, baslik: 'Etüt 1', gunler: 127, baslangicDk: 19 * 60, bitisDk: 20 * 60);
+    List<NobetPenceresi> p(NobetAyari a, {List<Yapilacak> isler = const [], List<OturumPlani> planlar = const []}) =>
+        nobetPencereleri(ayar: a, mesaj: const KocMesajAyarlari(), takvim: const [_okul, etut], planlar: planlar, yapilacaklar: isler, simdi: _s(0, 6), gunSayisi: 1);
+    const secili = NobetAyari(engelli: {'com.instagram.android': 'Instagram'});
+    var l = p(secili);
+    expect([for (final x in l) (x.bas, x.uyar, x.engel)], [(_s(0, 19), false, true)]);
+    l = p(secili.copyWith(engelDers: true));
+    expect([for (final x in l) (x.bas, x.bit, x.uyar, x.engel)], [(_s(0, 8, 30), _s(0, 15), false, true), (_s(0, 19), _s(0, 20), false, true)]);
+    // Nöbet açıkken aynı pencere hem uyarır hem engeller; ödev penceresi engellemez.
+    l = p(secili.copyWith(acik: true), isler: [_odev('a', _s(1, 0))]);
+    expect([for (final x in l) (x.bas, x.uyar, x.engel)], [(_s(0, 16), true, false), (_s(0, 19), true, true), (_s(0, 20), true, false)]);
+    // "Tamamladım" denince engel de kalkar; seçim boşsa engel yok.
+    expect(p(secili, planlar: const [OturumPlani(id: 'p', gun: '2026-11-30', baslangicDk: 1140, bitisDk: 1200, takvimId: 'e', durum: PlanDurumu.tamam)]), isEmpty);
+    expect(p(const NobetAyari(engelDers: true)), isEmpty);
+    final a = NobetAyari.coz(secili.copyWith(engelDers: true, titresim: false).toJson());
+    expect((a.engelli, a.engelDers, a.titresim, a.acik), ({'com.instagram.android': 'Instagram'}, true, false, false));
+  });
+
   test('susturma, uyku ve gece: nöbet yok', () {
     expect(_p(isler: [_odev('a', _s(1, 0))], mesaj: KocMesajAyarlari(susBitis: _s(3, 0))), isEmpty);
     const gece = TakvimKalemi(id: 'e', tur: TakvimTuru.etut, baslik: 'Gece', gunler: 127, baslangicDk: 23 * 60, bitisDk: 60);

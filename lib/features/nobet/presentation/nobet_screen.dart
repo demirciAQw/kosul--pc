@@ -37,19 +37,23 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(s)));
 
-  /// Son günlerde kullanılan uygulamalardan serbest olanlar seçilir.
-  Future<void> _uygulamaSec(NobetAyari a) async {
+  /// Son günlerde kullanılan uygulamalardan seçilir; vazgeçilirse null. Bir uygulama hem serbest hem
+  /// engelli olamaz ([cikar]).
+  Future<Map<String, String>?> _uygulamaSec(String baslik, Map<String, String> eski, {Set<String> cikar = const {}}) async {
     final simdi = ref.read(clockProvider)();
     final l = await ref.read(ekranSuresiKaynagiProvider).kullanim(simdi.subtract(const Duration(days: 6)), simdi);
-    if (!mounted) return;
-    if (l == null) return _soyle('Uygulama listesi için önce "Kullanım erişimi" iznini ver.');
-    final adlar = {...a.izinli, for (final UygulamaSuresi u in l) if (u.paket != null) u.paket!: u.ad};
-    final secili = {...a.izinli.keys};
+    if (!mounted) return null;
+    if (l == null) {
+      _soyle('Uygulama listesi için önce "Kullanım erişimi" iznini ver.');
+      return null;
+    }
+    final adlar = {...eski, for (final UygulamaSuresi u in l) if (u.paket != null && !cikar.contains(u.paket)) u.paket!: u.ad};
+    final secili = {...eski.keys};
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setS) => AlertDialog(
-          title: const Text('Nöbette serbest uygulamalar'),
+          title: Text(baslik),
           content: SizedBox(
             width: double.maxFinite,
             child: ListView(shrinkWrap: true, children: [
@@ -69,7 +73,7 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
         ),
       ),
     );
-    if (ok == true) await ref.read(nobetAyariProvider.notifier).guncelle(a.copyWith(izinli: {for (final p in secili) p: adlar[p]!}));
+    return ok == true ? {for (final p in secili) p: adlar[p]!} : null;
   }
 
   @override
@@ -89,7 +93,7 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Telefon nöbeti')),
       body: ListView(key: const Key('nobet-ekrani'), padding: EdgeInsets.fromLTRB(16, 4, 16, 32 + altBosluk(context)), children: [
-        Text('Sen telefonu bırakana kadar titreşimli bildirim ve flaşla uyarır. Ekranı kapatınca ya da Koçum\'u açınca susar. Uygulama kapalıyken de çalışır, token harcamaz.', style: soluk),
+        Text('Sen telefonu bırakana kadar sürekli titreşim, bildirim ve flaşla uyarır. Ekranı kapatınca ya da Koçum\'u açınca susar. Uygulama kapalıyken de çalışır, token harcamaz.', style: soluk),
         const SizedBox(height: 8),
         Card(
           child: Column(children: [
@@ -106,13 +110,39 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
               value: a.odev,
               onChanged: a.acik ? (v) => yaz(a.copyWith(odev: v)) : null,
             ),
+            SwitchListTile(title: const Text('Sürekli titresin'), subtitle: const Text('Telefonu bırakana kadar; sessizde ve pil tasarrufunda da'), value: a.titresim, onChanged: a.acik ? (v) => yaz(a.copyWith(titresim: v)) : null),
             SwitchListTile(title: const Text('Flaş yanıp sönsün'), subtitle: const Text('Saniyede bir'), value: a.flas, onChanged: a.acik ? (v) => yaz(a.copyWith(flas: v)) : null),
             ListTile(
               key: const Key('nobet-uygulamalar'),
               title: const Text('Serbest uygulamalar'),
               subtitle: Text(a.izinli.isEmpty ? 'Koçum, telefon, saat ve kamera hep serbest' : 'Koçum, telefon, saat, kamera ve ${a.izinli.values.join(', ')}'),
               trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => _uygulamaSec(a),
+              onTap: () async {
+                final s = await _uygulamaSec('Nöbette serbest uygulamalar', a.izinli, cikar: a.engelli.keys.toSet());
+                if (s != null) await yaz(a.copyWith(izinli: s));
+              },
+            ),
+          ]),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(children: [
+            ListTile(
+              key: const Key('nobet-engelli'),
+              title: const Text('Çalışma saatinde kapalı uygulamalar'),
+              subtitle: Text(a.engelli.isEmpty ? 'Seçtiğin uygulamayı açınca Koçum seni her seferinde ana ekrana çıkarır. Şimdi seçili uygulama yok' : a.engelli.values.join(', ')),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () async {
+                final s = await _uygulamaSec('Çalışma saatinde kapalı uygulamalar', a.engelli, cikar: a.izinli.keys.toSet());
+                if (s != null) await yaz(a.copyWith(engelli: s));
+              },
+            ),
+            SwitchListTile(
+              key: const Key('nobet-engel-ders'),
+              title: const Text('Okuldaki ders saatlerinde de'),
+              subtitle: const Text('Takvimdeki dersler. Orada titreşim ve flaş olmaz, yalnız uygulamadan çıkarır'),
+              value: a.engelDers,
+              onChanged: a.engelli.isEmpty ? null : (v) => yaz(a.copyWith(engelDers: v)),
             ),
           ]),
         ),
@@ -140,8 +170,8 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
         if (d != null)
           Card(
             child: Column(children: [
-              izin('nobet-izin-kullanim', 'Kullanım erişimi', 'Hangi uygulamada olduğunu görmek için. Yoksa flaş ve tam sayfa çalışmaz, yalnız bildirim gelir.', d.kullanim, () => ref.read(ekranSuresiKaynagiProvider).izinAc()),
-              izin('nobet-izin-ustte', 'Diğer uygulamaların üzerinde göster', 'Tam sayfa uyarı için.', d.ustte, () => ref.read(nobetServisiProvider).ustteIzniAc()),
+              izin('nobet-izin-kullanim', 'Kullanım erişimi', 'Hangi uygulamada olduğunu görmek için. Yoksa flaş, tam sayfa ve uygulama kapatma çalışmaz.', d.kullanim, () => ref.read(ekranSuresiKaynagiProvider).izinAc()),
+              izin('nobet-izin-ustte', 'Diğer uygulamaların üzerinde göster', 'Tam sayfa uyarı ve uygulamadan çıkarmak için.', d.ustte, () => ref.read(nobetServisiProvider).ustteIzniAc()),
             ]),
           ),
         const SizedBox(height: 8),

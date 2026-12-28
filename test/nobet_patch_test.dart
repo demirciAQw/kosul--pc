@@ -29,6 +29,13 @@ void main() {
     expect(k, contains('AudioManager.MODE_NORMAL) return false'));
     expect(k, contains('KocumAlarmServisi.canli != null) return false'));
     expect(k, contains('Intent.ACTION_DIAL'));
+    // Titreşim alarm niteliğinde ve kesintisiz; bildirim kanalı ayrıca titremez.
+    expect(k, contains('VibrationAttributes.USAGE_ALARM'));
+    expect(k, contains('KocumTitresim.ver(this, KocumTitresim.SUREKLI, true)'));
+    expect(k, contains('k.enableVibration(false)'));
+    // Engellenemeyenler (telefon, ayarlar, saat…) listeden düşer; erişilebilirlik izni istenmez.
+    expect(k, contains('if (!hep.contains(it)) engelli.add(it)'));
+    expect(k.contains('AccessibilityService'), isFalse);
     // İnternet yok, yapay zekâ yok.
     expect(k.contains('http'), isFalse);
   });

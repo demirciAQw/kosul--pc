@@ -1,8 +1,11 @@
 /// Telefon nöbeti ve el sıkışma için Android yaması.
 ///
+/// Pencere türleri: `calisma`, `odev`, `ders`. `uyar` penceresinde uyarır; `engel` penceresinde öğrencinin
+/// seçtiği uygulamalar ([KocumNobetServisi] `cikar`) her açılışta kapatılıp ana ekrana dönülür.
+///
 /// Nöbet: Dart pencereleri verir ([kanal] `kocum/nobet`, `kur`); liste cihazda saklanır. Pencere
 /// başlayınca tam zamanlı alarm sessiz bir ön plan servisi başlatır. Servis yalnız ekran açık ve kilit
-/// kalkıkken bakar: serbest olmayan bir uygulama öndeyse 15 saniyede bir titreşimli bildirim, saniyede
+/// kalkıkken bakar: serbest olmayan bir uygulama öndeyse kesintisiz titreşim, 15 saniyede bir bildirim, saniyede
 /// bir yanan flaş ve (izin verildiyse) tam sayfa uyarı. Telefon bırakılınca, Koçum ya da serbest bir
 /// uygulama açılınca, görüşmede ve alarm çalarken susar. "10 dakika ara" ve "Bugünlük kapat" her
 /// uyarıda vardır. Ağ ve yapay zekâ yok.
@@ -11,7 +14,11 @@
 /// liste yeniden kurulur. Hangi uygulamanın açık olduğu kullanım erişimi iznine bağlıdır; izin yoksa
 /// flaş ve tam sayfa çalışmaz, yalnız bildirim gelir.
 ///
-/// El sıkışma: ivmeölçer bir buçuk saniyede üç sert hareket görünce `salla` çağrısı true döner.
+/// El sıkışma: `salla` ivmeölçeri dinler. Sallandığı sürece telefon titrer ve her hareket Dart'a gider
+/// (`hareket`: çizim onunla sallanır); toplam bir buçuk saniye sallanınca güçlü bir son titreşimle true döner.
+///
+/// Titreşimler ALARM niteliğiyle verilir ([KocumTitresim]): Android pil tasarrufunda dokunma ve bildirim
+/// titreşimlerini keser. Telefonun titreşimi ayardan kapatılmışsa hiçbiri çalışmaz (`titresim` bunu söyler).
 ///
 /// Flaş saniyede birden hızlı yanıp sönmez (ışığa duyarlılık). Fonksiyonlar saf ve idempotenttir;
 /// test/nobet_patch_test.dart ile denenir. _patchAlarm'dan SONRA (KocumAlarmlar'ı kullanır).
@@ -89,6 +96,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.hardware.camera2.CameraManager
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -98,6 +106,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.provider.AlarmClock
@@ -116,7 +125,10 @@ import org.json.JSONObject
 
 /// Koçum: telefon nöbeti (tool/nobet_patch.dart).
 object KocumNobet {
-    const val KANAL = "kocum_nobet"
+    const val KANAL = "kocum_nobet_2"
+
+    /// 10.7.0'ın kendi titreşen kanalı: ayarı değiştirilemediği için yenisi açıldı.
+    const val ESKI_KANAL = "kocum_nobet"
     const val KANAL_SESSIZ = "kocum_nobet_sessiz"
     const val NO_SERVIS = 5651
     const val NO_UYARI = 5652
@@ -247,6 +259,50 @@ object KocumNobet {
     }
 }
 
+/// Alarm niteliğinde titreşim: sessizde ve pil tasarrufunda da çalışır.
+object KocumTitresim {
+    /// Kısa boşluklu kesintisiz titreşim; [dur] diyene kadar sürer.
+    val SUREKLI = longArrayOf(0, 900, 100)
+    val SON = longArrayOf(0, 120, 90, 420)
+
+    private fun v(c: Context): Vibrator {
+        @Suppress("DEPRECATION")
+        return c.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+    }
+
+    fun ver(c: Context, desen: LongArray, surekli: Boolean) {
+        try {
+            val t = v(c)
+            if (!t.hasVibrator()) return
+            val tekrar = if (surekli) 0 else -1
+            if (Build.VERSION.SDK_INT >= 33) {
+                t.vibrate(VibrationEffect.createWaveform(desen, tekrar), VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+                return
+            }
+            val nitelik = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            @Suppress("DEPRECATION")
+            if (Build.VERSION.SDK_INT >= 26) t.vibrate(VibrationEffect.createWaveform(desen, tekrar), nitelik) else t.vibrate(desen, tekrar, nitelik)
+        } catch (t: Throwable) {
+        }
+    }
+
+    fun dur(c: Context) {
+        try {
+            v(c).cancel()
+        } catch (t: Throwable) {
+        }
+    }
+
+    /// "yok": telefonda titreşim motoru yok. "kapali": telefonun ayarından kapatılmış (Android 13+ söyler).
+    fun durum(c: Context): String = try {
+        if (!v(c).hasVibrator()) "yok"
+        else if (Build.VERSION.SDK_INT >= 33 && Settings.System.getInt(c.contentResolver, Settings.System.VIBRATE_ON, 1) == 0) "kapali"
+        else "acik"
+    } catch (t: Throwable) {
+        "acik"
+    }
+}
+
 class KocumNobetAlici : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         when (i.action) {
@@ -267,6 +323,9 @@ class KocumNobetServisi : Service() {
         @Volatile
         var canli: KocumNobetServisi? = null
         private const val BAK_MS = 2000L
+
+        /// Engelli uygulama hemen görülsün diye engel penceresinde daha sık bakılır.
+        private const val ENGEL_BAK_MS = 400L
         private const val BILDIRIM_MS = 15000L
         private const val SAYFA_MS = 60000L
 
@@ -285,6 +344,15 @@ class KocumNobetServisi : Service() {
     private var uyariyor = false
     private var yanik = false
     private var flasDonuyor = false
+    private var titriyor = false
+    private var engelli = HashSet<String>()
+
+    /// Çıkarma sürerken aynı açılış ikinci kez işlenmesin.
+    private var cikarilan = 0L
+    private var cikarilanPaket: String? = null
+
+    /// Öndeki uygulamanın öne geldiği an.
+    private var ondeZaman = 0L
     private var flasId: String? = null
     private var deneBitis = 0L
     private var deneAyar: JSONObject? = null
@@ -303,7 +371,7 @@ class KocumNobetServisi : Service() {
 
     private val bak: Runnable = object : Runnable {
         override fun run() {
-            if (tik()) el.postDelayed(this, BAK_MS)
+            if (tik()) el.postDelayed(this, if (engelVakti()) ENGEL_BAK_MS else BAK_MS)
         }
     }
 
@@ -351,6 +419,10 @@ class KocumNobetServisi : Service() {
         serbest = KocumNobet.hepSerbest(this)
         val l = KocumNobet.ayar(this).optJSONArray("izinli")
         if (l != null) for (i in 0 until l.length()) serbest.add(l.optString(i))
+        engelli = HashSet()
+        val hep = KocumNobet.hepSerbest(this)
+        val e = KocumNobet.ayar(this).optJSONArray("engelli")
+        if (e != null) for (i in 0 until e.length()) e.optString(i).let { if (!hep.contains(it)) engelli.add(it) }
         basla()
         return START_STICKY
     }
@@ -366,9 +438,10 @@ class KocumNobetServisi : Service() {
             val k = NotificationChannel(KocumNobet.KANAL, "Telefonu bırak uyarısı", NotificationManager.IMPORTANCE_HIGH)
             k.description = "Çalışma saatinde ve ödev bitene kadar"
             k.setSound(null, null)
-            k.enableVibration(true)
-            k.vibrationPattern = longArrayOf(0, 400, 200, 400)
+            // Titreşimi servis verir: uyarı sürdükçe kesilmez.
+            k.enableVibration(false)
             m.createNotificationChannel(k)
+            m.deleteNotificationChannel(KocumNobet.ESKI_KANAL)
             val s = NotificationChannel(KocumNobet.KANAL_SESSIZ, "Telefon nöbeti", NotificationManager.IMPORTANCE_LOW)
             s.description = "Nöbet sürerken duran sessiz bildirim"
             m.createNotificationChannel(s)
@@ -426,16 +499,58 @@ class KocumNobetServisi : Service() {
         while (olaylar.hasNextEvent()) {
             olaylar.getNextEvent(e)
             // 1: ön plana geldi. Uyarı sayfası Koçum'un paketindedir; altındaki uygulama değişmiş sayılmaz.
-            if (e.eventType == 1 && !(e.packageName == packageName && (e.className ?: "").endsWith("KocumNobetEkrani"))) onde = e.packageName
+            if (e.eventType == 1 && !(e.packageName == packageName && (e.className ?: "").endsWith("KocumNobetEkrani"))) {
+                onde = e.packageName
+                ondeZaman = e.timeStamp
+                cikarilanPaket = null
+            }
         }
         okunan = simdi
         return onde
     }
 
+    private fun ekranKullaniliyor(): Boolean {
+        if (!(getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive) return false
+        return !(getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+    }
+
+    private fun engelVakti(): Boolean = engelli.isNotEmpty() && KocumNobet.simdiki(this)?.optBoolean("engel") == true
+
+    /// Seçili uygulama öndeyse ana ekrana dönülür ve nedeni gösterilir. true: çıkarıldı.
+    private fun cikar(p: JSONObject): Boolean {
+        val simdi = System.currentTimeMillis()
+        if (!ekranKullaniliyor() || !KocumNobet.kullanimIzni(this) || !KocumNobet.ustteIzni(this)) return false
+        var paket = ondekiUygulama()
+        // Üç saniyede ana ekran gelmediyse yeniden denenir.
+        if (paket == null && simdi - cikarilan > 3000L) paket = cikarilanPaket
+        if (paket == null || !engelli.contains(paket)) return false
+        cikarilan = simdi
+        cikarilanPaket = paket
+        // Yeni bir açılış olayı gelene kadar aynı açılış yeniden işlenmez.
+        onde = null
+        val ad = try {
+            packageManager.getApplicationLabel(packageManager.getApplicationInfo(paket, 0)).toString()
+        } catch (t: Throwable) {
+            "Bu uygulama"
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(
+                Intent(this, KocumNobetEkrani::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+                    .putExtra("engel", ad)
+                    .putExtra("baslik", p.optString("baslik"))
+                    .putExtra("metin", p.optString("metin"))
+            )
+        } catch (t: Throwable) {
+            return false
+        }
+        android.util.Log.i("KocumNobet", "cikarildi " + paket + " ms=" + (System.currentTimeMillis() - ondeZaman))
+        return true
+    }
+
     private fun kaciyor(): Boolean {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        if (!pm.isInteractive) return false
-        if ((getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked) return false
+        if (!ekranKullaniliyor()) return false
         if ((getSystemService(Context.AUDIO_SERVICE) as AudioManager).mode != AudioManager.MODE_NORMAL) return false
         if (KocumAlarmServisi.canli != null) return false
         if (kocumOnde()) return false
@@ -462,7 +577,12 @@ class KocumNobetServisi : Service() {
             bitir()
             return false
         }
-        if (simdi < KocumNobet.araBitis(this) || !kaciyor()) {
+        val arada = simdi < KocumNobet.araBitis(this)
+        if (!arada && p.optBoolean("engel") && engelli.isNotEmpty() && cikar(p)) {
+            sus()
+            return true
+        }
+        if (arada || !p.optBoolean("uyar", true) || !kaciyor()) {
             sus()
             return true
         }
@@ -480,6 +600,10 @@ class KocumNobetServisi : Service() {
 
     private fun uyar(p: JSONObject, ayar: JSONObject) {
         uyariyor = true
+        if (ayar.optBoolean("titresim", true) && !titriyor && (bildirimGorunur() || KocumNobet.ustteIzni(this))) {
+            titriyor = true
+            KocumTitresim.ver(this, KocumTitresim.SUREKLI, true)
+        }
         val simdi = System.currentTimeMillis()
         val tam = simdi < deneBitis || KocumNobet.kullanimIzni(this)
         if (tam && ayar.optBoolean("flas", true) && !flasDonuyor && (bildirimGorunur() || KocumNobet.ustteIzni(this))) {
@@ -522,6 +646,8 @@ class KocumNobetServisi : Service() {
         if (!uyariyor) return
         uyariyor = false
         sonBildirim = 0L
+        if (titriyor) KocumTitresim.dur(this)
+        titriyor = false
         flasDonuyor = false
         el.removeCallbacks(flasDongu)
         val id = flasId
@@ -611,9 +737,10 @@ class KocumNobetEkrani : Activity() {
         l.gravity = Gravity.CENTER
         l.setBackgroundColor(Color.rgb(11, 18, 32))
         l.setPadding(64, 64, 64, 64)
-        l.addView(yazi("Telefonu bırak", 32f, Color.WHITE))
+        val engel = i.getStringExtra("engel")
+        l.addView(yazi(if (engel == null) "Telefonu bırak" else engel + " şimdi kapalı", 32f, Color.WHITE))
         l.addView(yazi((i.getStringExtra("baslik") ?: "") + ": " + (i.getStringExtra("metin") ?: ""), 20f, Color.rgb(200, 210, 230)))
-        l.addView(yazi("Ekranı kapatınca susar.", 16f, Color.rgb(160, 172, 196)))
+        if (engel == null) l.addView(yazi("Ekranı kapatınca susar.", 16f, Color.rgb(160, 172, 196)))
         val en = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         l.addView(dugme("Koçum'u aç") {
             packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it) }
@@ -635,7 +762,15 @@ class KocumNobetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, SensorE
     private var channel: MethodChannel? = null
     private var ctx: Context? = null
     private var bekleyen: MethodChannel.Result? = null
-    private val vuruslar = ArrayList<Long>()
+    /// Yer çekimi ve titreşim gürültüsü ayrılmış hareket (g).
+    private val cekim = FloatArray(3)
+    private val hareket = FloatArray(3)
+    private var ilkOrnek = true
+    private var sonOrnek = 0L
+    private var sonHareket = 0L
+    private var sonHaber = 0L
+    private var toplam = 0f
+    private var titriyor = false
 
     override fun onAttachedToEngine(b: FlutterPlugin.FlutterPluginBinding) {
         ctx = b.applicationContext
@@ -652,33 +787,55 @@ class KocumNobetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, SensorE
     private fun sensorler(c: Context) = c.getSystemService(Context.SENSOR_SERVICE) as SensorManager
 
     private fun birak(oldu: Boolean) {
-        ctx?.let { sensorler(it).unregisterListener(this) }
-        vuruslar.clear()
+        val c = ctx
+        if (c != null) sensorler(c).unregisterListener(this)
+        titresimAyarla(false)
+        toplam = 0f
+        ilkOrnek = true
         val r = bekleyen
         bekleyen = null
         r?.success(oldu)
     }
 
+    private fun titresimAyarla(acik: Boolean) {
+        val c = ctx ?: return
+        if (acik == titriyor) return
+        titriyor = acik
+        if (acik) KocumTitresim.ver(c, KocumTitresim.SUREKLI, true) else KocumTitresim.dur(c)
+    }
+
     override fun onAccuracyChanged(s: Sensor?, d: Int) {}
 
-    /// Üç sert hareket, 1,5 saniye içinde, aralarında en az 150 ms.
+    /// Sallandığı sürece titrer ve ilerler; durunca titreşim kesilir, ilerleme yavaşça geri gider.
     override fun onSensorChanged(e: SensorEvent) {
-        val x = e.values[0]
-        val y = e.values[1]
-        val z = e.values[2]
-        val g = Math.sqrt((x * x + y * y + z * z).toDouble()) / SensorManager.GRAVITY_EARTH
-        if (g < 2.0) return
         val simdi = System.currentTimeMillis()
-        if (vuruslar.isNotEmpty() && simdi - vuruslar.last() < 150) return
-        vuruslar.add(simdi)
-        vuruslar.removeAll { simdi - it > 1500 }
-        if (vuruslar.size < 3) return
-        val c = ctx
-        if (c != null && Build.VERSION.SDK_INT >= 26) {
-            @Suppress("DEPRECATION")
-            (c.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).vibrate(VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE))
+        for (n in 0..2) {
+            val v = e.values[n] / SensorManager.GRAVITY_EARTH
+            if (ilkOrnek) {
+                cekim[n] = v
+                hareket[n] = 0f
+            } else {
+                cekim[n] = cekim[n] * 0.9f + v * 0.1f
+                // Motorun kendi titreşimi (150 Hz ve üstü) ortalamada kaybolur, elin hareketi kalır.
+                hareket[n] = hareket[n] * 0.5f + (v - cekim[n]) * 0.5f
+            }
         }
+        val gecen = if (ilkOrnek) 0L else minOf(simdi - sonOrnek, 100L)
+        ilkOrnek = false
+        sonOrnek = simdi
+        val en = hareket.maxByOrNull { Math.abs(it) } ?: 0f
+        if (Math.abs(en) >= 0.7f) sonHareket = simdi
+        val sallaniyor = simdi - sonHareket < 350L
+        toplam = if (sallaniyor) toplam + gecen else maxOf(0f, toplam - gecen * 0.5f)
+        titresimAyarla(sallaniyor)
+        val oran = minOf(1f, toplam / 1500f)
+        if (simdi - sonHaber >= 30L) {
+            sonHaber = simdi
+            channel?.invokeMethod("hareket", mapOf("g" to en.toDouble(), "oran" to oran.toDouble()))
+        }
+        if (oran < 1f) return
         birak(true)
+        ctx?.let { KocumTitresim.ver(it, KocumTitresim.SON, false) }
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -719,6 +876,17 @@ class KocumNobetPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, SensorE
                         sensorler(c).registerListener(this, s, SensorManager.SENSOR_DELAY_GAME)
                     }
                 }
+                // Sallayamayan ele basılı tutar: titreşim aynı, süreyi Dart sayar.
+                "titret" -> {
+                    if (call.argument<Boolean>("son") == true) {
+                        titresimAyarla(false)
+                        KocumTitresim.ver(c, KocumTitresim.SON, false)
+                    } else {
+                        titresimAyarla(call.argument<Boolean>("acik") == true)
+                    }
+                    result.success(null)
+                }
+                "titresim" -> result.success(KocumTitresim.durum(c))
                 "sallaBirak" -> {
                     birak(false)
                     result.success(null)
