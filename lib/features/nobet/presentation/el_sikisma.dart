@@ -135,7 +135,7 @@ class IlkAnlasmaSayfasi extends ConsumerWidget {
     }
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(horizontal: 32),
+      padding: const EdgeInsets.fromLTRB(32, 28, 32, 16),
       child: Column(children: [
         Text('Koçunla anlaş', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w600)),
         const SizedBox(height: 16),

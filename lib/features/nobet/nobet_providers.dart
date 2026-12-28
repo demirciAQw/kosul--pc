@@ -76,6 +76,8 @@ class IlkAnlasmaNotifier extends AsyncNotifier<bool> {
 
   /// [kabul]: el sıkışıldı. Nöbet yalnız o zaman açılır.
   Future<void> cevapla(bool kabul) async {
+    // İlk okuma sürerken yazılan durumu ezmesin.
+    await future;
     state = const AsyncData(true);
     await ref.read(anlasmaDeposuProvider).ilkCevap(kabul);
     if (kabul) {

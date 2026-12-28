@@ -11,9 +11,9 @@ import 'package:kocum/features/nobet/nobet_providers.dart';
 import 'package:kocum/features/welcome/welcome_providers.dart';
 import 'package:kocum/features/welcome/welcome_screen.dart';
 
-Future<(AppDatabase, ProviderContainer)> _setup(WidgetTester tester) async {
+Future<(AppDatabase, ProviderContainer)> _setup(WidgetTester tester, {bool android = false}) async {
   final db = AppDatabase(NativeDatabase.memory());
-  final container = ProviderContainer(overrides: [appDatabaseProvider.overrideWithValue(db)]);
+  final container = ProviderContainer(overrides: [appDatabaseProvider.overrideWithValue(db), if (android) nobetAktifProvider.overrideWithValue(true)]);
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox());
     container.dispose();
@@ -30,7 +30,7 @@ Future<void> _settle(WidgetTester tester) async {
 
 void main() {
   testWidgets('ilk açılışta hoş geldin ekranı; Geç anlaşma sayfasına gider, cevaptan sonra bir daha çıkmaz', (tester) async {
-    final (db, c) = await _setup(tester);
+    final (db, c) = await _setup(tester, android: true);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: c,
       child: const MaterialApp(home: WelcomeGate(child: Text('ANA UYGULAMA'))),

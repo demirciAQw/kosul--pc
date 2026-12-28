@@ -64,6 +64,9 @@ def main(apk):
         sh('input keyevent KEYCODE_BACK')
     ac()
     resim('bugun-soru')
+    if bul('Koçunla anlaş', 1):
+        sonuc('anlaşma yeniden sorulmuyor', False)
+        return
     sonuc('koç açılışta uykuyu soruyor', bul('uyudun|uyku', 10) is not None, str([t[:80] for t, _ in ekran()][:12]))
     dokun('^Cevapla$')
     time.sleep(2)
@@ -208,7 +211,7 @@ if __name__ == '__main__':
     adb('wait-for-device')
     # Salı 17:30: programsız okul çıkışı 16:00 + 60 dk geçti.
     sh('settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0')
-    sh('settings put global hide_error_dialogs 1; settings put global auto_time 0; settings put system screen_off_timeout 600000; setprop persist.sys.timezone Europe/Istanbul; date 122917302026.00')
+    sh('settings put global hide_error_dialogs 1; settings put global auto_time 0; settings put system screen_off_timeout 600000; cmd alarm set-timezone Europe/Istanbul; setprop persist.sys.timezone Europe/Istanbul; date 122917302026.00')
     print('SAAT', sh('date'))
     main(sys.argv[1])
     print('SONUC: HATALAR', d.hatalar)
