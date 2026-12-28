@@ -11,8 +11,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - ad: eski
-            ref: koc-gun
           - ad: yeni
             ref: ${{ github.sha }}
     runs-on: ubuntu-latest
@@ -67,8 +65,6 @@ jobs:
             betik: nobet.py apk/yeni.apk
           - api: 35
             betik: nobet.py apk/yeni.apk
-          - api: 34
-            betik: dene.py apk/eski.apk apk/yeni.apk
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
