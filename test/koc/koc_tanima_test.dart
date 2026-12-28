@@ -123,8 +123,8 @@ void main() {
     });
 
     test('DYK kaydı okul listesine karışmaz, DYK ve etüt tablosunda görünür', () async {
-      await c('okulda_islenen_yaz', {'ders': 'Fizik', 'konu': 'Optik'});
-      await c('okulda_islenen_yaz', {'ders': 'Fizik', 'konu': 'Tork', 'dyk': true});
+      await c('okulda_islenen_yaz', {'tarih': '2026-12-01', 'ders': 'Fizik', 'konu': 'Optik'});
+      await c('okulda_islenen_yaz', {'tarih': '2026-12-01', 'ders': 'Fizik', 'konu': 'Tork', 'dyk': true});
       expect((await c('tablo_oku', {'tablo': 'okul'})).metin, allOf(contains('Optik'), isNot(contains('Tork'))));
       expect((await c('tablo_oku', {'tablo': 'dyk_etut'})).metin, allOf(contains('Tork'), isNot(contains('Optik'))));
       expect((await c('tablo_yaz', {'tablo': 'okul', 'gun': '2026-12-01', 'degerler': {'Ders': 'x'}})).hata, isTrue);
