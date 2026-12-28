@@ -3,7 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/drift.dart' show Variable;
+import 'package:drift/drift.dart' show Value, Variable;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,6 +22,7 @@ import 'package:kocum/features/koc/data/koc_soru_servisi.dart';
 import 'package:kocum/features/koc/domain/koc_kontrol.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_ayarlari.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_kurallari.dart';
+import 'package:kocum/features/koc/domain/koc_sorular.dart' show calismaSorusu;
 import 'package:kocum/features/koc/koc_bildirim_servisi.dart';
 import 'package:kocum/features/koc/koc_kontrol_koprusu.dart';
 import 'package:kocum/features/koc/koc_kontrol_servisi.dart';
@@ -29,6 +30,7 @@ import 'package:kocum/features/koc/koc_providers.dart';
 import 'package:kocum/features/takvim/data/takvim_deposu.dart';
 import 'package:kocum/features/takvim/domain/calisma_saatleri.dart';
 import 'package:kocum/features/takvim/domain/takvim.dart';
+import 'package:kocum/features/takvim/takvim_providers.dart';
 import 'package:kocum/features/yapilacaklar/data/yapilacak_deposu.dart';
 import 'package:kocum/features/yapilacaklar/domain/yapilacak.dart';
 
@@ -237,6 +239,7 @@ void main() {
       expect(s(_t(23)), DateTime(2026, 12, 1, 7));
       expect(s(_t(16, 5), acele: true), _t(16, 8));
       expect(s(_t(16, 5), acele: true, y: {'donus:2026-11-30'}), _t(16, 30));
+      expect(s(_t(16, 5), acele: true, y: {'okul:2026-11-30'}), _t(16, 30), reason: 'okul bildirimi gittiyse dönüş mesajı da gitmiş sayılır');
       expect(s(_t(12), acele: true), _t(16));
       expect(s(_t(8), a: ayar.copyWith(kontrol: false)), isNull);
       expect(s(_t(8), a: ayar.copyWith(susBitis: () => DateTime(2026, 12, 2, 8))), DateTime(2026, 12, 2, 16));
@@ -301,6 +304,26 @@ void main() {
       expect(k.claude.istekler.single.contains('SIRRIN'), isFalse);
       // ignore: avoid_print
       print('KONTROL-ISTEK: ${k.claude.istekler.single.length} harf\n$metin');
+    });
+
+    test('koçtan gizlenen Hakkımda satırı isteğe girmez', () async {
+      final k = await _kur();
+      final h = k.kap.read(kocHakkimdaDeposuProvider);
+      await h.ekle('ACIK-SATIR');
+      await k.kap.read(kocGizliDeposuProvider).ekle('koc_hakkimda', await h.ekle('GIZLI-SATIR'));
+      await k.kontrol(_t(16));
+      expect(k.claude.istekler.single, contains('ACIK-SATIR'));
+      expect(k.claude.istekler.single.contains('GIZLI-SATIR'), isFalse);
+    });
+
+    test('aynı olay iki kez sorulmaz: yedek okul bildirimi gittiyse ya da uygulamada sorulduysa', () async {
+      final k = await _kur(etut: true);
+      await k.kap.read(kocYenidenPlanlaProvider)(sor: false);
+      // Kontrol gecikti, 16:10'daki yedek bildirim gitti.
+      expect(await k.kontrol(_t(17)), isNot(contains('donus')));
+      await k.db.into(k.db.kocTakipler).insert(KocTakiplerCompanion.insert(
+          id: 't', soru: 'Etüt nasıldı?', sorulacak: _t(19, 31).millisecondsSinceEpoch ~/ 1000, createdAt: 0, durum: const Value('soruldu'), anahtar: Value(calismaSorusu(calismaSaatleri([(await k.kap.read(takvimDeposuProvider).hepsi()).firstWhere((x) => x.tur == TakvimTuru.etut)], const [], _t(0)).single).anahtar)));
+      expect(await k.kontrol(_t(19, 40)), isNot(contains('calisma')));
     });
 
     test('ağ yok, anahtar yok, token sınırı dolu: hazır metin gider, çökmez', () async {

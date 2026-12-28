@@ -221,6 +221,24 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
   güncelleme ezmez, Sıfırla siler; değişmediyse İngilizcesi gider. `kocTeknikKurallar` (kayıt, araç, zaman, veri, güvenlik) düzenlenmez.
   Davranış metninin Türkçesi ile İngilizcesi birlikte değişir. Yeni bir kural uygulamanın çalışmasını etkiliyorsa teknik bölüme yazılır.
 
+## Uygulama kapalıyken kontrol, odak modu, el sıkışma (v10.8, şema 35)
+
+- **Kontrol** (`koc_kontrol.dart` kurallar, `koc_kontrol_servisi.dart`, `koc_kontrol_girisi.dart`, `tool/kontrol_patch.dart`): sunucu yok. Yerel alarm vakti gelince
+  kısa bir iş ekransız Flutter motoruyla `kocKontrolGirisi`ni çalıştırır; ekran süresi, ödev ve çalışma saatini telefonun kendisi ölçer, TOKEN HARCAMAZ. Yalnız
+  söylenecek bir şey (`Bulgu`: donus, calisma, odev, telefon) varsa Claude'a TEK, araçsız, geçmişsiz istek gider (`kontrolIstemi`). Ağ, anahtar ya da token yoksa ve
+  son üç kontrol mesajı okunmadıysa hazır metin yazılır. İstek içeriğine sohbet geçmişi, uyku ve gizli kayıt eklenmez.
+- **Veritabanını iki motor açmaz.** Arayüz süreçteyse kontrolü o yapar (`kocum/kontrol`); arayüz açılırken süren kontrol `dur` ile bırakılır (`arayuzBasliyor`,
+  `main()`de veritabanından ÖNCE). Bekleyen geri yükleme varken kontrol çalışmaz.
+- **Vakitler:** okuldan eve varınca (`evVarisDk`), çalışma saatinin sonunda, akşam ödevi, arada yarım saatte bir. Okulda, uykuda, sessiz saatte ve nöbet uyarırken alarm da
+  mesaj da yok. Aynı olay için ne iki mesaj ne de iki bildirim gider: `ayniOlay`; hazır şablon bildirimler 10 dk arkada yedektir. Mesaj sınırları `kocMesajKarari`ndadır.
+- Android gecikmesi `adb logcat -s KocumKontrol`de okunur (`gecikme_sn`). Ağır pil kısıtlamasında iş gecikir; bir saatlik yedek alarm işten önce kurulur.
+- **Odak modu** (`nobetPencereleri` `engel`, `NobetAyari.odak`, açık gelir) nöbet servisindedir: takvimdeki ders, etüt ve DYK saatlerinde (her kalem kendi gününün saatiyle,
+  teneffüs boş) ve hafta sonu uyanmadan 12:00'ye kadar kendi açılır; seçilen uygulama öne gelince HER seferinde ana ekrana çıkarır. SESSİZDİR: ses, titreşim, flaş yok, bildirimi
+  `kocum_odak` (düşük önem); bu saatlerde nöbet de uyarmaz. Uygulama listesi boş gelir. Aramalar, mesaj, WhatsApp, ayarlar, saat ve Koçum kapatılamaz (`kapatilamaz`,
+  `odaktaHepAcik`); görüşme sürerken kimse çıkarılmaz. "10 dakika ara" ve "Bugünlük kapat" KALMALI. Erişilebilirlik izni KULLANILMAZ (ekrandaki her şeyi okuyabilir).
+- **Titreşim** `KocumTitresim`: alarm nitelikli dalga, `iptal` edilene kadar döner. Bildirim kanalının titreşimine güvenme: pil tasarrufunda susar. Kanal kimliği bu yüzden değişti.
+- **El sıkışma** `presentation/el_sikisma.dart`: elleri `CustomPainter` çizer (dış görsel yok), ivmeyi izler. Sallayamayan için basılı tutma ve "Dokunarak onayla" KALMALI.
+
 ## Koçun görevleri, tabloları, telefon nöbeti (v10.7, şema 35)
 
 - **Düzenli sorular:** koçun hazır görevleri kodda (`domain/koc_gorev.dart`), değişen ve eklenenler `koc_gorevler` satırında. Görevin saati yoktur, ANI vardır
@@ -292,7 +310,8 @@ yalnız "Hakkımda"dan bilir. v30 göçü eski etiketleri çevirir. Yayından ö
 
 ## Koç mesajları (v9.26, şema 25)
 
-Koçtan gelen yerel bildirimler: ŞABLONLA, yerelde üretilir; LLM çağrısı yok, veri Claude'a gitmez. Arka plan işi YOK.
+Koçtan gelen yerel bildirimler: ŞABLONLA, yerelde üretilir; LLM çağrısı yok, veri Claude'a gitmez.
+Koçun kendisinin yazdığı mesajlar ayrı iştir: v10.8 kontrolü.
 - Kurallar saf Dart: `features/koc/domain/koc_mesaj_kurallari.dart` (karar, `kocMesajPlani` 48 sa benzetim,
   `gecSaatBaglami`), ayarlar `koc_mesaj_ayarlari.dart` (`app_meta` `koc.mesaj`, CİHAZA ÖZEL; `app_meta` eşitlenmez).
   Sıra: kapalı → sus → sessiz saat (23:30–07:00) → o gecenin yatma mesajı gitti mi → günlük tavan min(3, sıklık+1) →

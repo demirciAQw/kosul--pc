@@ -8,9 +8,9 @@
 ///   sonra başlar, dersin olmadığı günde 12:00'de; yatma saatinde biter. Kutusu işaretlenince durur.
 /// - Ders, uyku, yemek ve sessiz saatlerde uyarmaz; koç susturulduysa da.
 ///
-/// Uygulama engeli ([NobetAyari.engelli]) nöbetten bağımsızdır: çalışma saatinde (istenirse okuldaki
-/// derslerde de) seçilen uygulama her açılışta kapatılıp ana ekrana dönülür. Okuldaki derste titreşim, flaş ve
-/// uyarı yoktur.
+/// Odak modu ([NobetAyari.odak]) nöbetten bağımsızdır: ders, etüt ve DYK saatlerinde (teneffüs boş) ve
+/// hafta sonu sabahı 12:00'ye kadar kendi açılır. Seçilen uygulama her açılışta kapatılır; ses, titreşim ve
+/// flaş yoktur, bildirimi sessizdir. Bu saatlerde nöbet de uyarmaz.
 library;
 
 import 'dart:convert';
@@ -21,7 +21,7 @@ import '../../takvim/domain/takvim.dart';
 import '../../yapilacaklar/domain/yapilacak.dart';
 
 class NobetAyari {
-  const NobetAyari({this.acik = false, this.calisma = true, this.odev = true, this.flas = true, this.titresim = true, this.izinli = const {}, this.engelli = const {}, this.engelDers = false});
+  const NobetAyari({this.acik = false, this.calisma = true, this.odev = true, this.flas = true, this.titresim = true, this.izinli = const {}, this.odak = true, this.engelli = const {}, this.haftaSonu = true, this.haftaSonuBas});
 
   /// Öğrenci el sıkışınca ya da Ayarlar'dan açınca çalışır.
   final bool acik;
@@ -35,24 +35,43 @@ class NobetAyari {
   /// Nöbette serbest uygulamalar: paket adı → görünen ad.
   final Map<String, String> izinli;
 
-  /// Çalışma saatinde açılmayan uygulamalar: paket adı → görünen ad. Boş: engel yok.
+  /// Odak modu saatinde kendi açılır.
+  final bool odak;
+
+  /// Odak modunda kapatılan uygulamalar: paket adı → görünen ad. Boşsa kapatılan bir şey yok.
   final Map<String, String> engelli;
 
-  /// Okuldaki ders saatlerinde de engellensin.
-  final bool engelDers;
+  /// Cumartesi ve pazar sabahı da ([odakHaftaSonuBitisi]ne kadar).
+  final bool haftaSonu;
 
-  NobetAyari copyWith({bool? acik, bool? calisma, bool? odev, bool? flas, bool? titresim, Map<String, String>? izinli, Map<String, String>? engelli, bool? engelDers}) => NobetAyari(
+  /// Hafta sonu başlangıcı (dakika); null: bilinen uyanma saati ([haftaSonuBaslangici]).
+  final int? haftaSonuBas;
+
+  NobetAyari copyWith({bool? acik, bool? calisma, bool? odev, bool? flas, bool? titresim, Map<String, String>? izinli, bool? odak, Map<String, String>? engelli, bool? haftaSonu, int? haftaSonuBas}) => NobetAyari(
         acik: acik ?? this.acik,
         calisma: calisma ?? this.calisma,
         odev: odev ?? this.odev,
         flas: flas ?? this.flas,
         titresim: titresim ?? this.titresim,
         izinli: izinli ?? this.izinli,
+        odak: odak ?? this.odak,
         engelli: engelli ?? this.engelli,
-        engelDers: engelDers ?? this.engelDers,
+        haftaSonu: haftaSonu ?? this.haftaSonu,
+        haftaSonuBas: haftaSonuBas ?? this.haftaSonuBas,
       );
 
-  String toJson() => jsonEncode({'acik': acik, 'calisma': calisma, 'odev': odev, 'flas': flas, 'titresim': titresim, 'izinli': izinli, 'engelli': engelli, 'engel_ders': engelDers});
+  String toJson() => jsonEncode({
+        'acik': acik,
+        'calisma': calisma,
+        'odev': odev,
+        'flas': flas,
+        'titresim': titresim,
+        'izinli': izinli,
+        'odak': odak,
+        'engelli': engelli,
+        'hafta_sonu': haftaSonu,
+        'hafta_sonu_bas': haftaSonuBas,
+      });
 
   static NobetAyari coz(String? s) {
     if (s == null) return const NobetAyari();
@@ -66,7 +85,9 @@ class NobetAyari {
         titresim: j['titresim'] != false,
         izinli: {if (j['izinli'] case final Map<String, Object?> m) for (final e in m.entries) e.key: '${e.value}'},
         engelli: {if (j['engelli'] case final Map<String, Object?> m) for (final e in m.entries) e.key: '${e.value}'},
-        engelDers: j['engel_ders'] == true,
+        odak: j['odak'] != false,
+        haftaSonu: j['hafta_sonu'] != false,
+        haftaSonuBas: switch (j['hafta_sonu_bas']) { final int d when d >= 0 && d < odakHaftaSonuBitisi => d, _ => null },
       );
     } catch (_) {
       return const NobetAyari();
@@ -93,6 +114,46 @@ class NobetPenceresi {
 
 /// Okuldan sonra bu kadar dakika rahat bırakılır.
 const nobetOkulArasi = 60;
+
+/// Hafta sonu odak modu bu saatte biter.
+const odakHaftaSonuBitisi = 12 * 60;
+
+/// Hiç kapatılamayan uygulamalar; seçim listesinde de çıkmaz. Telefon, mesaj, saat, kamera ve ayarları
+/// yerel taraf ayrıca korur (telefona göre değişir).
+const odaktaHepAcik = {'com.whatsapp', 'com.whatsapp.w4b'};
+
+/// Hafta sonu odak modunun başlangıcı: öğrencinin seçtiği, yoksa takvimdeki uykunun bitişi, yoksa sessiz
+/// saatin bitişi.
+int haftaSonuBaslangici(NobetAyari ayar, Iterable<TakvimKalemi> takvim, KocMesajAyarlari mesaj, int weekday) {
+  if (ayar.haftaSonuBas case final b?) return b;
+  final dun = weekday == 1 ? 7 : weekday - 1;
+  for (final k in takvim) {
+    if (k.tur == TakvimTuru.uyku && k.bitisDk < odakHaftaSonuBitisi && k.gunde(k.geceyiGecer ? dun : weekday)) return k.bitisDk;
+  }
+  return mesaj.sessizBit < odakHaftaSonuBitisi ? mesaj.sessizBit : 7 * 60;
+}
+
+/// Odak modunun bölümleri: takvimde saati girilmemiş olan ekranda sorulur.
+enum OdakBolumu {
+  ders('Ders'),
+  etut('Etüt'),
+  dyk('DYK');
+
+  const OdakBolumu(this.ad);
+  final String ad;
+
+  static OdakBolumu? kalemin(TakvimKalemi k) => switch (k.tur) {
+        TakvimTuru.ders => kursMu(k) ? dyk : ders,
+        TakvimTuru.etut => etut,
+        _ => null,
+      };
+}
+
+/// Hangi bölümün haftada kaç günü takvimde var (0: girilmemiş).
+Map<OdakBolumu, int> odakGunleri(Iterable<TakvimKalemi> takvim) => {
+      for (final b in OdakBolumu.values)
+        b: {for (final k in takvim) if (OdakBolumu.kalemin(k) == b) ...maskeGunleri(k.gunler)}.length,
+    };
 
 /// Ders olmayan günde ödev nöbetinin başladığı saat.
 const nobetTatilBaslangici = 12 * 60;
@@ -129,8 +190,7 @@ List<NobetPenceresi> nobetPencereleri({
   required DateTime simdi,
   int gunSayisi = 3,
 }) {
-  final engel = ayar.engelli.isNotEmpty;
-  if (!ayar.acik && !engel) return const [];
+  if (!ayar.acik && !(ayar.odak && ayar.engelli.isNotEmpty)) return const [];
   final bugun = DateTime(simdi.year, simdi.month, simdi.day);
   DateTime an(int gun, int dk) => DateTime(bugun.year, bugun.month, bugun.day + gun, dk ~/ 60, dk % 60);
   final sessiz = <_Ara>[
@@ -146,25 +206,47 @@ List<NobetPenceresi> nobetPencereleri({
     ],
   ];
   final out = <NobetPenceresi>[];
-  void ekle(DateTime bas, DateTime bit, String baslik, String metin, {bool uyar = true, bool engel = false, List<_Ara>? kapali}) {
+
+  // Odak saatleri: koçun sessiz saati ve susturması bunları etkilemez.
+  final odak = <_Ara>[];
+  if (ayar.odak) {
+    for (var g = 0; g < gunSayisi; g++) {
+      final gun = an(g, 0);
+      final l = [
+        // Geceyi geçen etüt dünden taşabilir.
+        if (g == 0)
+          for (final k in gununKalemleri(takvim, an(-1, 0)))
+            if (k.geceyiGecer && OdakBolumu.kalemin(k) != null) (an(-1, k.baslangicDk), an(-1, k.baslangicDk + k.sureDk), k.baslik),
+        for (final k in gununKalemleri(takvim, gun))
+          if (OdakBolumu.kalemin(k) case final b?) (an(g, k.baslangicDk), an(g, k.baslangicDk + k.sureDk), k.baslik.trim().isEmpty ? b.ad : k.baslik.trim()),
+        if (ayar.haftaSonu && gun.weekday >= 6) (an(g, haftaSonuBaslangici(ayar, takvim, mesaj, gun.weekday)), an(g, odakHaftaSonuBitisi), 'Hafta sonu sabahı'),
+      ];
+      for (final (bas, bit, ad) in l) {
+        for (final (a, b) in _cikar([(bas, bit)], odak)) {
+          if (!b.isAfter(a)) continue;
+          odak.add((a, b));
+          if (ayar.engelli.isEmpty || !b.isAfter(simdi)) continue;
+          String s(DateTime t) => saatMetni(t.hour * 60 + t.minute);
+          out.add(NobetPenceresi(bas: a, bit: b, baslik: 'Odak modu', metin: '$ad, ${s(a)}–${s(b)}', uyar: false, engel: true));
+        }
+      }
+    }
+  }
+
+  void ekle(DateTime bas, DateTime bit, String baslik, String metin, {bool uyar = true, bool engel = false}) {
     if (!bit.isAfter(bas)) return;
     // Çalışma saati önce gelir: ödev penceresi onun üstüne binmez.
-    for (final (a, b) in _cikar([(bas, bit)], [...kapali ?? yasak, for (final p in out) (p.bas, p.bit)])) {
+    for (final (a, b) in _cikar([(bas, bit)], [...yasak, ...odak, for (final p in out) (p.bas, p.bit)])) {
       if (b.isAfter(simdi) && b.difference(a).inMinutes >= 5) out.add(NobetPenceresi(bas: a, bit: b, baslik: baslik, metin: metin, uyar: uyar, engel: engel));
     }
   }
 
   final uyar = ayar.acik && ayar.calisma;
+  final engel = ayar.odak && ayar.engelli.isNotEmpty;
   if (uyar || engel) {
+    // Odak modu açıkken etütler yukarıda sayıldı; kalan, koçla kararlaştırılan tek seferlik saatlerdir.
     for (final s in calismaSaatleri(takvim, planlar, bugun, gunSayisi: gunSayisi)) {
       if (s.durum != PlanDurumu.tamam) ekle(s.bas, s.bit, 'Çalışma saatin', s.ne.isEmpty ? s.baslik : s.ne, uyar: uyar, engel: engel);
-    }
-  }
-  if (engel && ayar.engelDers) {
-    for (var g = 0; g < gunSayisi; g++) {
-      for (final k in gununKalemleri(takvim, an(g, 0))) {
-        if (k.tur == TakvimTuru.ders) ekle(an(g, k.baslangicDk), an(g, k.baslangicDk + k.sureDk), 'Ders saati', k.baslik, uyar: false, engel: true, kapali: sessiz);
-      }
     }
   }
   if (ayar.acik && ayar.odev) {

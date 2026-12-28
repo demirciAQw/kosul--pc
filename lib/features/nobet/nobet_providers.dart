@@ -59,6 +59,7 @@ final nobetiKurProvider = Provider<Future<void> Function()>((ref) {
                 planlar: await ref.read(oturumPlaniDeposuProvider).hepsi(bas: gunAnahtariYaz(simdi)),
                 yapilacaklar: await ref.read(yapilacakDeposuProvider).hepsi(),
                 simdi: simdi,
+                gunSayisi: 7,
               ),
               ayar,
             );

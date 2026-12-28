@@ -111,10 +111,12 @@ object KocumKontrol {
         }
     }
 
-    /// Telefon açıldı ya da saat değişti: kaçan kontrol bir dakika sonra yapılır.
-    fun yenidenKur(c: Context) {
+    /// Telefon açıldı: kaçan kontrol bir dakika sonra yapılır. Saat ya da saat dilimi değiştiyse kurulu an
+    /// anlamını yitirmiştir: bir dakika sonra bakılır, sıradaki an yeniden hesaplanır.
+    fun yenidenKur(c: Context, saatDegisti: Boolean) {
         val z = sonraki(c)
-        if (z > 0L) alarm(c, maxOf(z, System.currentTimeMillis() + 60000L))
+        val birazdan = System.currentTimeMillis() + 60000L
+        if (z > 0L) alarm(c, if (saatDegisti) birazdan else maxOf(z, birazdan))
     }
 
     fun vakit(c: Context) {
@@ -131,13 +133,14 @@ object KocumKontrol {
             } catch (t: Throwable) {
             }
         }
-        js.schedule(JobInfo.Builder(IS_NO, kim).setMinimumLatency(0L).setOverrideDeadline(0L).build())
+        js.schedule(JobInfo.Builder(IS_NO, kim).setMinimumLatency(0L).build())
     }
 }
 
 class KocumKontrolAlici : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        if (i.action == KocumKontrol.VAKIT) KocumKontrol.vakit(c) else KocumKontrol.yenidenKur(c)
+        if (i.action == KocumKontrol.VAKIT) KocumKontrol.vakit(c)
+        else KocumKontrol.yenidenKur(c, i.action == Intent.ACTION_TIME_CHANGED || i.action == Intent.ACTION_TIMEZONE_CHANGED)
     }
 }
 

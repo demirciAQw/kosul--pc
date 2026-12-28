@@ -1119,7 +1119,7 @@ class KocAracYurutucu {
     final id = _sOrNull(g, 'id');
     if (id != null) {
       if (!(await anlasmalar.hepsi()).any((a) => a.id == id)) return KocAracCevabi('Anlaşma bulunamadı: $id', hata: true);
-      if (id == ilkAnlasmaId) return const KocAracCevabi('Telefon nöbetini öğrenci Ayarlar > Telefon nöbeti\'nden kapatır.', hata: true);
+      if (id == ilkAnlasmaId) return const KocAracCevabi('Telefon nöbetini öğrenci Ayarlar > Odak modu ve telefon nöbeti\'nden kapatır.', hata: true);
       await anlasmalar.bitir(id);
       return KocAracCevabi('Bitti: $id', ozet: 'Anlaşmayı bitirdim');
     }

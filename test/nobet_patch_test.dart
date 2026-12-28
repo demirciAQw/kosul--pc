@@ -33,7 +33,14 @@ void main() {
     expect(k, contains('VibrationAttributes.USAGE_ALARM'));
     expect(k, contains('KocumTitresim.ver(this, KocumTitresim.SUREKLI, true)'));
     expect(k, contains('k.enableVibration(false)'));
-    // Engellenemeyenler (telefon, ayarlar, saat…) listeden düşer; erişilebilirlik izni istenmez.
+    // Odak modu sessizdir: kendi kanalı düşük önemli, titreşimsiz; görüşme bölünmez.
+    expect(k, contains('KANAL_ODAK, "Odak modu", NotificationManager.IMPORTANCE_LOW'));
+    final cikar = k.substring(k.indexOf('private fun cikar('), k.indexOf('private fun kaciyor('));
+    expect(cikar.contains('KocumTitresim'), isFalse);
+    expect(cikar, contains('AudioManager.MODE_NORMAL) return false'));
+    // Engellenemeyenler (telefon, mesaj, WhatsApp, ayarlar, saat…) listeden düşer; erişilebilirlik izni istenmez.
+    expect(k, contains('com.whatsapp'));
+    expect(k, contains('getDefaultSmsPackage'));
     expect(k, contains('if (!hep.contains(it)) engelli.add(it)'));
     expect(k.contains('AccessibilityService'), isFalse);
     // İnternet yok, yapay zekâ yok.

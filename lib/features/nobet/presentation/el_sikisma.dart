@@ -299,7 +299,7 @@ class IlkAnlasmaSayfasi extends ConsumerWidget {
         const SizedBox(height: 16),
         ElSikisma(metin: ilkAnlasmaMetni, kabul: () => cevap(true)),
         TextButton(key: const Key('anlasma-hayir'), onPressed: () => cevap(false), child: const Text('Şimdi değil')),
-        Text('Ayarlar > Telefon nöbeti bölümünden değiştirirsin.', textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
+        Text('Ayarlar > Odak modu ve telefon nöbeti bölümünden değiştirirsin.', textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
       ]),
     );
   }
