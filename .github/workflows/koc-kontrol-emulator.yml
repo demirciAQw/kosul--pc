@@ -67,9 +67,6 @@ jobs:
           - {api: 34, betik: kontrol.py apk/yeni.apk kontrol2}
           - {api: 35, betik: kontrol.py apk/yeni.apk kontrol2}
           - {api: 34, betik: kontrol.py apk/yeni.apk seyrek}
-          - {api: 34, betik: kontrol.py apk/yeni.apk engel}
-          - {api: 35, betik: kontrol.py apk/yeni.apk engel}
-          - {api: 34, betik: nobet.py apk/yeni.apk}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

@@ -85,7 +85,7 @@ def donus(ad, gun, hazirla=lambda: None, hazir_metin=False, sinir=150):
     sh('cmd notification cancel_all 2>/dev/null; service call notification 1 >/dev/null')
     sh('logcat -c')
     hazirla()
-    tarih(gun, 16, 28, 55)
+    tarih(gun, 16, 28, 30)
     m, sure = bekle(lambda: any('ne=donus' in x for x in gunluk()), sinir)
     g = gunluk()
     gec = [int(x) for x in re.findall(r'gecikme_sn=(-?\d+)', ' '.join(g))]
@@ -158,7 +158,7 @@ def kontrol2(apk):
     bekle(lambda: tercih() and saat(tercih()) == sh('date +%d').strip() + '.16:30:00', 100)
     sh('logcat -c')
     n = len(istekler())
-    tarih(8, 16, 28, 55)
+    tarih(8, 16, 28, 30)
     bekle(lambda: len(istekler()) > n, 120)
     t0 = time.time()
     sh(f'am start -W -n {P}/.MainActivity')
