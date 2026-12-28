@@ -15,6 +15,7 @@ import 'package:kocum/features/koc/data/koc_dosya_deposu.dart';
 import 'package:kocum/features/koc/data/koc_form_kaydi.dart';
 import 'package:kocum/features/koc/data/koc_gizli_deposu.dart';
 import 'package:kocum/features/koc/data/koc_gorev_deposu.dart';
+import 'package:kocum/features/koc/data/koc_gun_kayitlari.dart';
 import 'package:kocum/features/koc/data/koc_tablo_deposu.dart';
 import 'package:kocum/features/koc/domain/koc_gorev.dart';
 import 'package:kocum/features/koc/domain/koc_sorular.dart';
@@ -87,7 +88,11 @@ void main() {
       await c('tablo_kur', {'id': t.id, 'sutunlar': [{'ad': 'Not', 'tur': 'metin'}]});
       expect((await y.tablolar.bul('Su'))!.sutunlar.map((s) => s.ad), ['Miktar', 'Not']);
       await c('tablo_kur', {'id': t.id, 'durum': 'arsiv'});
-      expect((await y.gorevler.bul(g.id))!.durum, GorevDurumu.kapali);
+      expect(await tabloAdlari(db), isEmpty, reason: 'arşivdeki tablo sorulmaz');
+      await c('tablo_kur', {'id': t.id, 'durum': 'acik'});
+      expect(await tabloAdlari(db), hasLength(1));
+      expect((await y.gorevler.bul(g.id))!.durum, GorevDurumu.acik);
+      await c('tablo_kur', {'id': t.id, 'durum': 'arsiv'});
       expect(tabloDizini(await y.tablolar.dizin()), 'uyku, okul, dyk_etut, bos_zaman');
     });
 
@@ -136,6 +141,10 @@ void main() {
     });
   });
 
+  test('süre: saat, dakika ve birimsiz sayı', () {
+    expect([for (final x in ['7:30', '7,5', '45 dk', '45', '7', '7 sa 30 dk', '1.5 saat', 'çok']) sureDkCoz(x)], [450, 450, 45, 45, 420, 450, 90, null]);
+  });
+
   group('formlar', () {
     late AppDatabase db;
     late KocFormKaydi f;
@@ -159,6 +168,11 @@ void main() {
       expect([for (final s in await oku(tabloOkul)) s.degerler], [{'Ders': 'Matematik', 'Konu': 'Türev'}]);
       expect([for (final s in await oku(tabloDyk)) s.degerler['Ne']], ['Tork']);
       expect([for (final s in await oku(tabloBos)) s.degerler['Ne']], ['Boş Müzik dersi: kitap okudum']);
+      expect((await gunKayitlari(db, _simdi)).bosZaman, isFalse, reason: 'boş ders akşamki soruyu kapatmaz');
+      await f.bosZaman(_simdi, 'Yürüyüş');
+      await f.bosZaman(_simdi, 'Yürüyüş');
+      expect(await oku(tabloBos), hasLength(3), reason: 'öğrencinin kendi yazdığı yinelenebilir');
+      expect((await gunKayitlari(db, _simdi)).bosZaman, isTrue);
     });
 
     test('uyku sayı olarak yazılır, sonraki form ondan başlar; boş zaman telefon ölçümüyle birleşir', () async {

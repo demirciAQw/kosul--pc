@@ -74,6 +74,9 @@ const hazirTablolar = [
   ]),
 ];
 
+/// Boş geçen dersin satırı: günün boş zaman sorusunun yerine geçmez.
+const bosDersEtiketi = 'ders';
+
 /// Boş zaman tablosunda telefonun ölçümünden gelen, elle yazılmayan sütun.
 const telefonSutunu = 'Telefon';
 
@@ -148,7 +151,11 @@ int? sureDkCoz(String metin) {
   m = RegExp(r'^(\d{1,4})\s*(dk|dakika)$').firstMatch(t);
   if (m != null) return int.parse(m[1]!);
   m = RegExp(r'^(\d{1,2}(?:\.\d+)?)\s*(sa|saat)?$').firstMatch(t);
-  if (m != null) return (double.parse(m[1]!) * 60).round();
+  if (m != null) {
+    // Birimsiz büyük sayı saat olamaz: "45" 45 dakikadır.
+    final s = double.parse(m[1]!);
+    return m[2] == null && s > 16 ? s.round() : (s * 60).round();
+  }
   m = RegExp(r'^(\d{1,2})\s*(?:sa|saat)\s*(\d{1,2})\s*(?:dk|dakika)?$').firstMatch(t);
   if (m != null && int.parse(m[2]!) < 60) return int.parse(m[1]!) * 60 + int.parse(m[2]!);
   m = RegExp(r'^(\d{1,2})\s*bucuk\s*(?:sa|saat)?$').firstMatch(t);

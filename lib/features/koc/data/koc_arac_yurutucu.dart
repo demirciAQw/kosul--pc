@@ -1083,12 +1083,6 @@ class KocAracYurutucu {
     if (id != null) {
       final t = await _tablo(id);
       await tablolar.guncelle(t.id, ad: _sOrNull(g, 'ad'), aciklama: _sOrNull(g, 'aciklama'), yeniSutunlar: sutunlar, arsiv: arsiv);
-      // Arşivlenen tablo artık sorulmaz.
-      if (arsiv ?? false) {
-        for (final x in await gorevler.hepsi()) {
-          if (x.tabloId == t.id && !x.hazir) await gorevler.guncelle(x.id, durum: GorevDurumu.kapali);
-        }
-      }
       return KocAracCevabi('Güncellendi: ${t.id}', ozet: arsiv == true ? 'Tabloyu arşivledim: ${t.ad}' : 'Tabloyu güncelledim: ${t.ad}');
     }
     final ad = _s(g, 'ad', zorunlu: true);

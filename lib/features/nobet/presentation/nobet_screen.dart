@@ -140,8 +140,8 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
         if (d != null)
           Card(
             child: Column(children: [
-              izin('nobet-izin-kullanim', 'Kullanım erişimi', 'Serbest uygulamaları tanımak için. Yoksa Koçum dışındaki her uygulamada uyarır.', d.kullanim, () => ref.read(ekranSuresiKaynagiProvider).izinAc()),
-              izin('nobet-izin-ustte', 'Diğer uygulamaların üzerinde göster', 'Tam sayfa uyarı için. Yoksa yalnız bildirim ve flaş gelir.', d.ustte, () => ref.read(nobetServisiProvider).ustteIzniAc()),
+              izin('nobet-izin-kullanim', 'Kullanım erişimi', 'Hangi uygulamada olduğunu görmek için. Yoksa flaş ve tam sayfa çalışmaz, yalnız bildirim gelir.', d.kullanim, () => ref.read(ekranSuresiKaynagiProvider).izinAc()),
+              izin('nobet-izin-ustte', 'Diğer uygulamaların üzerinde göster', 'Tam sayfa uyarı için.', d.ustte, () => ref.read(nobetServisiProvider).ustteIzniAc()),
             ]),
           ),
         const SizedBox(height: 8),

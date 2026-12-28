@@ -34,6 +34,8 @@ class KocFormKaydi {
   final KocTabloDeposu _tablolar;
   final OturumPlaniDeposu _planlar;
 
+  static const _kalkmis = 'Bu çalışma saati takvimden kalkmış.';
+
   Future<void> uyku(DateTime gun, int dk) async {
     if (dk < enAzUykuDk || dk > enCokUykuDk) throw ArgumentError('Uyku süresi bir gecelik olmalı.');
     await _saglik.soylenenYaz(SaglikGunu(gun: gunAnahtariYaz(gun), kaynak: healthSourceSaid, uykuDk: dk));
@@ -51,7 +53,7 @@ class KocFormKaydi {
     for (final d in l) {
       final m = d.konu.trim();
       if (d.bosGecti) {
-        await _tablolar.satirYaz(bos, gun: gunAnahtariYaz(gun), degerler: {'Ne': 'Boş ${d.ders} dersi${m.isEmpty ? '' : ': $m'}'});
+        await _tablolar.satirYaz(bos, gun: gunAnahtariYaz(gun), degerler: {'Ne': 'Boş ${d.ders} dersi${m.isEmpty ? '' : ': $m'}'}, etiketler: const [bosDersEtiketi], tekrarsiz: true);
         n++;
       } else if (m.isNotEmpty) {
         if (varOlan.any((o) => o.dyk == d.dyk && dersKoku(o.ders) == dersKoku(d.ders) && normalizeTr(o.konu) == normalizeTr(m))) continue;
@@ -68,7 +70,7 @@ class KocFormKaydi {
     final p = anahtar.split(':');
     if (p.length >= 3 && p[1] == 'plan') {
       final plan = await _planlar.bul(p[2]);
-      if (plan == null) return;
+      if (plan == null) throw ArgumentError(_kalkmis);
       await _planlar.yaz(id: plan.id, gun: plan.gun, durum: durum, sonuc: m.isEmpty ? null : m);
     } else if (saat != null) {
       // Ne yapılacağı yazılmamışsa öğrencinin anlattığı "ne"ye de girer.
@@ -81,6 +83,8 @@ class KocFormKaydi {
         durum: durum,
         sonuc: m.isEmpty || saat.ne.isEmpty ? null : m,
       );
+    } else {
+      throw ArgumentError(_kalkmis);
     }
   }
 

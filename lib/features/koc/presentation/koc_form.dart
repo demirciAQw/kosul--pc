@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../../app/routes.dart';
 import '../../../core/di/core_providers.dart';
 import '../../../core/utils/alt_bosluk.dart';
+import '../../../core/utils/sayfayi_kapat.dart';
 import '../../saglik/domain/saglik.dart' show enAzUykuDk, enCokUykuDk, sureMetni;
 import '../../takvim/domain/calisma_saatleri.dart';
 import '../../takvim/takvim_providers.dart';
@@ -26,7 +27,7 @@ Future<void> kocFormuAc(BuildContext context, KocSoru soru) => showModalBottomSh
       useSafeArea: true,
       builder: (c) => Padding(
         padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + altBosluk(c)),
-        child: KocFormu(soru: soru, kapat: () => Navigator.of(c).pop()),
+        child: KocFormu(soru: soru, kapat: () => sayfayiKapat(c)),
       ),
     );
 
@@ -71,7 +72,7 @@ class _KocFormuState extends ConsumerState<KocFormu> {
   CalismaSaati? _saat;
   KocTablo? _tablo;
   final _alanlar = <String, String>{};
-  bool _hazir = false, _mesgul = false;
+  bool _hazir = false, _mesgul = false, _kapaniyor = false;
   String? _hata;
 
   KocFormKaydi get _kayit => ref.read(kocFormKaydiProvider);
@@ -137,6 +138,7 @@ class _KocFormuState extends ConsumerState<KocFormu> {
         case SoruOlayi.uyku:
           await _kayit.uyku(gun, _dk!);
         case SoruOlayi.okul || SoruOlayi.kurs:
+          if (_dersler.any((d) => d.ders.text.trim().isEmpty && d.konu.text.trim().isNotEmpty)) throw ArgumentError('Konusunu yazdığın dersin adını da yaz.');
           await _kayit.dersler(gun, [
             for (final d in _dersler)
               if (d.ders.text.trim().isNotEmpty) DersCevabi(ders: d.ders.text.trim(), dyk: d.dyk, konu: d.konu.text, bosGecti: d.bos),
@@ -159,6 +161,8 @@ class _KocFormuState extends ConsumerState<KocFormu> {
 
   /// Soru kapanır, sıradaki hazırsa hemen gelir.
   Future<void> _bitir() async {
+    if (_kapaniyor) return;
+    _kapaniyor = true;
     final servis = ref.read(kocSoruServisiProvider);
     final bildirimler = ref.read(kocBildirimDeposuProvider);
     final simdi = ref.read(clockProvider)();
@@ -169,6 +173,8 @@ class _KocFormuState extends ConsumerState<KocFormu> {
   }
 
   Future<void> _kocaAnlat() async {
+    if (_kapaniyor) return;
+    _kapaniyor = true;
     final router = GoRouter.of(context);
     ref.read(kocAktifKanalProvider.notifier).sec(anaKanal);
     await ref.read(kocSoruServisiProvider).sohbeteTasi(widget.soru);

@@ -92,7 +92,7 @@ List<GunlukSoru> gunlukSorular({
     ekle(gorevUyku, 'uyku:$g', _an(gun, gorevGunBasi * 60), uykuSorusu, _an(gun, uyanmaDk(takvim, gun) ?? varsayilanUyanma).add(const Duration(minutes: 20)));
   }
   for (final x in acik.values) {
-    if (x.hazir || !x.sorulur || x.sonYapilan == g || (x.tabloId != null && kayit.tablolar.contains(x.tabloId))) continue;
+    if (x.hazir || !x.sorulur || x.sonYapilan == g || (x.tabloId != null && (kayit.tablolar.contains(x.tabloId) || !tabloAdi.containsKey(x.tabloId)))) continue;
     final (zaman, bildirim) = switch (x.an) {
       GorevAni.sabah => (_an(gun, gorevGunBasi * 60), _an(gun, uyanmaDk(takvim, gun) ?? varsayilanUyanma).add(const Duration(minutes: 35))),
       GorevAni.gun => (_an(gun, 9 * 60), _an(gun, 17 * 60 + 30)),

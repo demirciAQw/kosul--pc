@@ -66,7 +66,7 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
       if (!mounted) return;
       ref.read(kocYazilacakProvider.notifier).sec(null);
       setState(() => _ekler = [for (final e in _ekler) if (!t.ekler.contains(e)) e, ...t.ekler].take(kocEnCokEk).toList());
-      if (t.metin.isNotEmpty) yaz(t.metin);
+      if (t.metin.isNotEmpty) yaz([_field.text.trim(), t.metin].where((s) => s.isNotEmpty).join('\n'));
       _taslakYaz();
     });
   }

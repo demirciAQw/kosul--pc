@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/utils/id_generator.dart';
+import '../../takvim/domain/calisma_saatleri.dart' show gunAnahtariYaz;
 import '../domain/anlasma.dart';
 
 /// Anlaşmalar (`koc_anlasmalar`, deftere girer).
@@ -31,7 +32,7 @@ class AnlasmaDeposu {
   Future<String> teklifEt(String metin, {String? bitis}) => _db.transaction(() async {
         final m = _metin(metin), t = _clock();
         final l = await hepsi();
-        if (l.where((a) => a.durum == AnlasmaDurumu.gecerli).length >= enCokAnlasma) throw ArgumentError('En çok $enCokAnlasma anlaşma sürer; önce birini bitir.');
+        if (l.where((a) => a.gecerli(gunAnahtariYaz(t))).length >= enCokAnlasma) throw ArgumentError('En çok $enCokAnlasma anlaşma sürer; önce birini bitir.');
         await (_db.delete(_db.kocAnlasmalar)..where((x) => x.durum.equals(AnlasmaDurumu.teklif.anahtar))).go();
         final id = _ids.next();
         await _db.into(_db.kocAnlasmalar).insert(KocAnlasmalarCompanion.insert(id: id, metin: m, bitis: Value(bitis), createdAt: t, updatedAt: t));
