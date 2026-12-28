@@ -97,7 +97,7 @@ def main(apk):
     # --- Nöbet ---
     ac()
     dokun('^Ayarlar')
-    sonuc('telefon nöbeti ekranı açılıyor', dokun('^Telefon nöbeti', 5, kaydir=3))
+    sonuc('telefon nöbeti ekranı açılıyor', dokun('^Odak modu ve', 5, kaydir=3))
     time.sleep(2)
     resim('nobet-ekrani')
     sh(f'am force-stop {P}')

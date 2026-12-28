@@ -245,58 +245,98 @@ def engel(apk):
     time.sleep(3)
     sonuc('sallayınca anlaşıldı', bul('Koçunla anlaş', 2) is None)
     time.sleep(3)
-    # Çalışma saati 17:00–20:00 ve seçili uygulama (Chrome) doğrudan veritabanına.
+    # Uydurma program doğrudan veritabanına: salı 17:00–18:00 ve 18:10–20:00 ders.
     sh(f'am force-stop {P}')
-    gun = '2026-12-29'
-    print(sql(f"INSERT INTO oturum_planlari (id, gun, baslangic_dk, bitis_dk, ne, durum, kaynak, created_at, updated_at) VALUES ('emup', '{gun}', 1020, 1200, 'Turev testi', 'planli', 'ben', 1798500000, 1798500000)"))
-    ayar = json.dumps({'acik': False, 'engelli': {'com.android.chrome': 'Chrome', 'com.android.settings': 'Ayarlar'}}).replace('"', '\\"')
-    print(sql(f"INSERT OR REPLACE INTO app_meta (meta_key, meta_value) VALUES ('nobet.ayar', '{ayar}')"))
+    for k, a, b in (('d1', 1020, 1080), ('d2', 1090, 1200)):
+        print(sql(f"INSERT INTO takvim_kalemleri (id, tur, baslik, gunler, baslangic_dk, bitis_dk, kaynak, created_at, updated_at) VALUES ('{k}', 'ders', 'Deneme dersi', 2, {a}, {b}, 'ben', 1798500000, 1798500000)"))
+    ayar_yaz({'acik': True, 'engelli': {C: 'Chrome', 'com.android.settings': 'Ayarlar', 'com.google.android.apps.messaging': 'Mesajlar'}})
     ac()
     dokun('^Ayarlar')
-    dokun('^Telefon nöbeti', 5, kaydir=3)
+    dokun('^Odak modu ve', 5, kaydir=3)
     time.sleep(2)
-    sh('input swipe 540 1500 540 900 300')
-    resim('nobet-ekrani')
-    sonuc('seçili uygulamalar ekranda', bul('Chrome', 5) is not None, str([t[:60] for t, _ in ekran()][:14]))
+    resim('odak-ekrani')
+    e = [t for t, _ in ekran()]
+    sonuc('odak ekranı: seçilen uygulama ve eksik saatler', any('Chrome' in t for t in e) and any('DYK saatlerin takvimde yok' in t for t in e), str([t[:70] for t in e][:16]))
     sonuc('uygulama atıldı', at())
     sh('logcat -c')
-    kac = 0
+    kac, titrek = 0, 0
     for i in range(8):
-        sh('monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1')
+        chrome()
         ok, _ = bekle(lambda: 'KocumNobetEkrani' in onde(), 8)
         kac += bool(ok)
+        titrek += titresim()[0]
         if i == 0:
             time.sleep(1)
-            resim('engel-ekrani')
+            resim('odak-kapatti')
         if i % 2:
             sh('input keyevent KEYCODE_HOME')
         time.sleep(1)
     ms = [int(x) for x in re.findall(r'cikarildi com.android.chrome ms=(\d+)', sh('logcat -d -s KocumNobet:I'))]
-    sonuc('seçili uygulama 8 açılışta 8 kez kapatıldı', kac == 8, f'{kac}/8, ms {ms}')
+    sonuc('odak modu: seçili uygulama 8 açılışta 8 kez kapatıldı', kac == 8, f'{kac}/8, ms {ms}')
+    x = sh('dumpsys notification --noredact')
+    k = re.search(r"mId='kocum_odak'.*", x)
+    sonuc('bildirim geldi, kanalı sessiz, titreşim yok', 'Chrome şimdi kapalı' in x and k is not None and 'mImportance=2' in k[0] and 'mVibrationEnabled=false' in k[0] and titrek == 0, f'{k and k[0][:300]} titreşim {titrek}')
+    chrome()
+    bekle(lambda: 'KocumNobetEkrani' in onde(), 8)
     sh('input keyevent KEYCODE_BACK')
     time.sleep(1)
     sonuc('geri tuşu uygulamaya değil ana ekrana döner', 'chrome' not in onde(), onde())
     sh('am start -a android.settings.SETTINGS')
     time.sleep(4)
-    sonuc('Ayarlar listede olsa da engellenmez', 'settings' in onde().lower(), onde())
-    # Ara: çıkarma da durur.
-    sh('monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1')
-    bekle(lambda: 'KocumNobetEkrani' in onde(), 8)
+    sonuc('Ayarlar listede olsa da kapatılmaz', 'settings' in onde().lower(), onde())
+    sh('am start -a android.intent.action.SENDTO -d sms:5551234')
+    time.sleep(4)
+    sonuc('Mesajlar listede olsa da kapatılmaz', 'messaging' in onde(), onde())
+    sh('input keyevent KEYCODE_HOME')
+    # Gelen arama sürerken kimse çıkarılmaz.
+    adb('emu', 'gsm', 'call', '5551234')
+    time.sleep(4)
+    chrome()
+    time.sleep(4)
+    kip = re.search(r'mode.*?(MODE_\w+|= ?\d)', sh('dumpsys audio | grep -i "mode"'))
+    sonuc('arama çalarken uygulama kapatılmaz', 'chrome' in onde() or 'incall' in onde().lower(), f'{onde()} {kip and kip[0]}')
+    adb('emu', 'gsm', 'cancel', '5551234')
+    ok, s_ = bekle(lambda: 'KocumNobetEkrani' in onde(), 15)
+    sonuc('arama bitince yeniden kapatıldı', bool(ok) or 'chrome' not in onde(), f'{s_:.0f} sn {onde()}')
+    # Teneffüs, sonra ders başlar.
+    tarih(0, 18, 2)
+    time.sleep(3)
+    chrome()
+    time.sleep(6)
+    sonuc('teneffüste uygulama açık kalır', 'chrome' in onde(), onde())
+    tarih(0, 18, 9, 50)
+    ok, s_ = bekle(lambda: 'KocumNobetEkrani' in onde(), 40)
+    sonuc('ders başlayınca açık uygulama kapandı', bool(ok), f'{s_:.0f} sn (ders 10. saniyede başladı)')
+    # Ara: kapatma da durur.
     dokun('^10 dakika ara$', 5)
     time.sleep(1)
-    sh('monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1')
+    chrome()
     time.sleep(6)
     sonuc('10 dakika arada uygulama açılabiliyor', 'chrome' in onde(), onde())
+    # Hafta sonu sabahı.
+    sh('input keyevent KEYCODE_HOME')
+    tarih(4, 9, 0)
+    time.sleep(5)
+    chrome()
+    ok, _ = bekle(lambda: 'KocumNobetEkrani' in onde(), 10)
+    sonuc('cumartesi 09:00: kapatıldı', bool(ok), onde())
+    tarih(4, 12, 0, 5)
+    time.sleep(5)
+    sh('input keyevent KEYCODE_HOME')
+    chrome()
+    time.sleep(6)
+    sonuc('cumartesi 12:00\'den sonra açılıyor', 'chrome' in onde(), onde())
 
-    # Nöbet uyarısında sürekli titreşim.
+    # Odak saatleri dışında, koçla kararlaştırılan saatte nöbet uyarısı: sürekli titreşim.
     sh(f'am force-stop {P}')
-    ayar = json.dumps({'acik': True, 'flas': False}).replace('"', '\\"')
-    sql(f"INSERT OR REPLACE INTO app_meta (meta_key, meta_value) VALUES ('nobet.ayar', '{ayar}')")
+    tarih(5, 17, 30)
+    print(sql("INSERT INTO oturum_planlari (id, gun, baslangic_dk, bitis_dk, ne, durum, kaynak, created_at, updated_at) VALUES ('emup', '2027-01-03', 1020, 1200, 'Turev testi', 'planli', 'ben', 1798500000, 1798500000)"))
+    ayar_yaz({'acik': True, 'flas': False})
     sh(f'rm /data/data/{P}/shared_prefs/kocum_nobet.xml')
     ac()
     at()
     sh('dumpsys battery unplug; cmd power set-mode 1')
-    sh('monkey -p com.android.chrome -c android.intent.category.LAUNCHER 1')
+    chrome()
     time.sleep(12)
     ornek = []
     for _ in range(12):
@@ -308,6 +348,18 @@ def engel(apk):
     time.sleep(3)
     sonuc('ekran kapanınca titreşim durdu', not titresim()[0], titresim()[1])
     cokme()
+
+
+C = 'com.android.chrome'
+
+
+def chrome():
+    sh(f'monkey -p {C} -c android.intent.category.LAUNCHER 1')
+
+
+def ayar_yaz(a):
+    j = json.dumps(a).replace('"', '\\"')
+    print(sql(f"INSERT OR REPLACE INTO app_meta (meta_key, meta_value) VALUES ('nobet.ayar', '{j}')"))
 
 
 def cokme():
