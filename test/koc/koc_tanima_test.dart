@@ -198,7 +198,7 @@ void main() {
         clockProvider.overrideWithValue(() => _simdi),
         mediaStorageProvider.overrideWithValue(KlasorMedya(klasor)),
       ]);
-      t.view.physicalSize = const Size(1080, 4200);
+      t.view.physicalSize = const Size(2400, 9000);
       t.view.devicePixelRatio = 2.5;
       addTearDown(t.view.reset);
       addTearDown(() async {
