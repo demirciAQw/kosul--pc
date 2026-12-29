@@ -361,7 +361,7 @@ Bilinmeyen aralıklar (uydurma, uygun anda sor): 12:30–15:30, 16:40–21:00'''
       expect({for (final r in raf) r.ad: r.rafta}, {'ses.mp3': true, 'plan.txt': true});
       final istek = c.read(kocYazilacakProvider)!;
       expect(istek.ekler, [raf.firstWhere((r) => r.ad == 'plan.txt').yol]);
-      expect(istek.metin, allOf(startsWith('Bu dosyayı takip et'), contains('günlük çizelgeme bak')));
+      expect(istek.metin, allOf(startsWith('Bu dosyayı takip et'), contains('Her akşam bana bunu soran bir görev'), contains('günlük çizelgeme bak')));
       expect(await t.runAsync(() => db.select(db.kocSohbet).get()), isEmpty);
       expect(t.takeException(), isNull);
     });

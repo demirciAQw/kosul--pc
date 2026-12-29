@@ -50,7 +50,8 @@ Future<List<KocDosya>> kocaDosyaVer(BuildContext context, WidgetRef ref, KocEkKa
 }
 
 /// Koçtan dosyayı takip etmesini isteyen mesajı hazırlar; öğrenci gönderir. Koç dosyayı bir kez okur,
-/// sonrası görevlerden ve günlük çizelgeden yürür: dosya her mesajda yeniden gitmez.
+/// sonrası görevlerden ve günlük çizelgeden yürür: dosya her mesajda yeniden gitmez. Görev sorulu istenir:
+/// sorusuz görev yalnız öğrenci yazınca işler, soruluyu telefon her akşam kendisi (ücretsiz) sorar.
 void kocTakipEtsin(BuildContext context, WidgetRef ref, List<KocDosya> dosyalar) {
   final okunan = [for (final d in dosyalar) if (d.tur.okunur) d.yol];
   if (okunan.length < dosyalar.length) {
@@ -62,7 +63,7 @@ void kocTakipEtsin(BuildContext context, WidgetRef ref, List<KocDosya> dosyalar)
       ref,
       KocTaslak(
         metin: '${okunan.length == 1 ? 'Bu dosyayı' : 'Bu dosyaları'} takip et: oku, yapılacakları tarihleriyle görevlerime yaz. '
-            'Kendine de her akşam için bir görev aç: günlük çizelgeme bak, buna göre neyi yaptığımı, neyi atladığımı söyle.',
+            'Her akşam bana bunu soran bir görev de aç; cevabıma ve günlük çizelgeme bakıp neyi yaptığımı, neyi atladığımı söyle.',
         ekler: okunan,
       ));
 }
