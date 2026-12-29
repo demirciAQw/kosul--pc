@@ -641,7 +641,7 @@ class _BosSohbet extends StatelessWidget {
           Text(genel ? 'Ne sormak istersin?' : 'Ne üzerinde çalışalım?', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
           const SizedBox(height: 6),
           Text(
-            genel ? 'Ders dışı her şeyi sorabilirsin. Koç bu sohbeti görmez, buradan kayıt tutulmaz.' : ana ? 'Burası ana kanal: koç sana buradan yazar.' : 'Yeni konuşma; koç seni öbür sohbetlerden tanıyor.',
+            genel ? 'Ders dışı her şeyi sorabilirsin. Kendinle ilgili kalıcı bir şey söylersen "Koçun bildikleri"ne not edilir.' : ana ? 'Burası ana kanal: koç sana buradan yazar.' : 'Yeni konuşma; koç seni öbür sohbetlerden tanıyor.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),

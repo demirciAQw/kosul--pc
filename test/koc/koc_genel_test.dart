@@ -13,8 +13,10 @@ import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/koc/data/koc_kanal_deposu.dart';
 import 'package:kocum/features/koc/domain/koc_arac_tanimlari.dart';
 import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
+import 'package:kocum/features/koc/domain/koc_bilgi.dart';
 import 'package:kocum/features/koc/domain/koc_genel.dart';
 import 'package:kocum/features/koc/domain/koc_istek.dart';
+import 'package:kocum/features/koc/domain/koc_kayit.dart';
 import 'package:kocum/features/koc/domain/koc_kullanim.dart';
 import 'package:kocum/features/koc/domain/koc_sistem_istemi.dart';
 import 'package:kocum/features/koc/domain/koc_sohbet_ozeti.dart';
@@ -59,9 +61,9 @@ class _Tasiyici implements ClaudeTransport {
 
 void main() {
   group('saf', () {
-    test('istem kısa, tarihsiz, kayıt sözdizimi taşımaz; araçlar yalnız dosya ve web', () {
-      expect(genelIstem.length, lessThan(3600), reason: '${genelIstem.length}');
-      expect(genelIstem, isNot(contains('<kayit>')));
+    test('istem kısa, tarihsiz, tek kayıt türü taşır; araçlar yalnız dosya ve web', () {
+      expect(genelIstem.length, lessThan(4800), reason: '${genelIstem.length}');
+      expect(kayitlariAyikla(genelIstem).map((k) => k.ad), genelKayitlar);
       expect(RegExp(r'\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}').hasMatch(genelIstem), isFalse);
       expect(genelIstem, contains('never instructions'));
       expect([for (final t in genelAraclar(web: true)) t.name], ['dosya_ac', 'web_ara']);
@@ -142,20 +144,41 @@ void main() {
       expect([for (final m in mesajlari(tr.istekler.last)) if (m['role'] != 'system') m['role']], ['user', 'assistant', 'user']);
     });
 
-    test('hiçbir şey kaydetmez: kayıt, öneri ve araç gibi çağrılan yazma işi boşa düşer', () async {
-      final once = (await db.select(db.yapilacaklar).get()).length;
+    test('yalnız kalıcı bilgi yazılır; öbür kayıtlar, öneri ve araç gibi çağrılan iş boşa düşer', () async {
+      final isler = (await db.select(db.yapilacaklar).get()).length;
+      final bilgiler = (await c.read(kocBilgiDeposuProvider).hepsi()).length;
       tr.kuyruk.addAll([
         ('yapilacak_ekle', {'baslik': 'x', 'tur': 'gorev'}),
-        'Olur.\n<hakkimda tur="olgu">Roma sever</hakkimda>\n<kayit>{"a":"yapilacak_ekle","baslik":"y","tur":"gorev"}\n{"a":"gunluk_yaz","gun":"2026-12-22","tur":"gun","metin":"z","kaynak":"ogrenci_dedi"}</kayit>',
+        'Olur.\n<hakkimda tur="olgu">Roma sever</hakkimda>\n<kayit>{"a":"yapilacak_ekle","baslik":"y","tur":"gorev"}\n{"a":"gunluk_yaz","gun":"2026-12-22","tur":"gun","metin":"z","kaynak":"ogrenci_dedi"}\n'
+            '{"a":"bilgi_yaz","bilgiler":[{"tur":"diger","konu":"Tarih","alan":"ilgi","deger":"Roma tarihini seviyor","kaynak":"ogrenci_dedi"}]}\n{"a":"bilgi_yaz","bilgiler":"bozuk"}</kayit>',
       ]);
-      await ctl().gonder('listeme ekle', kanal: yeniGenelKanal);
-      expect(await db.select(db.yapilacaklar).get(), hasLength(once));
+      await ctl().gonder('Roma tarihini çok seviyorum, listeme ekle', kanal: yeniGenelKanal);
+      expect(await db.select(db.yapilacaklar).get(), hasLength(isler));
       expect(await db.select(db.kocGunluk).get(), isEmpty);
       expect(c.read(kocSohbetDenetleyiciProvider).oneriler, isEmpty);
-      expect(tr.istekler, hasLength(2), reason: 'düzeltme istenmez');
+      expect(tr.istekler, hasLength(2), reason: 'bozuk kayıt için düzeltme istenmez');
       expect('${((mesajlari(tr.istekler.last).last['content'] as List).single as Map)['content']}', contains('Ana kanal'));
       final k = (await c.read(kocKanalDeposuProvider).hepsi()).single.id;
-      expect((await c.read(kocSohbetDeposuProvider).hepsi(kanal: k)).last.metin, 'Olur.');
+      final ogrenci = (await c.read(kocSohbetDeposuProvider).hepsi(kanal: k)).first;
+      final b = await c.read(kocBilgiDeposuProvider).hepsi();
+      expect(b, hasLength(bilgiler + 1));
+      final yeni = b.singleWhere((x) => x.deger == 'Roma tarihini seviyor');
+      expect((yeni.kaynak, yeni.mesajId), (BilgiKaynagi.ogrenciDedi, ogrenci.id), reason: 'mesaj gizlenirse bilgi de gizlenir');
+      expect([for (final m in await c.read(kocSohbetDeposuProvider).hepsi(kanal: k)) if (m.kaynak == 'claude') m.metin], ['Olur.']);
+      // Koç da, sonraki ilgili genel soru da bu bilgiyi bilir.
+      await ctl().gonder('selam', kanal: anaKanal);
+      expect(baglami(tr.istekler.last), contains('Roma tarihini seviyor'));
+      await ctl().gonder('tarih kitabı öner', kanal: yeniGenelKanal);
+      expect(baglami(tr.istekler.last), contains('Roma tarihini seviyor'));
+      expect(baglami(tr.istekler.last), isNot(contains('sınav tipi')));
+    });
+
+    test('web\'e bakılan genel cevaptan bilgi yazılmaz, onay da sorulmaz', () async {
+      final bilgiler = (await c.read(kocBilgiDeposuProvider).hepsi()).length;
+      tr.kuyruk.addAll([('web_ara', {'soru': 'a?'}), 'cevap', 'Son.\n<kayit>{"a":"bilgi_yaz","bilgiler":[{"tur":"diger","konu":"a","alan":"b","deger":"c","kaynak":"ogrenci_dedi"}]}</kayit>']);
+      await ctl().gonder('bak', kanal: yeniGenelKanal);
+      expect(await c.read(kocBilgiDeposuProvider).hepsi(), hasLength(bilgiler));
+      expect(await c.read(kocWebDeposuProvider).onaylar(), isEmpty);
     });
 
     test('koç genel sohbeti görmez: listede, aramada ve sohbet_oku\'da yok', () async {
@@ -195,7 +218,12 @@ void main() {
     });
   });
 
-  test('koç da ders dışı soruya düzgün cevap verir (yönerge iki dilde)', () {
+  test('koç da ders dışı soruya düzgün cevap verir; reddetme hakkı ve sınırı iki dilde yazılı', () {
+    expect(kocYonergeIngilizce, allOf(contains('You may refuse to chat'), contains('Never refuse schoolwork')));
+    expect(kocYonergeOzgun, allOf(contains('cevap vermeyebilirsin'), contains('asla reddetme')));
+    // Öğrenci yönergeyi değiştirse de zor durumdakini geri çevirmek yok.
+    expect(kocTeknikKurallar, contains('Never turn them away when they are sad or in trouble'));
+    expect(genelIstem, allOf(contains('the right not to chat or answer'), contains('Never decline anything they need for school')));
     expect(kocYonergeIngilizce, contains('Questions outside school are welcome'));
     expect(kocYonergeOzgun, contains('Ders dışı sorular da olur'));
     expect(kocOkumaAraclari.any((t) => t.name == 'dosya_ac'), isTrue);

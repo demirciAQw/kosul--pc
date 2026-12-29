@@ -905,7 +905,9 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   /// [kanal] genel sohbet mi: koçun bağlamı, kayıtları ve kuralları orada yoktur.
   Future<bool> _genelMi(String kanal) async => kanal != anaKanal && ((await ref.read(kocKanalDeposuProvider).bul(kanal))?.genel ?? false);
 
-  Future<String> _genelBaglam(DateTime simdi) async {
+  Future<String> _genelBaglam(DateTime simdi, String mesaj, GizliKume gizli) async {
+    final bilgi = ilgiliBilgiler(bilgiDerle(await ref.read(kocBilgiDeposuProvider).gorunur(gizli), simdi), mesaj, simdi, enCok: 0, ek: 8);
+    if (bilgi.isNotEmpty) await ref.read(kocAraclariProvider(false)).gunlugeYaz('bilgi', turler: const ['bilgi'], adet: {'bilgi': bilgi.split('\n').length});
     final takvim = await ref.read(takvimDeposuProvider).hepsi();
     final gun = DateTime(simdi.year, simdi.month, simdi.day);
     return genelSuAn(
@@ -913,6 +915,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       takvim: takvim,
       saatler: calismaSaatleri(takvim, await ref.read(oturumPlaniDeposuProvider).hepsi(bas: gunMetni(gun)), gun),
       yapilacaklar: await ref.read(yapilacakDeposuProvider).hepsi(),
+      bilgi: bilgi,
     );
   }
 
@@ -938,7 +941,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final simdi = ref.read(clockProvider)();
     final ({String yavas, String degisken}) baglam;
     if (genel) {
-      baglam = (yavas: '', degisken: await _genelBaglam(simdi));
+      baglam = (yavas: '', degisken: await _genelBaglam(simdi, mesaj.metin, gizli));
     } else {
       final ozet = await araclar.ozet();
       final b = await _baglam(mesaj.metin, kanal: k, sohbetZamani: _zamanBaglami(gecmis, gizli, mesaj), gizli: gizli);
@@ -1422,11 +1425,11 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
   /// Dönen: çalışmayanlar ve sonucu koçun sandığından farklı olanlar. [duzeltme]: bunlar düzeltme
   /// cevabının kayıtlarıdır. Web'e bakılan turda çoğu kayıt çalışmaz, öğrencinin onayını bekler.
   Future<List<String>> _kayitlariIsle(_BekleyenTur b, String yanit, {bool yarimda = false, bool duzeltme = false}) async {
-    if (b.genel) return const []; // genel sohbet hiçbir şey kaydetmez
     final hatalar = <String>[];
     final onay = <KocKayit>[];
     var kayitlar = kayitlariAyikla(yanit);
     if (yarimda) kayitlar = [for (final k in kayitlar) if (k.sorun == null) k];
+    if (b.genel) kayitlar = b.devam.webSorusu > 0 ? const [] : [for (final k in kayitlar) if (k.sorun == null && genelKayitlar.contains(k.ad)) k];
     if (kayitlar.isNotEmpty) state = state.copyWith(adim: () => 'Kaydediyor…');
     for (final (i, k) in kayitlar.indexed) {
       final no = '${duzeltme ? 'd' : 'k'}$i';
@@ -1458,7 +1461,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       await b.devam.kaydet?.call();
     }
     if (onay.isNotEmpty) await ref.read(kocWebDeposuProvider).onayEkle(WebOnayi(id: '${b.islemId}${duzeltme ? '-d' : ''}', kanal: b.kanal, mesajId: b.mesajId, kayitlar: onay));
-    return hatalar;
+    // Genel sohbette yazılamayan bilgi için ikinci istek gitmez.
+    return b.genel ? const [] : hatalar;
   }
 
   /// Web'e bakıldıysa kaynaklar cevabın altına bağlantı olarak eklenir.
@@ -1594,7 +1598,7 @@ class _BekleyenTur {
   /// İsteğin araç listesinde web araması var mı.
   final bool web;
 
-  /// Genel sohbetin turu: kayıt ve öneri işlenmez.
+  /// Genel sohbetin turu: yalnız [genelKayitlar] işlenir, Hakkımda önerisi gösterilmez.
   final bool genel;
   final KocDevam devam;
 

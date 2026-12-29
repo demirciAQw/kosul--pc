@@ -13,7 +13,7 @@ class KocKanal {
   final bool sabit;
   final String? projeId;
 
-  /// Genel sohbet: koçun kuralları, kayıtları ve hafızası olmayan, her konuya açık yapay zekâ.
+  /// Genel sohbet: koçun kuralları ve verisi olmadan, her konuya açık yapay zekâ.
   bool get genel => projeId == genelProje;
 }
 

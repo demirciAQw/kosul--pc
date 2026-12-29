@@ -201,7 +201,7 @@ void main() {
 
     test('boyu sınırlı: istem ve okuma araçları şişmez (her istekte gider)', () {
       final araclar = jsonEncode([for (final t in kocOkumaAraclari) t.toJson()]);
-      expect(kocSistemIstemi.length, lessThan(20500), reason: '${kocSistemIstemi.length}');
+      expect(kocSistemIstemi.length, lessThan(20700), reason: '${kocSistemIstemi.length}');
       expect(araclar.length, lessThan(5650), reason: '${araclar.length}');
       // Her kayıt söz diziminde bir kez geçer.
       for (final t in kocKayitTanimlari) {

@@ -263,9 +263,12 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
 ## Genel sohbet ve harcama sınırı (v10.12, şema 37)
 
 - **Genel sohbet** koç değildir, her konuda yapay zekâdır (`domain/koc_genel.dart`). `koc_kanallar.proje_id = 'genel'` ile tutulur (`genelProje`, `KocKanal.genel`); böyle bir proje satırı YOKTUR.
-  İsteğe yalnız `genelIstem`, Hakkımda, saat ve bugün/yarına bitmemiş ödev girer (koç isteğinin yaklaşık altıda biri); araçları `dosya_ac` ve `web_ara`.
-- **Genel sohbet hiçbir şey kaydetmez** (`_BekleyenTur.genel`: `<kayit>`, Hakkımda önerisi ve yazan araçlar boşa düşer) ve **koç onu görmez**: öbür sohbetler listesi, `veri_ara`, `sohbet_oku`,
+  İsteğe yalnız `genelIstem`, Hakkımda, mesajla ilgili en çok 8 bilgi, saat ve bugün/yarına bitmemiş ödev girer (koç isteğinin yaklaşık altıda biri); araçları `dosya_ac` ve `web_ara`.
+- **Genel sohbetten yalnız kalıcı bilgi yazılır** (`genelKayitlar`: `bilgi_yaz`, aynı cevabın içinde, ek istek yok; web'e bakılan cevapta hiçbiri). Öbür kayıtlar, Hakkımda önerisi ve yazan araçlar
+  boşa düşer (`_BekleyenTur.genel`). İstem sağlık, duygu, aile, inanç, para ve başkasının özelini yazdırmaz. Ayrıca **koç onu görmez**: öbür sohbetler listesi, `veri_ara`, `sohbet_oku`,
   `dosya_listele`, işlenmemiş dosyalar. Koçun okuduğu yeni bir `koc_sohbet` sorgusu yazılırsa `genelKanallarSql` ile süzülmeli.
+- **Reddetme hakkı** (öğrenci istedi): ders, çalışma, uyku saatinde ve bugün/yarına ödev açıkken koç da genel sohbet de tek cümleyle sohbeti geri çevirebilir. Ders yardımı, istenen iş ve üzgün ya da
+  zor durumdaki öğrenci ASLA geri çevrilmez; bu kısım öğrencinin değiştiremediği kurallarda da durur (`kocTeknikKurallar`).
 - **Günlük sınır dolardır**, token değil (`KocAyarlari.gunlukSent`, varsayılan 50; 0 sınırsız). Tutar `kocTutar` ile modelin fiyatından hesaplanır, `app_meta` `koc.maliyet`te gün gün durur (iki ay).
   Claude'a giden her istek `KocKullanimDeposu.ekle(model: …)` ile sayılmalı. MEB kitaplarının okunması ayrıdır (kendi 6 dolar sınırı). Fiyat değişirse `domain/koc_kullanim.dart`.
 - Sınırın %80'inde yazma alanının üstünde satır çıkar (`KocSinirSeridi`); dolunca istek gitmez.
