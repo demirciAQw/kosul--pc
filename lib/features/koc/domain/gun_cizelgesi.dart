@@ -244,32 +244,37 @@ const _guvenAdi = {1: 'zayıf', 2: 'orta', 3: 'güçlü'};
 /// Çalışma ile etüt aynı ailedir: etüt içindeki oturum çelişki değildir.
 CizelgeTuru _aile(CizelgeTuru t) => t == CizelgeTuru.etut ? CizelgeTuru.calisma : t;
 
+bool _kesisir(CizelgeSatiri a, CizelgeSatiri b) => a.bas!.isBefore(b.sonu) && b.bas!.isBefore(a.sonu);
+
 /// Aynı anda olamayacak iki satır. Telefon her şeyle çakışabilir (derste telefon kullanmak çelişki değil, bilgidir).
 bool _celisir(CizelgeSatiri a, CizelgeSatiri b) =>
-    _aile(a.tur) != _aile(b.tur) && a.tur != CizelgeTuru.telefon && b.tur != CizelgeTuru.telefon && a.bas!.isBefore(b.sonu) && b.bas!.isBefore(a.sonu);
+    _aile(a.tur) != _aile(b.tur) && a.tur != CizelgeTuru.telefon && b.tur != CizelgeTuru.telefon && _kesisir(a, b);
 
 /// Dakika.
 const _uzunBosluk = 45;
+const _ogleArasi = 90;
 
 /// [bas]–[son] arasının çizelgesi: satırlar, çelişkiler ve 45 dakikadan uzun bilinmeyen aralıklar. Ne işlendiği
-/// yazılmamış art arda dersler tek satıra iner. [planAyrintisi] false: etütlerin içeriği başka bölümde gidiyordur.
+/// yazılmamış dersler tek satıra iner (adları haftalık takvimde zaten gider); üstünde başka kayıt olan program
+/// saati yinelenmez. [planAyrintisi] false: etütlerin içeriği başka bölümde gidiyordur.
 String cizelgeMetni(List<CizelgeSatiri> satirlar, {required DateTime bas, required DateTime son, bool planAyrintisi = true}) {
   final saatli = [for (final s in satirlar) if (s.bas != null && s.sonu.isAfter(bas) && !s.bas!.isAfter(son)) s]..sort((a, b) => a.bas!.compareTo(b.bas!));
   final saatsiz = [for (final s in satirlar) if (s.bas == null) s];
   final out = <String>[];
   String aralik(DateTime a, DateTime? b) => '${_gunSaat(a, son)}–${b == null ? '?' : _gunSaat(b, son)}';
-  // Yazılmamış dersler: (ilk başlangıç, son bitiş, adlar).
-  (DateTime, DateTime, List<String>)? bos;
+  // Yazılmamış dersler: (ilk başlangıç, son bitiş, kaç satır).
+  (DateTime, DateTime, int)? bos;
   void bosBitir() {
-    if (bos case final b?) out.add('- ${aralik(b.$1, b.$2)} programda: ${b.$3.join(', ')} (ne işlendiği yazılmadı)');
+    if (bos case final b?) out.add('- ${aralik(b.$1, b.$2)} programda ${b.$3} ders, ne işlendiği yazılmadı');
     bos = null;
   }
 
   for (final s in saatli) {
     final celisen = [for (final o in saatli) if (!identical(o, s) && _celisir(s, o)) o];
+    if (s.programda && (s.girdiler.isEmpty || !planAyrintisi && s.calisma != null) && saatli.any((o) => !o.programda && _aile(o.tur) == _aile(s.tur) && _kesisir(o, s))) continue;
     if (s.tur == CizelgeTuru.ders && s.programda && s.girdiler.isEmpty && celisen.isEmpty) {
-      if (bos != null && s.bas!.difference(bos!.$2).inMinutes > _uzunBosluk) bosBitir();
-      bos = bos == null ? (s.bas!, s.sonu, [s.baslik]) : (bos!.$1, s.sonu, [...bos!.$3, s.baslik]);
+      if (bos != null && s.bas!.difference(bos!.$2).inMinutes > _ogleArasi) bosBitir();
+      bos = bos == null ? (s.bas!, s.sonu, 1) : (bos!.$1, s.sonu, bos!.$3 + 1);
       continue;
     }
     bosBitir();
@@ -279,11 +284,11 @@ String cizelgeMetni(List<CizelgeSatiri> satirlar, {required DateTime bas, requir
           [
             if (x.okul != null) '[${x.okul!.id}]' else if (x.blok != null) '[${x.blok!.id}]',
             if (x.metin.isNotEmpty) x.metin,
-            if (x.blok != null) '(${x.blok!.kaynak.ad}, güven ${_guvenAdi[x.blok!.guven] ?? 'orta'})',
+            if (x.blok != null) '(${x.blok!.kaynak.ad}, ${_guvenAdi[x.blok!.guven] ?? 'orta'})',
           ].join(' '),
     ].where((x) => x.isNotEmpty).join('; ');
     out.add('- ${aralik(s.bas!, s.bit)} ${s.baslik}${g.isEmpty ? '' : ': $g'}'
-        '${s.programda && s.girdiler.isEmpty ? ' (programda)' : ''}'
+        '${s.programda && s.girdiler.isEmpty && planAyrintisi ? ' (programda)' : ''}'
         '${celisen.isEmpty ? '' : ' · ÇELİŞKİ: ${celisen.map((o) => '${_saat(o.bas!)} ${o.baslik}').join(', ')}'}');
   }
   bosBitir();

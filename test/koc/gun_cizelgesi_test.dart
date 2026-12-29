@@ -95,7 +95,8 @@ void main() {
       );
       expect([for (final s in l) '${s.baslik}: ${s.girdiler.single.metin}'], ['Uyku: ', 'Çalışma: Kimya: 30 soru', 'Akşam etüdü: föy, yarım kaldı, 10 soru', 'Oturum: AYT Fizik: Tork testi, 8 doğru 2 yanlış 0 boş', 'Günün notu: yorgundu']);
       final m = cizelgeMetni(l, bas: _gun, son: _simdi, planAyrintisi: false);
-      expect(m, contains('- 18:30–19:20 Akşam etüdü\n'));
+      expect(m, isNot(contains('Akşam etüdü')), reason: 'o saatte oturum var; içeriği Çalışma saatleri bölümünde');
+      expect(cizelgeMetni(l, bas: _gun, son: _simdi), contains('- 18:30–19:20 Akşam etüdü: föy, yarım kaldı, 10 soru\n'));
       expect(m, isNot(contains('ÇELİŞKİ')), reason: 'etüt içindeki oturum çelişki değildir');
       expect(m, isNot(contains('yorgundu')), reason: 'notlar koça kendi bölümünde gider');
     });
@@ -103,10 +104,10 @@ void main() {
     test('koça giden metin: yazılmamış dersler tek satır, kimlikler düzeltmek için var', () {
       final l = gunCizelgesi(gun: _gun, simdi: _simdi, takvim: _program, okul: [OkulKaydi(id: 'o1', tarih: _gun, ders: 'Fizik', konu: 'Optik', notAldi: true)]);
       expect(cizelgeMetni(l, bas: DateTime(2026, 12, 22, 8), son: _simdi), '''
-- 08:30–10:00 programda: Matematik (ne işlendiği yazılmadı)
+- 08:30–10:00 programda 1 ders, ne işlendiği yazılmadı
 - 10:10–10:50 Fizik: [o1] Optik (not aldı)
-- 11:00–12:30 programda: Kimya, Matematik (ne işlendiği yazılmadı)
-- 15:30–16:40 programda: DYK Fizik (ne işlendiği yazılmadı)
+- 11:00–12:30 programda 2 ders, ne işlendiği yazılmadı
+- 15:30–16:40 programda 1 ders, ne işlendiği yazılmadı
 Bilinmeyen aralıklar (uydurma, uygun anda sor): 12:30–15:30, 16:40–21:00''');
     });
   });

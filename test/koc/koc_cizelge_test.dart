@@ -69,10 +69,10 @@ void main() {
       ];
       final bas = simdi.subtract(const Duration(hours: 24));
       final s = cizelgeMetni(gunCizelgesi(gun: simdi, simdi: simdi, bloklar: k), bas: bas, son: simdi);
-      expect(s, contains('- 08:00–15:00 Okul dersi: [d] (takvim planı, güven güçlü) · ÇELİŞKİ: 14:00 Çalışma: TYT Matematik'));
-      expect(s, contains('- 14:00–16:00 Çalışma: TYT Matematik: [c] (öğrenci söyledi, güven zayıf) · ÇELİŞKİ: 08:00 Okul dersi'));
+      expect(s, contains('- 08:00–15:00 Okul dersi: [d] (takvim planı, güçlü) · ÇELİŞKİ: 14:00 Çalışma: TYT Matematik'));
+      expect(s, contains('- 14:00–16:00 Çalışma: TYT Matematik: [c] (öğrenci söyledi, zayıf) · ÇELİŞKİ: 08:00 Okul dersi'));
       // Telefon başka blokla çelişki sayılmaz.
-      expect(s, contains('- 14:30–15:00 Telefon: [t] (ekran süresi, güven orta)\n'));
+      expect(s, contains('- 14:30–15:00 Telefon: [t] (ekran süresi, orta)\n'));
       expect(s, contains('Bilinmeyen aralıklar (uydurma, uygun anda sor): Pzt 21:00–Pzt 23:30, 07:00–08:00, 16:00–21:00'));
       expect(cizelgeMetni(const [], bas: bas, son: simdi), 'Bilinmeyen aralıklar (uydurma, uygun anda sor): Pzt 21:00–21:00');
     });
