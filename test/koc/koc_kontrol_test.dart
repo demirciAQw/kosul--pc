@@ -3,7 +3,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/drift.dart' show Value, Variable;
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,9 +16,11 @@ import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/ekran/domain/ekran_suresi.dart';
 import 'package:kocum/features/ekran/ekran_providers.dart';
 import 'package:kocum/features/koc/data/koc_bildirim_deposu.dart';
+import 'package:kocum/features/koc/data/koc_kullanim_deposu.dart';
 import 'package:kocum/features/koc/data/koc_mesaj_girdi_okuyucu.dart';
 import 'package:kocum/features/koc/data/koc_sohbet_deposu.dart';
 import 'package:kocum/features/koc/data/koc_soru_servisi.dart';
+import 'package:kocum/features/koc/domain/coach_model.dart';
 import 'package:kocum/features/koc/domain/koc_kontrol.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_ayarlari.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_kurallari.dart';
@@ -327,7 +329,7 @@ void main() {
       expect(await k.kontrol(_t(19, 40)), isNot(contains('calisma')));
     });
 
-    test('ağ yok, anahtar yok, token sınırı dolu: hazır metin gider, çökmez', () async {
+    test('ağ yok, anahtar yok, harcama sınırı dolu: hazır metin gider, çökmez', () async {
       final agsiz = await _kur();
       agsiz.claude.ag = false;
       expect(await agsiz.kontrol(_t(16)), 'donus mesajı gitti (hazır metin)');
@@ -338,7 +340,7 @@ void main() {
       expect(anahtarsiz.claude.istekler, isEmpty);
 
       final dolu = await _kur();
-      await dolu.db.customInsert('INSERT INTO koc_kullanim (id, istek, input, output, cache_read, cache_creation, updated_at) VALUES (?, 1, 999999, 0, 0, 0, 0)', variables: [Variable.withString('2026-11-30')]);
+      await KocKullanimDeposu(dolu.db, clock: () => _t(9)).ekle(const KocToken(output: 100000), model: claudeSonnetModel); // 1 dolar
       expect(await dolu.kontrol(_t(16)), 'donus mesajı gitti (hazır metin)');
       expect(dolu.claude.istekler, isEmpty);
     });
