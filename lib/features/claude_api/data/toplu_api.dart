@@ -65,6 +65,8 @@ class IoTopluApi implements TopluApi {
         await for (final x in govde) {
           for (var i = 0; i < x.length; i += _parca) {
             q.add(x.sublist(i, i + _parca > x.length ? x.length : i + _parca));
+            // Son parça da yola çıktıysa Claude isteği almış olabilir: "gitmedi" denemez.
+            if (giden + i + _parca >= uzunluk) kod = 'yanit-bekleme';
             await q.flush().timeout(durgun);
           }
           giden += x.length;

@@ -16,7 +16,7 @@ soru düzeyi; `solved_questions`, şema 26); cihazda denenmedi, ayrıntı `docs/
   Domain saf Dart: test edilebilir, Flutter'a bağlı değil.
 - Ortak: `lib/core/` (database, media, export, text, notifications, di).
 - Önemli yerler:
-  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 33)
+  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 36)
   - `solved_questions` (şema 26): tablette çözülen soru kaydı (bölüm I girdisi). GİZLİ KURAL: koç/MCP bu tabloyu
     okursa `questionId` gizli (`koc_gizli`) bir karta aitse satırın metni ve konusu çıkmaz. Şimdilik koç/MCP okumuyor.
   - `core/ledger/` değişiklik defteri: HLC, SQLite tetikleyicileri, uygulama/çakışma/geri alma
@@ -238,6 +238,17 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
   `odaktaHepAcik`); görüşme sürerken kimse çıkarılmaz. "10 dakika ara" ve "Bugünlük kapat" KALMALI. Erişilebilirlik izni KULLANILMAZ (ekrandaki her şeyi okuyabilir).
 - **Titreşim** `KocumTitresim`: alarm nitelikli dalga, `iptal` edilene kadar döner. Bildirim kanalının titreşimine güvenme: pil tasarrufunda susar. Kanal kimliği bu yüzden değişti.
 - **El sıkışma** `presentation/el_sikisma.dart`: elleri `CustomPainter` çizer (dış görsel yok), ivmeyi izler. Sallayamayan için basılı tutma ve "Dokunarak onayla" KALMALI.
+
+## MEB kitapları (v10.9, şema 36)
+
+- Koç 28 ders kitabını BİR kez okur (`domain/kitap_okuma.dart`, `kitap_okuma_servisi.dart`, ekran `meb_kitaplari_screen.dart`). Telefon PDF'i yalnız
+  `tymm.meb.gov.tr`'den indirir, `kocum/pdf` kanalı sayfaları WebP yapar, 20'şer sayfa Haiku 5.5'e toplu işlemle (yarı fiyat) gider.
+- **KİTAP METNİ YASAK:** künye "kısmen de olsa alınıp yayımlanamaz" diyor. PDF, resim, metin ya da çıkan notlar depoya, APK'ya, teste ya da günlüğe girmez.
+- **Para:** ücretli istek yalnız `KitapOkuyucu.oku` içinden, yalnız "Oku"/"Devam et"e basılınca gider. Her paketten önce en kötü tutar ayrılır
+  (`KitapDeposu.ayir`); ayrılan + harcanan `okumaSiniri` (6 $) aşılmaz. `hesapla` ve `topla` ücretsizdir.
+- **İki kez ödenmez:** paket kimliği istek gider gitmez yazılır. Yanıt beklerken kopan istek `gonderiliyor` kalır; Claude'un paket listesine bakılmadan
+  yeniden gönderilmez. İlerleme ve notlar yedeğe girer (`kitap_parcalari`, `kitap_notlari`, YEREL).
+- Koç notlara `konu_durumu` ile ulaşır (sorulan konunun kitaptaki yeri, önkoşulu, `eksikTahminleri`); her isteğe girmez.
 
 ## Koçun görevleri, tabloları, telefon nöbeti (v10.7, şema 35)
 

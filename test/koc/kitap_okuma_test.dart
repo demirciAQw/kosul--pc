@@ -14,7 +14,6 @@ import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/toplu_api.dart';
 import 'package:kocum/features/claude_api/domain/claude_error.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
-
 import 'package:kocum/features/koc/data/kitap_deposu.dart';
 import 'package:kocum/features/koc/data/kitap_indirici.dart';
 import 'package:kocum/features/koc/domain/kitap_okuma.dart';
@@ -488,7 +487,8 @@ void main() {
       expect(kitapNotlariCoz(k, 'olmaz'), isNull);
       expect(kitapNotlariCoz(k, '{"x":1}'), isNull);
       final l = kitapNotlariCoz(k, jsonEncode({'konular': [{'konu': 'Üslü  sayılar', 'sayfa': 0, 'ozet': 'a' * 900, 'onkosul': ['', 'Bölünebilme'], 'hata': [], 'kavram': []}, {'konu': ''}]}))!;
-      expect((l.single.konu, l.single.sayfa, l.single.ozet.length, l.single.onkosul), ('Üslü sayılar', null, 400, ['Bölünebilme']));
+      expect((l.single.konu, l.single.sayfa, l.single.ozet.length), ('Üslü sayılar', null, 400));
+      expect(l.single.onkosul, ['Bölünebilme']);
     });
   });
 }
