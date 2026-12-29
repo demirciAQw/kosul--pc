@@ -196,8 +196,8 @@ void main() {
   });
 
   test('koç da ders dışı soruya düzgün cevap verir (yönerge iki dilde)', () {
-    expect(kocYonergeIngilizce, contains('Questions outside school are welcome too'));
-    expect(kocYonergeOzgun, contains('Ders dışı sorulara da düzgün'));
+    expect(kocYonergeIngilizce, contains('Questions outside school are welcome'));
+    expect(kocYonergeOzgun, contains('Ders dışı sorular da olur'));
     expect(kocOkumaAraclari.any((t) => t.name == 'dosya_ac'), isTrue);
   });
 }

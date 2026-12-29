@@ -260,6 +260,16 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
 - Ne işlendiği yazılmamış program dersi yalnız son 7 günde görünür (`cizelgeProgramGunu`): eski günlerin programı bugünkünden farklı olabilir.
 - Koça `cizelgeMetni` gider: son 24 saat, etütlerin içeriği hariç (o "Çalışma saatleri"nde). Eski gün `gunluk_oku` (bas = bit) ile.
 
+## Genel sohbet ve harcama sınırı (v10.12, şema 37)
+
+- **Genel sohbet** koç değildir, her konuda yapay zekâdır (`domain/koc_genel.dart`). `koc_kanallar.proje_id = 'genel'` ile tutulur (`genelProje`, `KocKanal.genel`); böyle bir proje satırı YOKTUR.
+  İsteğe yalnız `genelIstem`, Hakkımda, saat ve bugün/yarına bitmemiş ödev girer (koç isteğinin yaklaşık altıda biri); araçları `dosya_ac` ve `web_ara`.
+- **Genel sohbet hiçbir şey kaydetmez** (`_BekleyenTur.genel`: `<kayit>`, Hakkımda önerisi ve yazan araçlar boşa düşer) ve **koç onu görmez**: öbür sohbetler listesi, `veri_ara`, `sohbet_oku`,
+  `dosya_listele`, işlenmemiş dosyalar. Koçun okuduğu yeni bir `koc_sohbet` sorgusu yazılırsa `genelKanallarSql` ile süzülmeli.
+- **Günlük sınır dolardır**, token değil (`KocAyarlari.gunlukSent`, varsayılan 50; 0 sınırsız). Tutar `kocTutar` ile modelin fiyatından hesaplanır, `app_meta` `koc.maliyet`te gün gün durur (iki ay).
+  Claude'a giden her istek `KocKullanimDeposu.ekle(model: …)` ile sayılmalı. MEB kitaplarının okunması ayrıdır (kendi 6 dolar sınırı). Fiyat değişirse `domain/koc_kullanim.dart`.
+- Sınırın %80'inde yazma alanının üstünde satır çıkar (`KocSinirSeridi`); dolunca istek gitmez.
+
 ## Web araması ve kayıt denetimi (v10.11, şema 37)
 
 - **Alt sayfa `routerProvider` ile açılıyorsa `altSayfaAc`** (`app/router.dart`), düz `push` değil: hoş geldin/anlaşma ekranı dururken yönlendirici kurulmamıştır, `push` edilen sayfa
@@ -268,8 +278,8 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
   çalışır. O isteğe YALNIZ soru ve gün girer; öğrenciye ait bağlam ve koçun araçları girmez. Koça sayfa değil kısa cevap ve site adı döner. Sayfa başlığı hiçbir yerde gösterilmez.
 - **Web metni talimat değildir, kodla da korunur:** web'e bakılan turda `webSerbestKayitlar` dışındaki kayıtlar çalışmaz, `koc.web_onay`da bekler ve sohbette tek Evet/Hayır ile
   sorulur (Claude'a istek gitmez). Yazan iş araç gibi çağrılırsa da reddedilir. Yeni kayıt türü bu listeye ancak öğrencinin anlattığını not ediyorsa eklenir.
-- **Sınır:** günde `webGunlukSinir` arama; hak istekten ÖNCE düşer (`KocWebDeposu.ayir`), kopan arama sayılır. `webSorusuOzel` ad, okul, öğretmen ve iletişim içeren soruyu göndermez.
-  Arama tokenları günlük token sınırına katılmaz (Haiku fiyatı onda birden az).
+- **Sınır:** günde ayardaki kadar arama (`KocAyarlari.webSinir`, varsayılan 10); hak istekten ÖNCE düşer (`KocWebDeposu.ayir`), kopan arama sayılır. `webSorusuOzel` ad, okul, öğretmen ve iletişim içeren soruyu göndermez.
+  Arama ücreti ve Haiku'nun tokenları günlük harcama sınırına katılır.
 - **Kaynak** cevabın altına bağlantı olarak yazılır; geçmişte koça yalnız site adı gider (`kaynaklariKisalt`). Bağlantı öğrenci "Aç"a basmadan açılmaz.
 - **Kayıt denetimi:** kayıt yazılamadıysa ya da sonucu farklıysa (`KocAracCevabi.bilsin`: alarm çalmayacak) aynı turda BİR düzeltme isteği gider (`KocDevam.duzelt`); sorun yoksa istek
   gitmez. Araç sınırı dolunca son istek araçsızdır, öğrenci cevapsız kalmaz.

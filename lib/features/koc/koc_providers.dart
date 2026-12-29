@@ -1147,7 +1147,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     }
     final depo = ref.read(kocWebDeposuProvider);
     final hak = await depo.ayir(webSoruSiniri, sinir: ayar.webSinir);
-    if (hak == 0) return const KocAracCevabi('Bugünkü web araması hakkı bitti (${ayar.webSinir} arama); yarın yenilenir. Bunu kısaca söyle, tahmin yürütme.', hata: true);
+    if (hak == 0) return KocAracCevabi('Bugünkü web araması hakkı bitti (${ayar.webSinir} arama); yarın yenilenir. Bunu kısaca söyle, tahmin yürütme.', hata: true);
     d.webSorusu++;
     try {
       final c = await ref.read(kocTekIstekProvider).webAra(soru: soru, simdi: ref.read(clockProvider)(), enCok: hak, iptal: _iptal.olunca);
