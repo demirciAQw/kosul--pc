@@ -48,7 +48,8 @@ class _Tasiyici implements ClaudeTransport {
     istekler.add(jsonDecode(request.body) as Map<String, dynamic>);
     String ev(Object o) => 'event: ${(o as Map)['type']}\ndata: ${jsonEncode(o)}\n\n';
     final body = ev({'type': 'message_start', 'message': {'model': 'claude-sonnet-5-5', 'usage': {'input_tokens': 10, 'output_tokens': 1}}}) +
-        ev({'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': kuyruk.isEmpty ? 'Tamam.' : kuyruk.removeAt(0)}}) +
+        ev({'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'text', 'text': ''}}) +
+        ev({'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': kuyruk.isEmpty ? 'Tamam.' : kuyruk.removeAt(0)}}) +
         ev({'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}, 'usage': {'output_tokens': 20}});
     return ClaudeHttpResponse(status: 200, headers: const {}, body: Stream.value(utf8.encode(body)));
   }

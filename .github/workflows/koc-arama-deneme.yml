@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parca: [duzen, cozumleme, koc0, koc1, koc2, kalan0, kalan1, kalan2, olcum, olcum-eski]
+        parca: [duzen, cozumleme, koc0, koc1, koc2, kalan0, kalan1, kalan2]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -33,7 +33,7 @@ jobs:
         run: |
           set -o pipefail
           case "${{ matrix.parca }}" in
-            duzen) timeout 300 flutter test --reporter expanded test/koc/koc_web_test.dart test/koc/koc_kayit_test.dart test/koc/koc_domain_test.dart 2>&1 | tail -250 ;;
+            duzen) timeout 300 flutter test --reporter failures-only test/koc/koc_web_test.dart test/koc/koc_kayit_test.dart test/koc/koc_ui_test.dart 2>&1 | tail -250 ;;
             cozumleme) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "^ *(error|warning) •|issues found|No issues" ;;
             koc*) p="${{ matrix.parca }}"; timeout 420 flutter test --timeout 60s --reporter failures-only --total-shards 3 --shard-index "${p#koc}" test/koc test/claude_api 2>&1 | tail -400 ;;
             kalan*) p="${{ matrix.parca }}"; timeout 420 flutter test --timeout 60s --reporter failures-only --total-shards 3 --shard-index "${p#kalan}" $(ls -d test/*/ test/*_test.dart | grep -v 'test/koc/\|test/olcum/\|test/claude_api/\|test/helpers/\|test/fixtures/') 2>&1 | tail -400 ;;

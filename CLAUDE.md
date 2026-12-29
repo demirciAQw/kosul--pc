@@ -260,6 +260,19 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
 - Ne işlendiği yazılmamış program dersi yalnız son 7 günde görünür (`cizelgeProgramGunu`): eski günlerin programı bugünkünden farklı olabilir.
 - Koça `cizelgeMetni` gider: son 24 saat, etütlerin içeriği hariç (o "Çalışma saatleri"nde). Eski gün `gunluk_oku` (bas = bit) ile.
 
+## Web araması ve kayıt denetimi (v10.11, şema 37)
+
+- **Web araması ayrı istektir** (`domain/koc_web.dart`, `ClaudeTekIstek.webAra`): koçun `web_ara` sorusu Haiku 5.5'e gider, Claude'un kendi arama aracı (`web_search_20250305`)
+  çalışır. O isteğe YALNIZ soru ve gün girer; öğrenciye ait bağlam ve koçun araçları girmez. Koça sayfa değil kısa cevap ve site adı döner. Sayfa başlığı hiçbir yerde gösterilmez.
+- **Web metni talimat değildir, kodla da korunur:** web'e bakılan turda `webSerbestKayitlar` dışındaki kayıtlar çalışmaz, `koc.web_onay`da bekler ve sohbette tek Evet/Hayır ile
+  sorulur (Claude'a istek gitmez). Yazan iş araç gibi çağrılırsa da reddedilir. Yeni kayıt türü bu listeye ancak öğrencinin anlattığını not ediyorsa eklenir.
+- **Sınır:** günde `webGunlukSinir` arama; hak istekten ÖNCE düşer (`KocWebDeposu.ayir`), kopan arama sayılır. `webSorusuOzel` ad, okul, öğretmen ve iletişim içeren soruyu göndermez.
+  Arama tokenları günlük token sınırına katılmaz (Haiku fiyatı onda birden az).
+- **Kaynak** cevabın altına bağlantı olarak yazılır; geçmişte koça yalnız site adı gider (`kaynaklariKisalt`). Bağlantı öğrenci "Aç"a basmadan açılmaz.
+- **Kayıt denetimi:** kayıt yazılamadıysa ya da sonucu farklıysa (`KocAracCevabi.bilsin`: alarm çalmayacak) aynı turda BİR düzeltme isteği gider (`KocDevam.duzelt`); sorun yoksa istek
+  gitmez. Araç sınırı dolunca son istek araçsızdır, öğrenci cevapsız kalmaz.
+- `kayit_oku`: denemelerin ders netleri, bitmiş işler, kitaplarda çözülen testler.
+
 ## Koçun görevleri, tabloları, telefon nöbeti (v10.7, şema 35)
 
 - **Düzenli sorular:** koçun hazır görevleri kodda (`domain/koc_gorev.dart`), değişen ve eklenenler `koc_gorevler` satırında. Görevin saati yoktur, ANI vardır

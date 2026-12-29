@@ -14,6 +14,9 @@ import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/data/koc_web_deposu.dart';
+import 'package:kocum/features/koc/domain/koc_kayit.dart';
+import 'package:kocum/features/koc/domain/koc_web.dart';
 import 'package:kocum/features/koc/data/koc_bilgi_deposu.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
 import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
@@ -279,12 +282,35 @@ void main() {
     expect(find.byKey(const Key('koc-fable-not')), findsOneWidget);
     expect(find.textContaining('30 gün'), findsOneWidget);
     expect(find.text('Ollama'), findsNothing);
+    expect(find.textContaining('günde en çok 10'), findsOneWidget);
+    await t.tap(find.byKey(const Key('koc-web')));
+    await settle(t);
     await t.enterText(find.byKey(const Key('koc-sinir')), '1000');
     await t.tap(find.byKey(const Key('koc-ayar-kaydet')));
     await settle(t);
     final kayit = KocAyarlari.ayristir((await t.runAsync(() => db.select(db.appMeta).get()))!.firstWhere((e) => e.metaKey == 'koc.ayarlar').metaValue);
-    expect((kayit.model, kayit.gunlukSinir, kayit.ikinciGorus), (KocModelSecimi.fable, 1000, IkinciGorusKaynagi.claude));
+    expect((kayit.model, kayit.gunlukSinir, kayit.ikinciGorus, kayit.web), (KocModelSecimi.fable, 1000, IkinciGorusKaynagi.claude, false));
     expect(t.takeException(), isNull);
+  });
+
+  uiTest('web\'e bakılan cevabın kayıtları: kartta ne yazılacağı görünür, Evet yazar, Hayır siler', (t) async {
+    WebOnayi o(String id, String baslik) => WebOnayi(id: id, kanal: 'ana', mesajId: 'm', kayitlar: [KocKayit('yapilacak_ekle', {'baslik': baslik, 'tur': 'gorev', 'son_tarih': '2099-02-06'})]);
+    final depo = KocWebDeposu(db);
+    await t.runAsync(() => depo.onayEkle(o('w1', 'YKS başvurusu')));
+    await pumpKoc(t);
+    await settle(t);
+    expect(find.text('• Görev: YKS başvurusu · 2099-02-06'), findsOneWidget);
+    await t.tap(find.byKey(const Key('koc-web-evet')));
+    await settle(t);
+    expect(find.byKey(const Key('koc-web-onay-w1')), findsNothing);
+    expect((await t.runAsync(() => db.select(db.yapilacaklar).get()))!.single.baslik, 'YKS başvurusu');
+    await t.runAsync(() => depo.onayEkle(o('w2', 'İstenmeyen')));
+    await settle(t);
+    await t.tap(find.byKey(const Key('koc-web-hayir')));
+    await settle(t);
+    expect(find.byKey(const Key('koc-web-onay-w2')), findsNothing);
+    expect(await t.runAsync(() => db.select(db.yapilacaklar).get()), hasLength(1));
+    expect(tr.istekler, isEmpty);
   });
 
   uiTest('KocGizleButton: gizleyince kilit simgesi, tekrar basınca kaldırır', (t) async {
