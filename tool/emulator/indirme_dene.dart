@@ -11,6 +11,9 @@ import 'package:kocum/features/koc/domain/meb_kitap.dart';
 import 'package:kocum/features/koc/kitap_okuma_servisi.dart';
 import 'package:path_provider/path_provider.dart';
 
+/// 28 kitabın dörtte biri (0-3); verilmezse hepsi.
+const dilim = int.fromEnvironment('DILIM', defaultValue: -1);
+
 void yaz(String s) => print('KITAP: $s'); // ignore: avoid_print
 
 Future<void> main() async {
@@ -18,7 +21,7 @@ Future<void> main() async {
   runApp(const Directionality(textDirection: TextDirection.ltr, child: Text('deneme')));
   final d = await Directory('${(await getTemporaryDirectory()).path}/kitap').create(recursive: true);
   final s = AndroidKitapSayfaci();
-  for (final k in mebKitaplari) {
+  for (final k in [for (final (i, k) in mebKitaplari.indexed) if (dilim < 0 || i % 4 == dilim) k]) {
     final sure = Stopwatch()..start();
     try {
       final f = await KitapIndirici().indir(k, d);

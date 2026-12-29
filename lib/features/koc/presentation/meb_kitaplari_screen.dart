@@ -60,7 +60,7 @@ class _MebKitaplariScreenState extends ConsumerState<MebKitaplariScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('MEB kitapları')),
       body: ListView(key: const Key('meb-kitaplari'), padding: EdgeInsets.fromLTRB(16, 4, 16, 32 + altBosluk(context)), children: [
-        Text('Koç, 9-12. sınıf ders kitaplarını bir kez okur ve her konu için kısa bir not çıkarır. Yanlış yaptığın konunun altında hangi eski konunun eksik olabileceğini buradan tahmin eder. Kitabın kendisi saklanmaz.', style: soluk),
+        Text('Koç, 9, 10 ve 11. sınıf ders kitaplarını (12. sınıftan yalnız Din Kültürü) bir kez okur ve her konu için kısa bir not çıkarır. Yanlış yaptığın konunun altında hangi eski konunun eksik olabileceğini buradan tahmin eder. Kitabın kendisi saklanmaz.', style: soluk),
         const SizedBox(height: 12),
         _OkumaKarti(hal),
         if (eksikler.isNotEmpty) ...[
