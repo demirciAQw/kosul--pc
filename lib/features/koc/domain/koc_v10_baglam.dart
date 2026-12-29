@@ -77,7 +77,7 @@ String kocV10Baglami({
     ('Koçun soruları (son iki günde cevapsız kalan; yineleme)', sorular),
     ('Konu durumu', konular),
     ('Koçun takvimi (son günler)', gunluk),
-    ('Günlük çizelge (son 24 saat; öğrenci de görür. Eski gün gunluk_oku ile)', cizelge),
+    ('Günlük çizelge (son 24 saat; eskisi gunluk_oku ile)', cizelge),
     ('Bu mesajla ilgili bilgiler', bilgi),
     ('Ekran süresi (telefonun kendi ölçümü)', ekranSuresi),
     ('Uyku, stres ve hareket (kaynağı köşeli parantezde)', saglik),

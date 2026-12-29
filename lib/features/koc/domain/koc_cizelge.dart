@@ -34,6 +34,9 @@ enum CizelgeTuru {
 /// Bloğun nereden geldiği. Öğrencinin sözü tek başına "kesin" değildir.
 enum CizelgeKaynagi {
   ogrenciDedi('ogrenci_dedi', 'öğrenci söyledi', 'sen söyledin'),
+
+  /// Öğrenci çizelgeye kendi eliyle yazdı ya da düzeltti.
+  elle('elle', 'öğrenci yazdı', 'sen yazdın'),
   oturum('oturum', 'uygulamadaki oturum', 'uygulama ölçtü'),
   takvim('takvim', 'takvim planı', 'takvimden'),
   ekran('ekran', 'ekran süresi', 'telefon ölçtü'),

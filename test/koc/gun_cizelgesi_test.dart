@@ -78,6 +78,32 @@ void main() {
       expect((l.single.baslik, l.single.girdiler.single.metin), ('Okul', 'Fizik: Optik'));
     });
 
+    test('"Okul" kalemi: saatli kayıt da altına gelir', () {
+      final l = gunCizelgesi(gun: _gun, simdi: _simdi, takvim: [_ders('Okul', 510, 910)], okul: [OkulKaydi(id: 'o', tarih: _gun, ders: 'Fizik', konu: 'Optik', basDk: 610, bitDk: 650)]);
+      expect(l.single.girdiler.single.metin, 'Fizik: Optik');
+    });
+
+    test('boş geçen ders kendi saatinde ve türünde görünür', () {
+      List<String> bos(List<String> etiketler) => [
+            for (final s in gunCizelgesi(gun: _gun, simdi: _simdi, takvim: _program, bosZaman: [BosZamanSatiri(id: 'b', ne: 'Boş ${etiketler.contains('dyk') ? 'Fizik' : 'Matematik'} dersi', etiketler: ['ders', ...etiketler])]))
+              if (s.girdiler.isNotEmpty) '${s.bas!.hour} ${s.baslik}',
+          ];
+      expect(bos([]), ['8 Matematik']);
+      expect(bos(['11:50']), ['11 Matematik']);
+      expect(bos(['dyk']), ['15 DYK Fizik']);
+    });
+
+    test('yapılmayan ve sonucu bilinmeyen etüt koça olduğu gibi gider', () {
+      final etut = _ders('Akşam etüdü', 1110, 1160, tur: TakvimTuru.etut);
+      String metin(PlanDurumu d, {DateTime? simdi}) => cizelgeMetni(
+            gunCizelgesi(gun: _gun, simdi: simdi ?? _simdi, calismalar: calismaSaatleri([etut], [OturumPlani(id: 'p', gun: '2026-12-22', baslangicDk: 1110, bitisDk: 1160, takvimId: etut.id, ne: 'föy', durum: d)], _gun)),
+            bas: DateTime(2026, 12, 22, 18), son: simdi ?? _simdi, planAyrintisi: false);
+      final yarin = DateTime(2026, 12, 23, 9);
+      expect(metin(PlanDurumu.yapilmadi, simdi: yarin), contains('Akşam etüdü: föy, yapmadı'), reason: 'dünkü etüt başka bölümde gitmez');
+      expect(metin(PlanDurumu.planli, simdi: yarin), contains('föy (planlıydı, sonucu belli değil)'));
+      expect(metin(PlanDurumu.yapilmadi), contains('18:00–21:00'), reason: 'yapılmayan etüt boşluğu kapatmaz');
+    });
+
     test('etüt, oturum, blok ve notlar saat sırasında; kopya bloklar yinelenmez', () {
       final etut = _ders('Akşam etüdü', 1110, 1160, tur: TakvimTuru.etut);
       final plan = OturumPlani(id: 'p', gun: '2026-12-22', baslangicDk: 1110, bitisDk: 1160, takvimId: etut.id, ne: 'föy', durum: PlanDurumu.yarim, sonuc: '10 soru');
@@ -85,7 +111,7 @@ void main() {
         gun: _gun,
         simdi: _simdi,
         calismalar: calismaSaatleri([etut], [plan], _gun),
-        oturumlar: [BitenOturum(id: 's', bas: DateTime(2026, 12, 22, 18, 35), bit: DateTime(2026, 12, 22, 19), ders: 'AYT Fizik', bolumler: 'Tork testi', dogru: 8, yanlis: 2, bos: 0)],
+        oturumlar: [BitenOturum(id: 's', bas: DateTime(2026, 12, 22, 18, 35), bit: DateTime(2026, 12, 22, 19), dersler: const {'AYT Fizik'}, bolumler: const ['Tork testi, 8 doğru 2 yanlış 0 boş'])],
         bloklar: [
           CizelgeKaydi(id: 'u', baslangic: DateTime(2026, 12, 21, 23, 50), bitis: DateTime(2026, 12, 22, 6, 45), tur: CizelgeTuru.uyku, kaynak: CizelgeKaynagi.ogrenciDedi),
           CizelgeKaydi(id: 'oturum:s', baslangic: DateTime(2026, 12, 22, 18, 35), bitis: DateTime(2026, 12, 22, 19), tur: CizelgeTuru.calisma, kaynak: CizelgeKaynagi.oturum),
@@ -95,7 +121,8 @@ void main() {
       );
       expect([for (final s in l) '${s.baslik}: ${s.girdiler.single.metin}'], ['Uyku: ', 'Çalışma: Kimya: 30 soru', 'Akşam etüdü: föy, yarım kaldı, 10 soru', 'Oturum: AYT Fizik: Tork testi, 8 doğru 2 yanlış 0 boş', 'Günün notu: yorgundu']);
       final m = cizelgeMetni(l, bas: _gun, son: _simdi, planAyrintisi: false);
-      expect(m, contains('- 18:30–19:20 Akşam etüdü\n'));
+      expect(m, contains('- 18:30–19:20 Akşam etüdü\n'), reason: 'bugünkü etüdün içeriği Çalışma saatleri bölümünde');
+      expect(cizelgeMetni(l, bas: _gun, son: _simdi), contains('- 18:30–19:20 Akşam etüdü: föy, yarım kaldı, 10 soru\n'));
       expect(m, isNot(contains('ÇELİŞKİ')), reason: 'etüt içindeki oturum çelişki değildir');
       expect(m, isNot(contains('yorgundu')), reason: 'notlar koça kendi bölümünde gider');
     });
@@ -103,10 +130,10 @@ void main() {
     test('koça giden metin: yazılmamış dersler tek satır, kimlikler düzeltmek için var', () {
       final l = gunCizelgesi(gun: _gun, simdi: _simdi, takvim: _program, okul: [OkulKaydi(id: 'o1', tarih: _gun, ders: 'Fizik', konu: 'Optik', notAldi: true)]);
       expect(cizelgeMetni(l, bas: DateTime(2026, 12, 22, 8), son: _simdi), '''
-- 08:30–10:00 programda: Matematik (ne işlendiği yazılmadı)
+- 08:30–10:00 programda 1 ders, ne işlendiği yazılmadı
 - 10:10–10:50 Fizik: [o1] Optik (not aldı)
-- 11:00–12:30 programda: Kimya, Matematik (ne işlendiği yazılmadı)
-- 15:30–16:40 programda: DYK Fizik (ne işlendiği yazılmadı)
+- 11:00–12:30 programda 2 ders, ne işlendiği yazılmadı
+- 15:30–16:40 programda 1 ders, ne işlendiği yazılmadı
 Bilinmeyen aralıklar (uydurma, uygun anda sor): 12:30–15:30, 16:40–21:00''');
     });
   });
@@ -157,9 +184,34 @@ Bilinmeyen aralıklar (uydurma, uygun anda sor): 12:30–15:30, 16:40–21:00'''
       expect(b.baslangic, DateTime(2026, 12, 22, 15, 20));
       await depo.cizelgeYerineYaz(b.id, baslangic: b.baslangic, bitis: b.bitis, tur: CizelgeTuru.calisma, aciklama: '12 soru', ders: 'Kimya');
       b = (await depo.gun(_gun)).single.girdiler.single.blok!;
-      expect((b.aciklama, b.ders, b.kaynak), ('12 soru', 'Kimya', CizelgeKaynagi.ogrenciDedi));
+      expect((b.aciklama, b.ders, b.kaynak), ('12 soru', 'Kimya', CizelgeKaynagi.elle));
+      // Eliyle yazdığını koç değiştirirse sohbette görünür.
+      expect((await koc('cizelge_duzelt', {'id': b.id, 'bitis': '2026-12-22T16:10'})).ozet, isNotNull);
       await depo.cizelgeSil(b.id);
       expect(await depo.gun(_gun), isEmpty);
+    });
+
+    test('takvim sonradan değişse de geçmiş etüt kendi saatiyle durur', () async {
+      final planlar = OturumPlaniDeposu(db, clock: () => _simdi);
+      await planlar.yaz(gun: '2026-12-21', takvimId: 'silinmis', baslangicDk: 1110, bitisDk: 1160, ne: 'föy', durum: PlanDurumu.tamam);
+      final s = (await depo.gun(DateTime(2026, 12, 21))).single;
+      expect((s.baslik, s.bas, s.girdiler.single.metin), ('Etüt', DateTime(2026, 12, 21, 18, 30), 'föy, tamamladı'));
+    });
+
+    test('oturumun her bölümü kendi sonucuyla; boş eski gün sorulmaz', () async {
+      await db.into(db.studySessions).insert(StudySessionsCompanion.insert(id: 's', status: 'completed', startedAt: DateTime(2026, 12, 22, 16), endedAt: Value(DateTime(2026, 12, 22, 17))));
+      for (final (i, ad, d) in [(0, 'Türev testi', 9), (1, 'Limit testi', 2)]) {
+        await db.into(db.sessionItems).insert(SessionItemsCompanion.insert(id: 'i$i', sessionId: 's', label: ad, pages: const [], sortOrder: i, subject: const Value('AYT Matematik'), correct: Value(d), wrong: Value(10 - d), blank: const Value(0)));
+      }
+      final s = (await depo.gun(_gun)).single;
+      expect([for (final g in s.girdiler) g.metin], ['Türev testi, 9 doğru 1 yanlış 0 boş', 'Limit testi, 2 doğru 8 yanlış 0 boş']);
+      expect((await koc('gunluk_oku', {'bas': '2026-10-01', 'bit': '2026-10-01'})).metin, isNot(contains('Bilinmeyen')));
+    });
+
+    test('koçun saati öğrencininkini ezmez; aynı konu başka saatte yeni kayıttır', () async {
+      await depo.okulEkle(tarih: _gun, ders: 'Matematik', konu: 'Türev', basDk: 510, bitDk: 550);
+      await koc('okulda_islenen_yaz', {'tarih': '2026-12-22', 'ders': 'Matematik', 'konu': 'Türev', 'saat': '11:50-12:30'});
+      expect([for (final o in await depo.okul(bas: _gun)) o.basDk], [510, 710]);
     });
 
     test('tek gün gunluk_oku: çizelge ve notlar, okul kaydı bir kez', () async {
@@ -173,8 +225,11 @@ Bilinmeyen aralıklar (uydurma, uygun anda sor): 12:30–15:30, 16:40–21:00'''
     test('koçtan gizli ders notunun varlığı koça gitmez, öğrenci görür', () async {
       await db.into(db.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(id: 'o', tarih: _gun, ders: 'Fizik', konu: 'Optik', notAldi: const Value(true), notId: const Value('n1'), createdAt: _simdi, updatedAt: _simdi));
       await KocGizliDeposu(db, clock: () => _simdi).ekle('study_notes', 'n1');
-      expect((await depo.gun(_gun)).single.girdiler.single.metin, 'Optik (notu kayıtlı)');
-      expect((await depo.gun(_gun, kocIcin: true)).single.girdiler.single.metin, 'Optik');
+      expect((await depo.gun(_gun)).single.girdiler.single.metin, 'Optik');
+      Future<String> metin() async => (await koc('gunluk_oku', {'bas': '2026-12-22', 'bit': '2026-12-22'})).metin;
+      expect(await metin(), isNot(contains('not')), reason: 'gizli notun varlığı söylenmez');
+      await KocGizliDeposu(db, clock: () => _simdi).kaldir('study_notes', 'n1');
+      expect(await metin(), contains('Optik (notu kayıtlı)'));
     });
   });
 
@@ -260,6 +315,22 @@ Bilinmeyen aralıklar (uydurma, uygun anda sor): 12:30–15:30, 16:40–21:00'''
       final p = (await t.runAsync(() => OturumPlaniDeposu(db).hepsi(bas: '2026-12-22')))!;
       expect(p.single.ne, 'Fizik föyü');
       expect(find.textContaining('Fizik föyü'), findsOneWidget);
+    });
+
+    testWidgets('elle eklenen okul kaydına saat uydurulmaz: kendi dersine girer', (t) async {
+      final db = await kur(t);
+      await otur(t);
+      await t.tap(find.byKey(const Key('cizelge-ekle')));
+      await otur(t);
+      await t.tap(find.byKey(const Key('cizelge-tur-Okul')));
+      await t.pump();
+      await t.enterText(find.byKey(const Key('cizelge-ders')), 'Fizik');
+      await t.enterText(find.byKey(const Key('cizelge-ne')), 'Optik');
+      await t.tap(find.byKey(const Key('cizelge-kaydet')));
+      await otur(t);
+      expect((await t.runAsync(() => db.select(db.okuldaIslenen).getSingle()))!.basDk, isNull);
+      expect(find.text('Ne işlediğinizi yaz'), findsNothing);
+      expect(find.text('Saati yazılmayanlar ve notlar'), findsNothing);
     });
 
     testWidgets('önceki güne geçilir, gelecek gün kapalıdır', (t) async {

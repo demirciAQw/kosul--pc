@@ -77,6 +77,9 @@ const hazirTablolar = [
 /// Boş geçen dersin satırı: günün boş zaman sorusunun yerine geçmez.
 const bosDersEtiketi = 'ders';
 
+/// Boş geçen ders DYK dersiyse ayrıca bununla işaretlenir; saati biliniyorsa "10:10" etiketi de taşır.
+const bosDykEtiketi = 'dyk';
+
 /// Boş zaman tablosunda telefonun ölçümünden gelen, elle yazılmayan sütun.
 const telefonSutunu = 'Telefon';
 

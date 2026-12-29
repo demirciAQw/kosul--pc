@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -64,8 +66,13 @@ class _CizelgeFormuState extends ConsumerState<CizelgeFormu> {
   int? _bas;
   int? _bit;
   bool _bos = false, _mesgul = false;
+
+  /// Yeni okul kaydında saat yalnız öğrenci seçtiyse yazılır: uydurma saat kaydı kendi dersinden ayırır.
+  bool _saatSecildi = false;
   String? _hata;
 
+  bool get _saatsiz => _yeni && widget.ders == null && _sec.okul && !_saatSecildi;
+  bool get _dersli => _sec.okul || const {CizelgeTuru.calisma, CizelgeTuru.etut, CizelgeTuru.ders}.contains(_sec.tur);
   bool get _yeni => widget.okul == null && widget.blok == null;
 
   static int _dk(DateTime t) => t.hour * 60 + t.minute;
@@ -91,8 +98,11 @@ class _CizelgeFormuState extends ConsumerState<CizelgeFormu> {
     } else if (d != null) {
       _secenekler = _okulSecenekleri;
       _sec = _okulSecenekleri[d.dyk ? 1 : 0];
-      _bas = _dk(d.bas!);
-      _bit = _dk(d.bit!);
+      // "Okul" diye tek kalemin saati dersin saati değildir.
+      if (d.ders.isNotEmpty) {
+        _bas = _dk(d.bas!);
+        _bit = _dk(d.bit!);
+      }
     } else {
       _secenekler = [_blokSecenekleri.first, ..._okulSecenekleri, ..._blokSecenekleri.skip(1)];
       _sec = _secenekler.first;
@@ -117,7 +127,21 @@ class _CizelgeFormuState extends ConsumerState<CizelgeFormu> {
     final dk = (bas ? _bas : _bit) ?? _bas ?? 9 * 60;
     final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: dk ~/ 60, minute: dk % 60));
     if (t == null || !mounted) return;
-    setState(() => bas ? _bas = t.hour * 60 + t.minute : _bit = t.hour * 60 + t.minute);
+    setState(() {
+      final yeni = t.hour * 60 + t.minute;
+      if (_saatsiz) {
+        // Okul kaydında ilk seçim: öteki saat ders süresi kadar uzağa konur.
+        _bas = bas ? yeni : math.max<int>(0, yeni - 40);
+        _bit = bas ? math.min<int>(1439, yeni + 40) : yeni;
+      } else if (bas) {
+        // Süre korunur.
+        if (_bas != null && _bit != null) _bit = (_bit! + yeni - _bas! + 1440) % 1440;
+        _bas = yeni;
+      } else {
+        _bit = yeni;
+      }
+      _saatSecildi = true;
+    });
   }
 
   String? _denetle() {
@@ -125,13 +149,20 @@ class _CizelgeFormuState extends ConsumerState<CizelgeFormu> {
     if (_sec.okul) {
       if (ders.isEmpty) return 'Hangi ders olduğunu yaz.';
       if (ne.isEmpty && !_bos) return 'Ne işlediğinizi yaz.';
-      if ((_bas == null) != (_bit == null)) return 'Başlangıç ve bitişi birlikte seç.';
-      if (_bas != null && _bit! <= _bas!) return 'Bitiş başlangıçtan sonra olmalı.';
+      if (!_saatsiz && (_bas == null) != (_bit == null)) return 'Başlangıç ve bitişi birlikte seç.';
+      if (!_saatsiz && _bas != null && _bit! <= _bas!) return 'Bitiş başlangıçtan sonra olmalı.';
     } else {
       if (ders.isEmpty && ne.isEmpty && const {CizelgeTuru.calisma, CizelgeTuru.etut, CizelgeTuru.diger}.contains(_sec.tur)) return 'Ne yaptığını yaz.';
       if (_bas == _bit) return 'Başlangıç ve bitiş aynı olamaz.';
     }
-    if (_bas != null && _an(_bas!).isAfter(ref.read(clockProvider)())) return 'Daha gelmemiş bir saat. Plan yapmak için Bugün\'den çalışma ekle.';
+    if (_saatsiz || _bas == null) return null;
+    final now = ref.read(clockProvider)();
+    if (_an(_bas!).isAfter(now)) return 'Daha gelmemiş bir saat. Plan yapmak için Bugün\'den çalışma ekle.';
+    if (!_sec.okul && _bit != null) {
+      final sure = (_bit! - _bas! + 1440) % 1440;
+      if (sure > 12 * 60) return 'Bitiş başlangıçtan önce görünüyor. Saatleri kontrol et.';
+      if (_an(_bas! + sure).isAfter(now.add(const Duration(minutes: 5)))) return 'Bitiş saati daha gelmedi.';
+    }
     return null;
   }
 
@@ -143,22 +174,24 @@ class _CizelgeFormuState extends ConsumerState<CizelgeFormu> {
     if (_mesgul) return;
     setState(() => _mesgul = true);
     final depo = ref.read(kocCizelgeDeposuProvider);
-    final ders = _ders.text.trim(), ne = _ne.text.trim();
+    // Alanı görünmeyen türde ders saklanmaz; öğrenci onu düzeltemezdi.
+    final ders = _dersli ? _ders.text.trim() : '', ne = _ne.text.trim();
+    final bas0 = _saatsiz ? null : _bas, bit0 = _saatsiz ? null : _bit;
     final o = widget.okul, b = widget.blok;
     try {
       if (_bos) {
-        await ref.read(kocFormKaydiProvider).dersler(_gun, [DersCevabi(ders: ders, dyk: _sec.dyk, konu: ne, bosGecti: true)]);
+        await ref.read(kocFormKaydiProvider).dersler(_gun, [DersCevabi(ders: ders, dyk: _sec.dyk, konu: ne, bosGecti: true, basDk: bas0)]);
       } else if (o != null) {
-        await depo.okulGuncelle(o.id, ders: ders, konu: ne, dyk: _sec.dyk, basDk: _bas, bitDk: _bit);
+        await depo.okulYerineYaz(o.id, ders: ders, konu: ne, dyk: _sec.dyk, basDk: bas0, bitDk: bit0);
       } else if (_sec.okul) {
-        await depo.okulEkle(tarih: _gun, ders: ders, konu: ne, kaynak: 'ben', dyk: _sec.dyk, basDk: _bas, bitDk: _bit);
+        await depo.okulEkle(tarih: _gun, ders: ders, konu: ne, kaynak: 'ben', dyk: _sec.dyk, basDk: bas0, bitDk: bit0);
       } else {
         final bas = _an(_bas!);
         final bit = _bit == null ? null : _an(_bit! < _bas! ? _bit! + 1440 : _bit!);
         final d = ders.isEmpty ? null : ders;
         b != null
             ? await depo.cizelgeYerineYaz(b.id, baslangic: bas, bitis: bit, tur: _sec.tur, aciklama: ne, ders: d)
-            : await depo.cizelgeEkle(baslangic: bas, bitis: bit, tur: _sec.tur, aciklama: ne, ders: d, kaynak: CizelgeKaynagi.ogrenciDedi, yinelemeyiAtla: false);
+            : await depo.cizelgeEkle(baslangic: bas, bitis: bit, tur: _sec.tur, aciklama: ne, ders: d, kaynak: CizelgeKaynagi.elle, yinelemeyiAtla: false);
       }
       if (mounted) sayfayiKapat(context);
     } on Exception catch (_) {
@@ -181,12 +214,11 @@ class _CizelgeFormuState extends ConsumerState<CizelgeFormu> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final programda = widget.ders != null;
-    final dersli = _sec.okul || const {CizelgeTuru.calisma, CizelgeTuru.etut, CizelgeTuru.ders}.contains(_sec.tur);
     String saat(int? dk) => dk == null ? '?' : saatMetni(dk);
     return SingleChildScrollView(
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(
-          programda ? '${widget.ders!.baslik} · ${saat(_bas)}–${saat(_bit)}' : '${_yeni ? 'Ne yaptın?' : 'Düzelt'} · ${gunKisaAdlari[_gun.weekday - 1]} ${_gun.day}.${_gun.month}',
+          programda ? '${widget.ders!.baslik} · ${saat(_dk(widget.ders!.bas!))}–${saat(_dk(widget.ders!.bit!))}' : '${_yeni ? 'Ne yaptın?' : 'Düzelt'} · ${gunKisaAdlari[_gun.weekday - 1]} ${_gun.day}.${_gun.month}',
           style: theme.textTheme.titleLarge,
         ),
         const SizedBox(height: 12),
@@ -196,12 +228,24 @@ class _CizelgeFormuState extends ConsumerState<CizelgeFormu> {
           ]),
           const SizedBox(height: 8),
           Wrap(spacing: 8, children: [
-            OutlinedButton(key: const Key('cizelge-bas'), onPressed: () => _saat(true), child: Text('Başlangıç ${saat(_bas)}')),
-            OutlinedButton(key: const Key('cizelge-bit'), onPressed: () => _saat(false), child: Text('Bitiş ${saat(_bit)}')),
+            OutlinedButton(key: const Key('cizelge-bas'), onPressed: () => _saat(true), child: Text('Başlangıç ${saat(_saatsiz ? null : _bas)}')),
+            OutlinedButton(key: const Key('cizelge-bit'), onPressed: () => _saat(false), child: Text('Bitiş ${saat(_saatsiz ? null : _bit)}')),
+            if (_sec.okul && !_saatsiz && _bas != null)
+              TextButton(
+                key: const Key('cizelge-saatsiz'),
+                onPressed: () => setState(() {
+                  if (_yeni) {
+                    _saatSecildi = false;
+                  } else {
+                    _bas = _bit = null;
+                  }
+                }),
+                child: const Text('Saati bilmiyorum'),
+              ),
           ]),
           const SizedBox(height: 8),
         ],
-        if (dersli && (widget.ders?.ders ?? '').isEmpty) ...[
+        if (_dersli && (widget.ders?.ders ?? '').isEmpty) ...[
           TextField(
             key: const Key('cizelge-ders'),
             controller: _ders,
