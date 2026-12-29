@@ -268,7 +268,7 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
 - **Tablolar** (`domain/koc_tablo.dart`): uyku, okul, DYK ve etüt var olan kayıtların GÖRÜNÜMÜDÜR, ikinci kopya tutulmaz; boş zaman ve koçun açtıkları
   `koc_tablolar` + `koc_tablo_satirlari`. İstekte yalnız dizin gider, içi `tablo_oku` ile okunur. Sütun silinmez, yalnız eklenir.
 - **Uyku paylaşımı kapalıyken** koça yalnız öğrencinin söylediği (`ogrenci_dedi`) gider: `kocaGidenSaglik`. Saatin ölçtüğü ve stres gitmez.
-- **Koçun dosyaları** ekranı: görevler, anlaşmalar, tablolar, raf (`koc_dosyalar.rafta`). Raf dosyalarının isteğe yalnız adı girer.
+- **Koçun dosyaları** ekranı: görevler, anlaşmalar, tablolar, raf (`koc_dosyalar.rafta`). Raf dosyalarının isteğe yalnız adı girer. Takip: Günlük çizelge'deki ataç ya da raf menüsü (`kocTakipEtsin`) koça hazır bir istek yazar; öğrenci gönderir, koç dosyayı bir kez okur, planı kendi görev ve yapılacak kayıtlarına yazar, sonrası çizelgeden yürür.
 - **Telefon nöbeti** (`features/nobet`, `tool/nobet_patch.dart`): Dart yalnız PENCERELERİ hesaplar (`nobetPencereleri`, saf); uyarı yerel serviste (`specialUse`),
   uygulama kapalıyken de çalışır, ağ ve yapay zekâ yok. Yalnız öğrenci el sıkışınca ya da Ayarlar'dan açınca. Ders, uyku, yemek, sessiz saat, görüşme ve
   çalan alarmda susar; "10 dakika ara" ve "Bugünlük kapat" her uyarıda KALMALI. Flaş saniyede birden hızlı yanmaz.

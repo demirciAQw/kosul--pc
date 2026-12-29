@@ -6,6 +6,8 @@ import '../../../core/di/core_providers.dart';
 import '../domain/konu_durumu.dart';
 import '../koc_providers.dart';
 import 'gunluk_cizelge.dart';
+import 'koc_dosyalar_screen.dart' show kocTakipEtsin, kocaDosyaVer;
+import 'koc_ek_secici.dart' show kocEkKaynagiSec;
 
 final _konularProvider = FutureProvider.autoDispose<List<KonuDurumu>>((ref) {
   ref.watch(kocMesajVeriDegisimiProvider);
@@ -24,11 +26,26 @@ class KocTakvimiScreen extends ConsumerWidget {
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Günlük çizelge'),
+            actions: [
+              IconButton(
+                key: const Key('cizelge-dosya'),
+                tooltip: 'Koçun takip edeceği dosyayı ekle',
+                onPressed: () => _dosyaEkle(context, ref),
+                icon: const Icon(Icons.attach_file_rounded),
+              ),
+            ],
             bottom: const TabBar(tabs: [Tab(text: 'Gün'), Tab(text: 'Konular')]),
           ),
           body: TabBarView(children: [const GunlukCizelge(), _konular(context, ref)]),
         ),
       );
+
+  Future<void> _dosyaEkle(BuildContext context, WidgetRef ref) async {
+    final kaynak = await kocEkKaynagiSec(context);
+    if (kaynak == null || !context.mounted) return;
+    final eklenen = await kocaDosyaVer(context, ref, kaynak);
+    if (eklenen.isNotEmpty && context.mounted) kocTakipEtsin(context, ref, eklenen);
+  }
 
   Widget _konular(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);

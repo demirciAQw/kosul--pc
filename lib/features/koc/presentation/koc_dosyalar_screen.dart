@@ -32,6 +32,41 @@ void _kocaYaz(BuildContext context, WidgetRef ref, KocTaslak t) {
   context.go(AppRoutes.koc);
 }
 
+/// Seçilen dosyaları "Koçun dosyaları"na koyar ve eklenenleri döner.
+Future<List<KocDosya>> kocaDosyaVer(BuildContext context, WidgetRef ref, KocEkKaynagi kaynak) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final medya = ref.read(mediaStorageProvider);
+  final depo = ref.read(kocDosyaDeposuProvider);
+  final eklenen = <KocDosya>[];
+  try {
+    for (final y in await kocEkAl(ref, kaynak, uyari: (m) => messenger.showSnackBar(SnackBar(content: Text(m))))) {
+      await depo.rafaKoy(y, boyut: await medya.resolve(y).length());
+      if (await depo.bul(y) case final d?) eklenen.add(d);
+    }
+  } catch (_) {
+    messenger.showSnackBar(const SnackBar(content: Text('Dosya eklenemedi.')));
+  }
+  return eklenen;
+}
+
+/// Koçtan dosyayı takip etmesini isteyen mesajı hazırlar; öğrenci gönderir. Koç dosyayı bir kez okur,
+/// sonrası görevlerden ve günlük çizelgeden yürür: dosya her mesajda yeniden gitmez.
+void kocTakipEtsin(BuildContext context, WidgetRef ref, List<KocDosya> dosyalar) {
+  final okunan = [for (final d in dosyalar) if (d.tur.okunur) d.yol];
+  if (okunan.length < dosyalar.length) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Koç bu türün içini okuyamaz, dosya yalnız saklandı.')));
+  }
+  if (okunan.isEmpty) return;
+  _kocaYaz(
+      context,
+      ref,
+      KocTaslak(
+        metin: '${okunan.length == 1 ? 'Bu dosyayı' : 'Bu dosyaları'} takip et: oku, yapılacakları tarihleriyle görevlerime yaz. '
+            'Kendine de her akşam için bir görev aç: günlük çizelgeme bak, buna göre neyi yaptığımı, neyi atladığımı söyle.',
+        ekler: okunan,
+      ));
+}
+
 /// "Koçun dosyaları": koçun görevleri, doldurduğu tablolar, öğrenci hakkında bildikleri ve öğrencinin
 /// ona verdiği dosyalar. Hepsi telefonda durur; koça her mesajda yalnız dizini gider.
 class KocDosyalarScreen extends ConsumerStatefulWidget {
@@ -47,19 +82,9 @@ class _KocDosyalarScreenState extends ConsumerState<KocDosyalarScreen> {
   Future<void> _dosyaEkle() async {
     final kaynak = await kocEkKaynagiSec(context);
     if (kaynak == null || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
     setState(() => _yukleniyor = true);
-    try {
-      final yeni = await kocEkAl(ref, kaynak, uyari: (m) => messenger.showSnackBar(SnackBar(content: Text(m))));
-      final medya = ref.read(mediaStorageProvider);
-      for (final y in yeni) {
-        await ref.read(kocDosyaDeposuProvider).rafaKoy(y, boyut: await medya.resolve(y).length());
-      }
-    } catch (_) {
-      messenger.showSnackBar(const SnackBar(content: Text('Dosya eklenemedi.')));
-    } finally {
-      if (mounted) setState(() => _yukleniyor = false);
-    }
+    await kocaDosyaVer(context, ref, kaynak);
+    if (mounted) setState(() => _yukleniyor = false);
   }
 
   Future<void> _gorevEkle() async {
@@ -262,6 +287,8 @@ class _DosyaSatiri extends ConsumerWidget {
             switch (s) {
               case 'okut':
                 _kocaYaz(context, ref, KocTaslak(metin: 'Bu dosyayı oku, benim hakkımda işine yarayacakları kaydet.', ekler: [d.yol]));
+              case 'takip':
+                kocTakipEtsin(context, ref, [d]);
               case 'paylas':
                 await _paylas(context, ref);
               case 'cikar':
@@ -270,6 +297,7 @@ class _DosyaSatiri extends ConsumerWidget {
           },
           itemBuilder: (_) => [
             if (d.tur.okunur) const PopupMenuItem(value: 'okut', child: Text('Koça okut')),
+            if (d.tur.okunur) const PopupMenuItem(value: 'takip', child: Text('Koç takip etsin')),
             const PopupMenuItem(value: 'paylas', child: Text('Başka uygulamada aç')),
             const PopupMenuItem(value: 'cikar', child: Text('Listeden çıkar')),
           ],

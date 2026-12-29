@@ -1,0 +1,53 @@
+# Gecici: koc-takip-dosya dalinda hizli denetim. Yayin oncesi silinir.
+name: Koc takip denetimi
+on:
+  push:
+    branches: [koc-takip-dosya]
+    paths-ignore: ['docs/**', '**.md']
+concurrency:
+  group: koc-takip-${{ github.ref_name }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  denetim:
+    strategy:
+      fail-fast: false
+      matrix:
+        parca: [duzen, cozumleme, koc0, koc1, koc2, kalan0, kalan1, kalan2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      # Karsilastirma: ayni ornek ogrenci, bu degisiklikten onceki kod.
+      - if: matrix.parca == 'olcum-eski'
+        run: git fetch -q origin koc-kitap && rm -rf lib && git checkout FETCH_HEAD -- lib test pubspec.yaml
+      - run: flutter pub get > /dev/null
+      - run: dart run build_runner build --delete-conflicting-outputs > /dev/null
+      - name: Denetle
+        run: |
+          set -o pipefail
+          case "${{ matrix.parca }}" in
+            duzen) timeout 240 flutter test --reporter expanded test/koc/gun_cizelgesi_test.dart test/koc/koc_cizelge_test.dart test/koc/koc_db_test.dart 2>&1 | tail -200 ;;
+            cozumleme) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "^ *(error|warning) •|issues found" ;;
+            koc*) p="${{ matrix.parca }}"; timeout 420 flutter test --timeout 60s --reporter failures-only --total-shards 3 --shard-index "${p#koc}" test/koc test/claude_api 2>&1 | tail -400 ;;
+            kalan*) p="${{ matrix.parca }}"; timeout 420 flutter test --timeout 60s --reporter failures-only --total-shards 3 --shard-index "${p#kalan}" $(ls -d test/*/ test/*_test.dart | grep -v 'test/koc/\|test/olcum/\|test/claude_api/\|test/helpers/\|test/fixtures/') 2>&1 | tail -400 ;;
+            olcum*) flutter test --reporter expanded test/olcum 2>&1 | tail -20; wc -c build/olcum/yeni/*.json
+              python3 - <<'P'
+          import json,glob
+          for y in sorted(glob.glob('build/olcum/yeni/*.json')):
+              if 'haiku' in y: continue
+              g=json.load(open(y)); s=json.dumps(g,ensure_ascii=False)
+              def bol(ad):
+                  i=s.find('## '+ad); j=s.find('\\n\\n## ',i+3); return 0 if i<0 else len(s[i:j if j>0 else None].encode())
+              print(y.split('/')[-1], 'toplam', len(s.encode()), 'sistem', len(json.dumps(g.get('system'),ensure_ascii=False).encode()), 'cizelge', bol('Günlük çizelge')+bol('Gizli çizelge'), 'okul', bol('Okulda işlenenler'))
+              if '1-ilk' in y:
+                  i=max(s.find('## Günlük çizelge'), s.find('## Gizli çizelge')); print(s[i:i+1800].replace('\\n','\n'))
+          P
+              ;;
+          esac
