@@ -7,6 +7,7 @@ import '../../../core/di/core_providers.dart';
 import '../domain/coach_model.dart';
 import '../domain/koc_ayarlar.dart';
 import '../domain/koc_kullanim.dart';
+import '../domain/koc_web.dart' show webGunlukSinir;
 import '../koc_providers.dart';
 
 String _sayi(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
@@ -97,6 +98,15 @@ class _KocAyarlarKartiState extends ConsumerState<KocAyarlarKarti> {
             subtitle: const Text('Koç cevaplamadan önce daha az düşünür, yazmaya daha çabuk başlar. Zor planlamada daha çok hata yapabilir.'),
             value: a.hizli,
             onChanged: (v) => ref.read(kocAyarlarProvider.notifier).guncelle(a.copyWith(hizli: v)),
+          ),
+          SwitchListTile(
+            key: const Key('koc-web'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Web\'de arama'),
+            subtitle: Text('Koç güncel bir şey gerekince web\'e bakar ve kaynağını gösterir. Bir arama 1-2 sent, günde en çok $webGunlukSinir. '
+                'Bugün: ${ref.watch(kocWebBugunProvider).value ?? 0}.'),
+            value: a.web,
+            onChanged: (v) => ref.read(kocAyarlarProvider.notifier).guncelle(a.copyWith(web: v)),
           ),
           if (sonSure != null)
             Text(_sureMetni(sonSure), key: const Key('koc-sure'), style: theme.textTheme.bodySmall),

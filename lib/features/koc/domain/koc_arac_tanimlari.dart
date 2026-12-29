@@ -117,7 +117,25 @@ final List<ClaudeToolDef> kocOkumaAraclari = [
     description: 'Search the fact store for facts not shown in the context; an empty query returns all. gecmis adds outdated and wrong values.',
     inputSchema: _obj({'sorgu': _str, 'gecmis': _bool}),
   ),
+  ClaudeToolDef(
+    name: 'kayit_oku',
+    description: 'Records the context does not show: denemeler = mock exams, newest first, net per lesson (their id is deneme_id); yapilacaklar = finished and cancelled tasks; '
+        'kitaplar = tests solved per book topic. ara = word in the title, lesson or topic.',
+    inputSchema: _obj({'bolum': _e(['denemeler', 'yapilacaklar', 'kitaplar']), 'ara': _str}, ['bolum']),
+  ),
 ];
+
+/// Web araması ayrı durur: Ayarlar'dan kapatılınca listeye hiç girmez.
+final kocWebAraci = ClaudeToolDef(
+  name: 'web_ara',
+  description: 'Ask the web one thing that is current or that you are not sure of: exam dates and rules (ÖSYM, MEB), university scores and quotas, news, a book. '
+      'Not for solving questions, settled knowledge or the student\'s own records. soru = one complete Turkish question that stands alone, '
+      'with nothing about the student: no name, school, teacher, health, marks or timetable. Returns a short answer; it costs money, so ask once and well.',
+  inputSchema: _obj({'soru': _str}, ['soru']),
+);
+
+/// Koçun isteğe giren araçları.
+List<ClaudeToolDef> kocAraclarListesi({required bool web}) => [...kocOkumaAraclari, if (web) kocWebAraci];
 
 /// `<kayit>` ile yazılanlar.
 final List<ClaudeToolDef> kocKayitTanimlari = [
@@ -454,7 +472,7 @@ final List<ClaudeToolDef> _eskiler = [
 ];
 
 /// Tanınan bütün araçlar ve kayıtlar (girdi denetimi için).
-final List<ClaudeToolDef> kocAracTanimlari = [...kocOkumaAraclari, ...kocKayitTanimlari, ..._eskiler];
+final List<ClaudeToolDef> kocAracTanimlari = [...kocOkumaAraclari, kocWebAraci, ...kocKayitTanimlari, ..._eskiler];
 
 ClaudeToolDef? kocKayitTanimi(String ad) {
   for (final t in [...kocKayitTanimlari, ..._eskiler]) {

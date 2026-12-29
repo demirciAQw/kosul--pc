@@ -127,6 +127,8 @@ class ClaudeToolDef {
 /// Çok mesajlı, sistem bloklu istek (koç sohbeti). [buildClaudeRequest] gibi
 /// `thinking`/`temperature`/`top_p`/`top_k` GÖNDERMEZ. `cache_control` yalnız
 /// `cache: true` verilen [system] bloklarına konur (bir istekte en çok 4 önbellek noktası olur).
+/// [serverTools]: Claude'un kendi çalıştırdığı araçlar (web araması). [toolsOff]: araç listesi aynen
+/// gider (önbellek bozulmaz) ama bu istekte araç çağrılamaz.
 ClaudeRequest buildClaudeChatRequest({
   required ApiKey key,
   required String model,
@@ -138,6 +140,8 @@ ClaudeRequest buildClaudeChatRequest({
   String effort = 'medium',
   bool fallback = true,
   bool cacheMessages = false,
+  List<Map<String, Object?>> serverTools = const [],
+  bool toolsOff = false,
 }) {
   final body = <String, Object?>{
     'model': model,
@@ -151,10 +155,12 @@ ClaudeRequest buildClaudeChatRequest({
     // `eager_input_streaming`: araç girdisi yazıldıkça akar. Yoksa API bir alanın (ör. ders
     // programındaki bütün `ogeler` listesi) tamamı bitene kadar hiçbir şey göndermez ve sessiz
     // kalan bağlantı mobil ağda kopabilir. Karşılığında girdiyi UYGULAMA denetler (aracGirdiHatasi).
-    if (tools.isNotEmpty)
+    if (tools.isNotEmpty || serverTools.isNotEmpty)
       'tools': [
         for (final t in tools) {...t.toJson(), if (stream) 'eager_input_streaming': true},
+        ...serverTools,
       ],
+    if (toolsOff && tools.isNotEmpty) 'tool_choice': {'type': 'none'},
     if (system.isNotEmpty)
       'system': [
         for (var i = 0; i < system.length; i++)

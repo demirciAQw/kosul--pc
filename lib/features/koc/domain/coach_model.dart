@@ -62,9 +62,12 @@ class KocIstek {
 
 /// Araç çağrısının Claude'a dönecek sonucu ve (yazan araçta) sohbet satırı.
 class KocAracCevabi {
-  const KocAracCevabi(this.metin, {this.hata = false, this.ozet, this.gorseller = const []});
+  const KocAracCevabi(this.metin, {this.hata = false, this.ozet, this.gorseller = const [], this.bilsin = false});
   final String metin;
   final bool hata;
+
+  /// Kayıt yazıldı ama sonucu koçun söylediğinden farklı ([metin]): alarm kuruldu ama çalmayacak gibi.
+  final bool bilsin;
   final String? ozet;
 
   /// `soru_ac` gibi araçların döndürdüğü fotoğraflar (tool_result içine görsel blok olarak girer).
@@ -223,6 +226,30 @@ class KocDevam {
   /// Son cevap geldi: uygulama kayıtları işlerken kapanırsa istek YENİDEN gitmez, buradan sürer.
   ({String model, bool reddedildi, bool kesildi})? bitti;
 
+  /// Son cevabın blokları: kayıtlardan biri yazılamadıysa konuşma buradan sürer ([duzelt]).
+  List<Map<String, Object?>>? sonBloklar;
+
+  /// Düzeltme istendiyse ondan önceki yazıların sayısı ([metinler]); turda bir kez istenir.
+  int? duzeltme;
+
+  /// Bu turda web'e kaç kez soruldu ve cevabın dayandığı sayfalar.
+  int webSorusu = 0;
+  final List<String> kaynaklar = [];
+
+  /// Son cevaptaki kayıtların sonucu koçun sandığı gibi olmadı: aynı turda bir kez düzelttirilir.
+  /// false: düzeltme zaten istendi ya da cevap yarım.
+  bool duzelt(String sorunlar) {
+    final son = sonBloklar, b = bitti;
+    if (duzeltme != null || son == null || son.isEmpty || b == null || b.kesildi || b.reddedildi) return false;
+    ek
+      ..add(ClaudeChatMessage('assistant', son))
+      ..add(ClaudeChatMessage('user', '[Uygulama] $sorunlar'));
+    duzeltme = metinler.length;
+    sonBloklar = null;
+    bitti = null;
+    return true;
+  }
+
   /// Ekranda şimdiye kadar akmış (tamamlanmış döngülerin) metni.
   String get yazilan => metinler.join('\n\n');
 
@@ -234,6 +261,10 @@ class KocDevam {
         'istek': istek,
         'token': [input, output, cacheRead, cacheCreation],
         if (bitti case final b?) 'bitti': [b.model, b.reddedildi, b.kesildi],
+        if (sonBloklar != null) 'son': sonBloklar,
+        if (duzeltme != null) 'duzeltme': duzeltme,
+        if (webSorusu > 0) 'web': webSorusu,
+        if (kaynaklar.isNotEmpty) 'kaynaklar': kaynaklar,
         if (aracSonuclari.isNotEmpty) 'sonuclar': aracSonuclari,
         if (asistanBloklari != null) ...{
           'asistan': asistanBloklari,
@@ -264,6 +295,10 @@ class KocDevam {
     }
     (j['sonuclar'] as Map<String, Object?>? ?? const {}).forEach((k, v) => d.aracSonuclari[k] = v as Map<String, Object?>);
     if (j['bitti'] case final List b) d.bitti = (model: b[0] as String, reddedildi: b[1] as bool, kesildi: b[2] as bool);
+    d.sonBloklar = (j['son'] as List?)?.cast<Map<String, Object?>>();
+    d.duzeltme = j['duzeltme'] as int?;
+    d.webSorusu = j['web'] as int? ?? 0;
+    d.kaynaklar.addAll((j['kaynaklar'] as List? ?? const []).cast<String>());
     return d;
   }
 }
@@ -304,6 +339,7 @@ String kocAdimEtiketi(String aracAdi) => switch (aracAdi) {
       'soru_ac' => 'Fotoğrafa bakıyor…',
       'dosya_ac' => 'Dosyaya bakıyor…',
       'sohbet_oku' => 'Eski konuşmalara bakıyor…',
+      'web_ara' => 'Web\'de arıyor…',
       'oturum_hazirla' => 'Oturumu hazırlıyor…',
       _ => 'Düşünüyor…',
     };

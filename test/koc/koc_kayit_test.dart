@@ -418,14 +418,19 @@ void main() {
     });
     Future<void> yaz(String m) => c.read(kocSohbetDenetleyiciProvider.notifier).gonder(m);
 
-    test('kayıtlar tek istekle yazılır, sohbette görünmez; bozuk olanı koç sonraki mesajda görür', () async {
+    test('kayıtlar sohbette görünmez; bozuk olanı koç aynı turda bir kez düzeltir, yine olmazsa sonraki mesajda görür', () async {
       tr.kuyruk.add('Eline sağlık.\n<kayit>\n'
           '{"a":"yapilacak_ekle","baslik":"Biyoloji 25 soru","tur":"odev","son_tarih":"2026-12-23"}\n'
           '{"a":"gunluk_yaz","gun":"2026-12-22","ders":"AYT Fizik","tur":"yapti","metin":"föy bitti","kaynak":"ogrenci_dedi"}\n'
           '{"a":"takip_ekle","soru":"x"}\n'
           '{"a":"olmayan"}\n</kayit>');
+      // Düzeltme cevabı: biri düzelir, öbürü yine bozuk.
+      tr.kuyruk.add('<kayit>\n{"a":"takip_ekle","soru":"Biyoloji bitti mi?","sorulacak":"2026-12-23T20:00"}\n{"a":"olmayan"}\n</kayit>');
       await yaz('föyü bitirdim, yarına biyoloji var');
-      expect(tr.istekler, hasLength(1));
+      expect(tr.istekler, hasLength(2), reason: 'düzeltme bir kez istenir');
+      final ek = mesajlari(tr.istekler.last);
+      expect(ek[ek.length - 2]['role'], 'assistant');
+      expect(yazisi(ek.last), allOf(startsWith('[Uygulama]'), contains('- takip_ekle: girdi.sorulacak gerekli'), contains('- olmayan: böyle bir kayıt yok')));
       final l = await c.read(kocSohbetDeposuProvider).hepsi();
       expect([for (final m in l) (m.kaynak, m.metin)], [
         ('ben', 'föyü bitirdim, yarına biyoloji var'),
@@ -433,10 +438,11 @@ void main() {
         (kocIslemKaynagi, '• Yapılacaklara ekledim: Biyoloji 25 soru'),
       ]);
       expect((await db.select(db.kocGunluk).get()).single.metin, 'föy bitti');
-      expect(await db.select(db.kocTakipler).get(), isEmpty);
+      expect((await db.select(db.kocTakipler).get()).single.soru, 'Biyoloji bitti mi?');
+      expect(await db.select(db.yapilacaklar).get(), hasLength(1), reason: 'yazılmış kayıt ikinci kez yazılmaz');
       await yaz('tamam');
       final b = baglami(tr.istekler.last);
-      expect(b, contains('- takip_ekle: girdi.sorulacak gerekli'));
+      expect(b, isNot(contains('- takip_ekle')));
       expect(b, contains('- olmayan: böyle bir kayıt yok'));
       await yaz('peki');
       expect(baglami(tr.istekler.last), isNot(contains('Kaydedilemeyenler')));

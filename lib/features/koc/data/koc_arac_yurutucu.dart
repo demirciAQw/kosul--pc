@@ -217,7 +217,7 @@ class KocAracYurutucu {
       final c = yazanAraclar.contains(ad)
           ? await _ledger.withSource('claude', session: oturum, body: () => _yaz(ad, g, oturum, mesajId))
           : await _oku(ad, g, kanal);
-      return KocAracCevabi(zamanTaklitsiz(kimlikleriKisalt(c.metin)), hata: c.hata, ozet: c.ozet, gorseller: c.gorseller);
+      return KocAracCevabi(zamanTaklitsiz(kimlikleriKisalt(c.metin)), hata: c.hata, ozet: c.ozet, gorseller: c.gorseller, bilsin: c.bilsin);
     } on ArgumentError catch (e) {
       return KocAracCevabi('Geçersiz girdi: ${e.message}', hata: true);
     } on FormatException catch (e) {
@@ -332,7 +332,7 @@ class KocAracYurutucu {
                   : '';
       final ne = '${a.tur.ad}: ${alarmMetni(a, const [], const []) ?? ''}';
       return KocAracCevabi('$sozcuk: $id${sessiz ? '. Sesi seçili değil, yalnız titreşim ve flaş; ses Alarmlar ekranından seçilir' : ''}$engel',
-          ozet: '$ne ($sozcuk${sessiz ? ', sesi yok' : ''}${engel.isEmpty ? '' : ', ama alarmlar susturulmuş'})');
+          ozet: '$ne ($sozcuk${sessiz ? ', sesi yok' : ''}${engel.isEmpty ? '' : ', ama alarmlar susturulmuş'})', bilsin: engel.isNotEmpty);
     }
 
     if (idM != null) {
@@ -561,8 +561,56 @@ class KocAracYurutucu {
         return _dosyaAc(g);
       case 'tablo_oku':
         return _tabloOku(g);
+      case 'kayit_oku':
+        return _kayitOku(g);
     }
     return KocAracCevabi('Bilinmeyen araç: $ad', hata: true);
+  }
+
+  /// Bağlamda yer almayan kayıtlar: denemelerin ders netleri, bitmiş işler, kitaplarda çözülen testler.
+  Future<KocAracCevabi> _kayitOku(Map<String, Object?> g) async {
+    final ara = normalizeTr(_sOrNull(g, 'ara') ?? '');
+    bool uyar(List<String?> l) => ara.isEmpty || l.any((s) => s != null && normalizeTr(s).contains(ara));
+    String net(num d, num y) => (d - y / 4).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '').replaceAll('.', ',');
+    KocAracCevabi satirlar(List<String> l, int enCok, String bos) =>
+        KocAracCevabi(l.isEmpty ? bos : [...l.take(enCok), if (l.length > enCok) '(${l.length - enCok} kayıt daha; ara ver)'].join('\n'));
+    switch (_s(g, 'bolum', zorunlu: true)) {
+      case 'denemeler':
+        final denemeler = <String, List<Map<String, Object?>>>{};
+        for (final r in await _db.customSelect('SELECT e.id, e.title, e.taken_on, e.note, s.subject, s.correct, s.wrong, s.blank FROM mock_exams e '
+            'LEFT JOIN mock_exam_sections s ON s.exam_id = e.id ORDER BY e.taken_on DESC, e.created_at DESC, s.sort_order').get()) {
+          (denemeler[r.data['id'] as String] ??= []).add(r.data);
+        }
+        return satirlar([
+          for (final d in denemeler.values)
+            if (uyar([d.first['title'] as String, for (final s in d) s['subject'] as String?]))
+              () {
+                final dersler = [for (final s in d) if (s['subject'] != null) s];
+                int top(String a) => dersler.fold(0, (t, s) => t + (s[a] as int));
+                final not = d.first['note'] as String?;
+                return '- [${d.first['id']}] ${gunMetni(DateTime.fromMillisecondsSinceEpoch((d.first['taken_on'] as int) * 1000))} ${d.first['title']}: '
+                    'toplam ${net(top('correct'), top('wrong'))} net; ${[
+                  for (final s in dersler) '${s['subject']} ${net(s['correct'] as int, s['wrong'] as int)} (${s['correct']}D ${s['wrong']}Y ${s['blank']}B)',
+                ].join(', ')}${not == null || not.isEmpty ? '' : ' | not: $not'}';
+              }(),
+        ], 12, 'Deneme yok.');
+      case 'yapilacaklar':
+        final l = [for (final y in await yapilacak.hepsi()) if (!y.acik && y.tur != YapilacakTuru.eksikBilgi && uyar([y.baslik, y.ders])) y]
+          ..sort((a, b) => (b.bittiAt ?? b.createdAt).compareTo(a.bittiAt ?? a.createdAt));
+        return satirlar([
+          for (final y in l)
+            '- [${y.id}] ${y.durum == YapilacakDurumu.bitti ? 'bitti' : 'iptal'}${y.bittiAt == null ? '' : ' ${gunMetni(y.bittiAt!)}'} ${y.tur.ad}: ${y.baslik}'
+                '${y.ders == null ? '' : ' (${y.ders})'}${y.sonTarih == null ? '' : ', son gün ${gunMetni(y.sonTarih!)}'}',
+        ], 40, 'Bitmiş iş yok.');
+      case 'kitaplar':
+        final hepsi = [for (final t in await gunluk.kitapTestleri()) if (uyar([t.kitap, t.ders, t.konu])) t];
+        final l = [...hepsi.where((t) => t.cozulen > 0), ...hepsi.where((t) => t.cozulen == 0)];
+        return satirlar([
+          for (final t in l)
+            '- ${t.kitap} › ${t.konu} (${t.ders}): ${t.cozulen}/${t.toplam} test${t.cozulen == 0 ? '' : ', ${t.dogru} doğru, ${t.yanlis} yanlış ya da boş'}${t.siradaki == null ? '' : ', sırada ${t.siradaki}'}',
+        ], 40, 'Uyan kitap testi yok.');
+    }
+    throw ArgumentError('bolum geçersiz.');
   }
 
   static const _durumlar = {'yanlis': QuestionStatus.wrong, 'bos': QuestionStatus.blank, 'dogru': QuestionStatus.correct};

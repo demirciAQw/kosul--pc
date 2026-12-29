@@ -73,19 +73,23 @@ class SseParser {
 }
 
 /// Token kullanımı. `message_start` dört alanı verir; `message_delta` yalnız
-/// `output_tokens`'ı (toplam, kümülatif) ÜZERİNE YAZAR.
+/// toplamları (kümülatif) ÜZERİNE YAZAR; sunucu aracı (web araması) çalıştıysa girdi de büyür.
 class ClaudeUsage {
-  const ClaudeUsage({this.inputTokens = 0, this.outputTokens = 0, this.cacheCreationInputTokens = 0, this.cacheReadInputTokens = 0});
+  const ClaudeUsage({this.inputTokens = 0, this.outputTokens = 0, this.cacheCreationInputTokens = 0, this.cacheReadInputTokens = 0, this.webSearches = 0});
   final int inputTokens;
   final int outputTokens;
   final int cacheCreationInputTokens;
   final int cacheReadInputTokens;
 
-  ClaudeUsage copyWith({int? inputTokens, int? outputTokens, int? cacheCreationInputTokens, int? cacheReadInputTokens}) => ClaudeUsage(
+  /// Yapılan web araması (ayrıca ücretli).
+  final int webSearches;
+
+  ClaudeUsage copyWith({int? inputTokens, int? outputTokens, int? cacheCreationInputTokens, int? cacheReadInputTokens, int? webSearches}) => ClaudeUsage(
         inputTokens: inputTokens ?? this.inputTokens,
         outputTokens: outputTokens ?? this.outputTokens,
         cacheCreationInputTokens: cacheCreationInputTokens ?? this.cacheCreationInputTokens,
         cacheReadInputTokens: cacheReadInputTokens ?? this.cacheReadInputTokens,
+        webSearches: webSearches ?? this.webSearches,
       );
 
   @override
@@ -176,7 +180,7 @@ class ClaudeStreamReducer {
         if (idx != null && cb is Map) {
           result._indexToBlock[idx] = result.blocks.length;
           result.blocks.add(Map<String, Object?>.from(cb));
-          if (cb['type'] == 'tool_use') result._json[idx] = StringBuffer();
+          if (cb['type'] == 'tool_use' || cb['type'] == 'server_tool_use') result._json[idx] = StringBuffer();
         }
       case 'content_block_delta':
         final d = j['delta'];
@@ -196,6 +200,8 @@ class ClaudeStreamReducer {
               if (block != null && d['thinking'] is String) block['thinking'] = '${block['thinking'] ?? ''}${d['thinking']}';
             case 'signature_delta':
               if (block != null && d['signature'] is String) block['signature'] = d['signature'];
+            case 'citations_delta':
+              if (block != null && d['citation'] is Map) block['citations'] = [...(block['citations'] is List ? block['citations'] as List : const []), d['citation']];
             case 'input_json_delta':
               if (idx != null && d['partial_json'] is String) result._json[idx]?.write(d['partial_json']);
           }
@@ -207,7 +213,8 @@ class ClaudeStreamReducer {
         if (bi != null && buf != null) {
           final raw = buf.toString().trim();
           try {
-            final v = raw.isEmpty ? <String, Object?>{} : jsonDecode(raw);
+            final ilk = result.blocks[bi]['input'];
+            final v = raw.isEmpty ? (ilk is Map ? ilk : <String, Object?>{}) : jsonDecode(raw);
             if (v is Map) {
               result.blocks[bi]['input'] = Map<String, Object?>.from(v);
             } else {
@@ -220,8 +227,14 @@ class ClaudeStreamReducer {
       case 'message_delta':
         final u = j['usage'];
         if (u is Map) {
-          final out = _asInt(u['output_tokens']);
-          if (out != null) result.usage = (result.usage ?? const ClaudeUsage()).copyWith(outputTokens: out);
+          final web = u['server_tool_use'];
+          result.usage = (result.usage ?? const ClaudeUsage()).copyWith(
+            inputTokens: _asInt(u['input_tokens']),
+            outputTokens: _asInt(u['output_tokens']),
+            cacheCreationInputTokens: _asInt(u['cache_creation_input_tokens']),
+            cacheReadInputTokens: _asInt(u['cache_read_input_tokens']),
+            webSearches: web is Map ? _asInt(web['web_search_requests']) : null,
+          );
         }
         final d = j['delta'];
         if (d is Map) {

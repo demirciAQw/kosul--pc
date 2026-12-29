@@ -92,6 +92,7 @@ class ClaudeIptalEdildi implements Exception {
 String? claudeRedKodu(String govde) {
   final t = govde.toLowerCase();
   if (t.contains('credit balance')) return 'kredi';
+  if (t.contains('web search') || t.contains('web_search')) return 'web-arama';
   if (t.contains('prompt is too long') || t.contains('context window')) return 'uzun';
   if (t.contains('request_too_large') || t.contains('too large') || t.contains('exceeds')) return 'boyut';
   if (t.contains('role') && t.contains('system')) return 'sistem-rolu';

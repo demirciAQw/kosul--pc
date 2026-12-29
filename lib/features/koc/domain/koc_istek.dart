@@ -7,6 +7,7 @@ import 'koc_dosya.dart';
 import 'koc_gizli.dart';
 import 'koc_sistem_istemi.dart';
 import 'koc_sohbet_ozeti.dart';
+import 'koc_web.dart' show kaynaklariKisalt;
 import 'koc_zaman.dart';
 
 /// Koçun bir turda yaptıklarını gösteren mesajın kaynağı (`koc_sohbet.kaynak`).
@@ -78,7 +79,8 @@ List<KocMesaj> _uygun(List<KocMesaj> gecmis, GizliKume gizli) {
       gizliSoruSonrasi = gizli1;
       if (!gizli1) uygun.add(m);
     } else if (!gizli1 && !gizliSoruSonrasi && m.kaynak != 'yerel') {
-      uygun.add(m.kaynak == kocRaporKaynagi ? KocMesaj(id: m.id, rol: m.rol, metin: kocRaporKisaHali, zaman: m.zaman, kaynak: m.kaynak, kanal: m.kanal) : m);
+      final metin = m.kaynak == kocRaporKaynagi ? kocRaporKisaHali : kaynaklariKisalt(m.metin);
+      uygun.add(metin == m.metin ? m : KocMesaj(id: m.id, rol: m.rol, metin: metin, zaman: m.zaman, kaynak: m.kaynak, model: m.model, kanal: m.kanal, ekler: m.ekler));
     }
   }
   return uygun;

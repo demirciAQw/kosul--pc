@@ -4,6 +4,7 @@ import '../../claude_api/domain/claude_request.dart';
 import '../../claude_api/domain/sse.dart';
 import '../domain/coach_model.dart';
 import '../domain/koc_arac_tanimlari.dart';
+import '../domain/koc_web.dart';
 
 /// Bir turda en çok bu kadar araç döngüsü (sonsuz döngüye karşı).
 const kocAracDongusuSiniri = 8;
@@ -55,7 +56,7 @@ class ClaudeCoachModel implements CoachModel {
   /// ([KocIstek.degisken]) ayrı bir `system` mesajı. Böylece bir önceki turun her şeyi önbellekten
   /// okunur. İşaretler (en çok 4): değişmeyenlerin sonu, seyrek bağlam, son öğrenci mesajı ve YALNIZ
   /// araç adımlarında isteğin sonu; ilk istekte sona işaret koymak boşuna yazma ücreti demektir.
-  ClaudeRequest istekKur(ApiKey key, KocIstek istek, {List<ClaudeChatMessage> ekMesajlar = const []}) {
+  ClaudeRequest istekKur(ApiKey key, KocIstek istek, {List<ClaudeChatMessage> ekMesajlar = const [], bool aracsiz = false}) {
     final onbellekli = !istek.tekSefer;
     final ortada = !_eskiDuzen && istek.mesajlar.isNotEmpty && istek.mesajlar.last.rol == 'user';
     final son = istek.mesajlar.length - 1;
@@ -79,6 +80,7 @@ class ClaudeCoachModel implements CoachModel {
         ...ekMesajlar,
       ],
       tools: istek.araclar,
+      toolsOff: aracsiz,
       maxTokens: maxTokens,
       effort: effort,
       cacheMessages: onbellekli && (!ortada || ekMesajlar.isNotEmpty),
@@ -115,13 +117,13 @@ class ClaudeCoachModel implements CoachModel {
 
   /// Tek istek; kopma olursa (bu döngünün araçları henüz çalışmamıştır) aynı istek yeniden gider.
   Future<ClaudeReply> _dongu(ApiKey key, KocIstek istek, KocDevam d,
-      {void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocIptal? iptal}) async {
+      {bool aracsiz = false, void Function(String parca)? onText, void Function(String metin)? onSifirla, void Function(String? adim)? onAdim, KocIptal? iptal}) async {
     for (var deneme = 0;; deneme++) {
       if (iptal?.istendi ?? false) throw KocDurduruldu(d);
       var ilk = true;
       try {
         d.istek++;
-        return await client.send(istekKur(key, istek, ekMesajlar: d.ek), iptal: iptal?.olunca, onText: (p) {
+        return await client.send(istekKur(key, istek, ekMesajlar: d.ek, aracsiz: aracsiz), iptal: iptal?.olunca, onText: (p) {
           if (ilk) {
             if (d.metinler.isNotEmpty) onText?.call('\n\n');
             onAdim?.call(null);
@@ -164,11 +166,13 @@ class ClaudeCoachModel implements CoachModel {
     final d = devam ?? KocDevam();
     if (devam != null) onSifirla?.call(d.yazilan);
     if (d.bitti case final b?) return _yanit(d, b);
-    ClaudeReply? reply;
+    ClaudeReply reply;
     onAdim?.call(istek.mesajlar.isNotEmpty && istek.mesajlar.last.gorseller.isNotEmpty && d.dongu == 0 ? 'Fotoğrafa bakıyor…' : 'Düşünüyor…');
-    while (d.dongu < kocAracDongusuSiniri) {
+    while (true) {
       if (d.asistanBloklari == null) {
-        final r = reply = await _dongu(key, istek, d, onText: onText, onSifirla: onSifirla, onAdim: onAdim, iptal: iptal);
+        // Sınıra gelindi: son istekte araç çağıramaz, topladığıyla cevap yazar (öğrenci cevapsız kalmaz).
+        final sonAdim = d.dongu >= kocAracDongusuSiniri;
+        final r = reply = await _dongu(key, istek, d, aracsiz: sonAdim, onText: onText, onSifirla: onSifirla, onAdim: onAdim, iptal: iptal);
         final u = r.usage;
         if (u != null) {
           d.input += u.inputTokens;
@@ -177,7 +181,10 @@ class ClaudeCoachModel implements CoachModel {
           d.cacheCreation += u.cacheCreationInputTokens;
         }
         if (r.text.trim().isNotEmpty) d.metinler.add(r.text.trim());
-        if (r.stopReason != 'tool_use' || r.toolUses.isEmpty) break;
+        if (sonAdim || r.stopReason != 'tool_use' || r.toolUses.isEmpty) {
+          d.sonBloklar = r.blocks;
+          break;
+        }
         d.asistanBloklari = r.blocks;
         d.bekleyenAraclar = r.toolUses;
         d.aracSonuclari.clear();
@@ -209,8 +216,7 @@ class ClaudeCoachModel implements CoachModel {
       await d.kaydet?.call();
       onAdim?.call('Düşünüyor…');
     }
-    final son = reply;
-    final b = d.bitti = (model: son?.model ?? model.modelKimligi, reddedildi: son?.refused ?? false, kesildi: son?.truncated ?? false);
+    final b = d.bitti = (model: reply.model ?? model.modelKimligi, reddedildi: reply.refused, kesildi: reply.truncated);
     await d.kaydet?.call();
     return _yanit(d, b);
   }
@@ -252,5 +258,35 @@ class ClaudeTekIstek {
       token: u == null ? const KocToken() : KocToken(input: u.inputTokens, output: u.outputTokens, cacheRead: u.cacheReadInputTokens, cacheCreation: u.cacheCreationInputTokens),
       reddedildi: reply.refused,
     );
+  }
+
+  /// Koçun tek sorusunu web'de arar. İsteğe yalnız [soru] ve gün girer; öğrenciye ait hiçbir şey ve koçun
+  /// araçları girmez ([koc_web.dart]). Anahtar yoksa null.
+  Future<WebCevabi?> webAra({required String soru, required DateTime simdi, required int enCok, Future<void>? iptal}) async {
+    final key = await anahtar();
+    if (key == null) return null;
+    final mesajlar = [ClaudeChatMessage('user', webSorusu(soru, simdi))];
+    final bloklar = <Map<String, Object?>>[];
+    var arama = 0;
+    // Uzun süren arama `pause_turn` ile bölünebilir: aynı bloklarla sürdürülür.
+    for (var i = 0; i < 3; i++) {
+      final r = await client.send(
+        buildClaudeChatRequest(
+          key: key,
+          model: claudeHaikuModel,
+          system: const [ClaudeSystemBlock(webIstemi)],
+          messages: mesajlar,
+          serverTools: [webAramaAraci(enCok)],
+          maxTokens: 4000,
+          fallback: false,
+        ),
+        iptal: iptal,
+      );
+      bloklar.addAll(r.blocks);
+      arama += r.usage?.webSearches ?? 0;
+      if (r.stopReason != 'pause_turn') break;
+      mesajlar.add(ClaudeChatMessage('assistant', r.blocks));
+    }
+    return webCevabiOku(bloklar, arama: arama);
   }
 }

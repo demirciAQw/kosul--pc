@@ -6,7 +6,7 @@
 /// `onTimeout` ile kapanır (yarıda kalan cevap uygulama açılınca sürer). Sürekli çalışan bir iş
 /// değildir: oturum kronometresinin "arka planda servis yok" kararı geçerlidir.
 ///
-/// Kanal `kocum/cevap`: `basla`, `bitir`. Kod servis çalıştırmaz, yalnız süreci canlı tutar.
+/// Kanal `kocum/cevap`: `basla`, `bitir`; ayrıca `baglanti` (kaynak adresini tarayıcıda açar). Kod servis çalıştırmaz, yalnız süreci canlı tutar.
 /// Yeni bağımlılık yok (platform API). Fonksiyonlar saf ve idempotenttir;
 /// test/cevap_servisi_patch_test.dart ile denenir.
 library;
@@ -48,6 +48,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -164,6 +165,19 @@ class KocumCevapPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 KocumCevapServisi.isteniyor = false
                 KocumCevapServisi.canli?.kapat()
                 result.success(null)
+            }
+            "baglanti" -> {
+                val u = (call.arguments as? String)?.let { Uri.parse(it) }
+                if (c == null || u == null || (u.scheme != "https" && u.scheme != "http")) {
+                    result.success(false)
+                    return
+                }
+                try {
+                    c.startActivity(Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    result.success(true)
+                } catch (t: Throwable) {
+                    result.success(false)
+                }
             }
             else -> result.notImplemented()
         }

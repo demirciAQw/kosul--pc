@@ -2,7 +2,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../app/platform.dart';
 import '../domain/koc_markdown.dart';
+import '../koc_arka_plan.dart' show baglantiAc;
 
 /// Koç cevabını biçimiyle çizer. Aynı metin yeniden ayrıştırılmaz.
 class KocMarkdown extends StatefulWidget {
@@ -34,7 +36,7 @@ class _KocMarkdownState extends State<KocMarkdown> {
     super.dispose();
   }
 
-  /// Bağlantı kendiliğinden AÇILMAZ: adres gösterilir, öğrenci kopyalar.
+  /// Bağlantı kendiliğinden AÇILMAZ: adres gösterilir, öğrenci açar ya da kopyalar.
   void _baglanti(String adres) => showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
@@ -42,13 +44,21 @@ class _KocMarkdownState extends State<KocMarkdown> {
           content: SelectableText(adres),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c), child: const Text('Kapat')),
-            FilledButton(
+            TextButton(
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: adres));
                 Navigator.pop(c);
               },
               child: const Text('Kopyala'),
             ),
+            if (isAndroid)
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(c);
+                  baglantiAc(adres);
+                },
+                child: const Text('Aç'),
+              ),
           ],
         ),
       );

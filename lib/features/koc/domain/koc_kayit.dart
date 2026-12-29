@@ -24,6 +24,10 @@ final _bolum = RegExp(r'<kayit>(.*?)(</kayit>|$)', dotAll: true, caseSensitive: 
 /// Akış sırasında daha tamamlanmamış etiket başı ("<kay") ekranda yanıp sönmesin.
 final _yarimEtiket = RegExp(r'<(k(a(y(i(t)?)?)?)?|h(a(k(k(i(m(d(a)?)?)?)?)?)?)?|z(a(m(a(n)?)?)?)?)?$', caseSensitive: false);
 
+/// Yazılamayan kayıtlar için koça aynı turda dönen not (bir kez).
+String kayitSorunuMetni(List<String> sorunlar) => 'Son yanıtındaki şu kayıtlar olmadı ya da beklediğin gibi olmadı, öbürleri yazıldı:\n${sorunlar.join('\n')}\n'
+    'Düzeltebildiğini yalnız <kayit> bölümüyle yeniden yaz. Öğrenciye söylediğin bir şey artık doğru değilse tek kısa cümleyle düzelt; değilse yazı yazma.';
+
 String kayitsizMetin(String yanit) => yanit.replaceAll(_bolum, '').replaceFirst(_yarimEtiket, '');
 
 /// Yazısı bitmiş, kayıt bölümünü yazıyor mu (ekranda "Kaydediyor…").

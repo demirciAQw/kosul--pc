@@ -19,6 +19,7 @@ import '../domain/koc_gizli.dart';
 import '../domain/koc_hakkimda_oneri.dart';
 import '../domain/koc_istek.dart';
 import '../domain/koc_markdown.dart';
+import '../domain/koc_web.dart';
 import '../domain/koc_zaman.dart';
 import '../../alarm/presentation/alarm_onay.dart';
 import '../koc_providers.dart';
@@ -433,6 +434,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
                 ]),
         ),
         for (final o in d.oneriler) _OneriKarti(o),
+        for (final o in ref.watch(kocWebOnayProvider).value ?? const <WebOnayi>[]) if (o.kanal == aktifKanal) _WebOnayKarti(o),
         if (d.hazirOturum != null && d.hazirKanal == aktifKanal) _HazirOturumKarti(d.hazirOturum!),
         if (d.hata != null && burada)
           Padding(
@@ -684,6 +686,39 @@ class _OneriKarti extends ConsumerWidget {
           ]),
         ),
       );
+}
+
+/// Web'e bakılan cevaptan sonra koçun eklemek istedikleri: öğrenci onaylamadan yazılmaz.
+class _WebOnayKarti extends ConsumerWidget {
+  const _WebOnayKarti(this.o);
+  final WebOnayi o;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    void cevapla(bool evet) => ref.read(kocSohbetDenetleyiciProvider.notifier).webOnayCevapla(o, evet);
+    return Card(
+      key: Key('koc-web-onay-${o.id}'),
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Koç web\'e baktı. Bunları kaydetsin mi?', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 4),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 140),
+            child: SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [for (final k in o.kayitlar) Text('• ${kayitEtiketi(k)}')]),
+            ),
+          ),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(key: const Key('koc-web-hayir'), onPressed: () => cevapla(false), child: const Text('Hayır')),
+            FilledButton(key: const Key('koc-web-evet'), onPressed: () => cevapla(true), child: const Text('Evet')),
+          ]),
+        ]),
+      ),
+    );
+  }
 }
 
 class _HazirOturumKarti extends ConsumerWidget {

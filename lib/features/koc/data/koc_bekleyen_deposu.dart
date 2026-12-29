@@ -25,6 +25,7 @@ class KocBekleyen {
     this.birSaat = false,
     this.silinecek = const {},
     this.paylasim = const {},
+    this.web = false,
   });
 
   /// Uygulama sürümü: kurallar ve araçlar sürümle değişir, eski sürümün turu sürdürülmez.
@@ -60,6 +61,9 @@ class KocBekleyen {
   /// İstek kurulurken paylaşımı açık olan sağlık türleri: biri sonradan kapatıldıysa istek GİTMEZ.
   final Set<String> paylasim;
 
+  /// Araç listesinde web araması var mıydı (sürdürülen istekte liste aynı kalmalı).
+  final bool web;
+
   Map<String, Object?> toJson() => {
         'surum': surum,
         'model': model,
@@ -78,6 +82,7 @@ class KocBekleyen {
         if (birSaat) 'birSaat': true,
         if (silinecek.isNotEmpty) 'silinecek': [...silinecek],
         if (paylasim.isNotEmpty) 'paylasim': [...paylasim],
+        if (web) 'web': true,
       };
 
   factory KocBekleyen.fromJson(Map<String, Object?> j) => KocBekleyen(
@@ -101,6 +106,7 @@ class KocBekleyen {
         birSaat: j['birSaat'] == true,
         silinecek: {...(j['silinecek'] as List? ?? const []).cast<String>()},
         paylasim: {...(j['paylasim'] as List? ?? const []).cast<String>()},
+        web: j['web'] == true,
       );
 }
 

@@ -29,6 +29,8 @@ void main() {
     expect(k, contains('override fun onTimeout'));
     expect(k, contains('override fun onTaskRemoved'));
     expect(k, contains('START_NOT_STICKY'));
+    expect(k, contains('Intent.ACTION_VIEW, u'));
+    expect(k, contains('u.scheme != "https"'));
     expect(k.contains(r'$'), isFalse);
   });
 }

@@ -46,4 +46,13 @@ class AndroidKocArkaPlan implements KocArkaPlan {
   }
 }
 
+/// Web adresini telefonun tarayıcısında açar. Yalnız öğrenci "Aç"a basınca çağrılır.
+Future<bool> baglantiAc(String adres) async {
+  try {
+    return await const MethodChannel('kocum/cevap').invokeMethod<bool>('baglanti', adres) ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
 final kocArkaPlanProvider = Provider<KocArkaPlan>((ref) => isAndroid ? AndroidKocArkaPlan() : const KocArkaPlanYok());
