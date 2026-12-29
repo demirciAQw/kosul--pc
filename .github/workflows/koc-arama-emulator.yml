@@ -51,6 +51,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: {name: arama-x64, path: apk}
+      - uses: actions/download-artifact@v4
+        with: {name: arama-x64, path: eski, run-id: '52485529017', github-token: '${{ github.token }}'}
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -64,4 +66,4 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: python3 -u tool/emulator/arama.py apk/arama.apk
+          script: python3 -u tool/emulator/geri.py eski/arama.apk apk/arama.apk && python3 -u tool/emulator/arama.py apk/arama.apk

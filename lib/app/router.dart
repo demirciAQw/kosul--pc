@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -51,6 +53,25 @@ import '../features/tools/presentation/tools_screen.dart';
 import '../features/tools/presentation/practice_test_screen.dart';
 import 'app_shell.dart';
 import 'routes.dart';
+
+/// Alt sayfayı ana ekranın ÜSTÜNE açar. Hoş geldin ya da anlaşma ekranı dururken yönlendirici daha
+/// kurulmamıştır; o anda `push` edilen sayfa tek sayfa olarak kalırdı: geri oku çıkmaz, geri hareketi
+/// uygulamayı kapatırdı. O yüzden önce ana ekranın kurulması beklenir.
+void altSayfaAc(GoRouter router, String yol) {
+  final d = router.routerDelegate;
+  if (d.currentConfiguration.isNotEmpty) {
+    unawaited(router.push(yol));
+    return;
+  }
+  void kuruldu() {
+    if (d.currentConfiguration.isEmpty) return;
+    d.removeListener(kuruldu);
+    // Bildirim çizim sırasında gelebilir: yeni sayfa ondan sonra açılır.
+    scheduleMicrotask(() => unawaited(router.push(yol)));
+  }
+
+  d.addListener(kuruldu);
+}
 
 /// Alt çubuktaki sekmeler, sırasıyla: Bugün, Koç, Defter, Kitaplar, Deneme.
 /// Dal indeksleri [AppShell] ile aynı sırada.

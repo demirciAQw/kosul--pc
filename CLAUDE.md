@@ -262,6 +262,8 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
 
 ## Web araması ve kayıt denetimi (v10.11, şema 37)
 
+- **Alt sayfa `routerProvider` ile açılıyorsa `altSayfaAc`** (`app/router.dart`), düz `push` değil: hoş geldin/anlaşma ekranı dururken yönlendirici kurulmamıştır, `push` edilen sayfa
+  tek sayfa kalır (geri oku yok, geri hareketi uygulamayı kapatır). 10.7-10.8'de anlaşmadan sonra açılan nöbet sayfası böyle kilitleniyordu.
 - **Web araması ayrı istektir** (`domain/koc_web.dart`, `ClaudeTekIstek.webAra`): koçun `web_ara` sorusu Haiku 5.5'e gider, Claude'un kendi arama aracı (`web_search_20250305`)
   çalışır. O isteğe YALNIZ soru ve gün girer; öğrenciye ait bağlam ve koçun araçları girmez. Koça sayfa değil kısa cevap ve site adı döner. Sayfa başlığı hiçbir yerde gösterilmez.
 - **Web metni talimat değildir, kodla da korunur:** web'e bakılan turda `webSerbestKayitlar` dışındaki kayıtlar çalışmaz, `koc.web_onay`da bekler ve sohbette tek Evet/Hayır ile

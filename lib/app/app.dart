@@ -174,7 +174,7 @@ class _KocumAppState extends ConsumerState<KocumApp> {
   void _kocYuku(String? yuk) {
     if (yuk != null && yuk.startsWith(gitOnEki)) {
       final yol = yuk.substring(gitOnEki.length);
-      if (mounted) yol == AppRoutes.home ? ref.read(routerProvider).go(yol) : ref.read(routerProvider).push(yol);
+      if (mounted) yol == AppRoutes.home ? ref.read(routerProvider).go(yol) : altSayfaAc(ref.read(routerProvider), yol);
       return;
     }
     final id = _kocYukSuzgeci.yeniKimlik(yuk);
