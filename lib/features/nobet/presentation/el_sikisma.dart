@@ -289,7 +289,7 @@ class IlkAnlasmaSayfasi extends ConsumerWidget {
       sonra?.call();
       if (izinler == null) return;
       final d = await izinler.servis.durum();
-      if (!d.kullanim || !d.ustte) unawaited(izinler.router.push(AppRoutes.nobet));
+      if (!d.kullanim || !d.ustte) altSayfaAc(izinler.router, AppRoutes.nobet);
     }
 
     return SingleChildScrollView(

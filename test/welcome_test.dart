@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:kocum/app/app_shell.dart';
+import 'package:kocum/app/router.dart';
+import 'package:kocum/app/routes.dart';
 import 'package:kocum/app/widgets/home_logo_button.dart';
 import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/core/di/core_providers.dart';
@@ -157,4 +159,71 @@ void main() {
     expect(find.text('sayfa-/'), findsOneWidget);
   });
 
+  GoRouter kucukYonlendirici() {
+    Widget sayfa(String ad) => Scaffold(appBar: AppBar(title: Text(ad)), body: Text('sayfa-$ad'));
+    final r = GoRouter(routes: [
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => shell,
+        branches: [
+          StatefulShellBranch(routes: [GoRoute(path: '/', builder: (_, _) => sayfa('ana'))]),
+        ],
+      ),
+      GoRoute(path: AppRoutes.nobet, builder: (_, _) => sayfa('nobet')),
+    ]);
+    addTearDown(r.dispose);
+    return r;
+  }
+
+  testWidgets('ana ekran kurulmadan açılan alt sayfada da geri oku vardır ve ana ekrana döner', (tester) async {
+    final router = kucukYonlendirici();
+    altSayfaAc(router, AppRoutes.nobet);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    expect(find.text('sayfa-nobet'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('sayfa-ana'), findsOneWidget);
+    expect(find.text('sayfa-nobet'), findsNothing);
+
+    // Ana ekran kuruluyken de aynı; telefonun geri hareketi de ana ekrana döner.
+    altSayfaAc(router, AppRoutes.nobet);
+    await tester.pumpAndSettle();
+    expect(find.byType(BackButton), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('sayfa-ana'), findsOneWidget);
+  });
+
+  testWidgets('anlaşmadan sonra açılan izin sayfasından ana ekrana dönülür', (tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    final router = kucukYonlendirici();
+    final c = ProviderContainer(overrides: [
+      appDatabaseProvider.overrideWithValue(db),
+      nobetAktifProvider.overrideWithValue(true),
+      routerProvider.overrideWithValue(router),
+    ]);
+    addTearDown(() async {
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+      await tester.runAsync(db.close);
+    });
+    await tester.runAsync(() => WelcomeRepository(db).set(true));
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: c,
+      child: MaterialApp.router(routerConfig: router, builder: (_, child) => WelcomeGate(child: child ?? const SizedBox.shrink())),
+    ));
+    await _settle(tester);
+    await _settle(tester);
+    await tester.ensureVisible(find.byKey(const Key('el-sikisma-dokun')));
+    await tester.tap(find.byKey(const Key('el-sikisma-dokun')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 4; i++) {
+      await _settle(tester);
+    }
+    expect(find.text('sayfa-nobet'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('sayfa-ana'), findsOneWidget);
+  });
 }
