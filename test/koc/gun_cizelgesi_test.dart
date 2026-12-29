@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:kocum/app/routes.dart';
 import 'package:kocum/core/database/app_database.dart';
 import 'package:kocum/core/di/core_providers.dart';
 import 'package:kocum/features/anlik/data/anlik_repository_impl.dart';
@@ -15,6 +20,7 @@ import 'package:kocum/features/koc/domain/coach_model.dart';
 import 'package:kocum/features/koc/domain/gun_cizelgesi.dart';
 import 'package:kocum/features/koc/domain/koc_cizelge.dart';
 import 'package:kocum/features/koc/domain/koc_gunluk.dart';
+import 'package:kocum/features/koc/koc_providers.dart';
 import 'package:kocum/features/koc/presentation/koc_takvimi_screen.dart';
 import 'package:kocum/features/library/data/library_data.dart';
 import 'package:kocum/features/takvim/data/oturum_plani_deposu.dart';
@@ -22,6 +28,10 @@ import 'package:kocum/features/takvim/data/takvim_deposu.dart';
 import 'package:kocum/features/takvim/domain/calisma_saatleri.dart';
 import 'package:kocum/features/takvim/domain/takvim.dart';
 import 'package:kocum/features/yapilacaklar/data/yapilacak_deposu.dart';
+// ignore: depend_on_referenced_packages
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+
+import 'koc_cizelge_test.dart' show KlasorMedya;
 
 /// Salı akşamı. Bütün dersler ve kayıtlar uydurmadır.
 final _simdi = DateTime(2026, 12, 22, 21);
@@ -34,6 +44,14 @@ final _program = [
   _ders('Matematik', 510, 550), _ders('Matematik', 560, 600), _ders('Fizik', 610, 650), _ders('Kimya', 660, 700), //
   _ders('Matematik', 710, 750), _ders('DYK Fizik', 930, 1000),
 ];
+
+/// Telefonun dosya seçicisi yerine verilen dosyaları döner.
+class _Secici extends Fake with MockPlatformInterfaceMixin implements FilePicker {
+  _Secici(this.dosyalar);
+  final List<PlatformFile> dosyalar;
+  @override
+  dynamic noSuchMethod(Invocation i) => i.memberName == #pickFiles ? Future<FilePickerResult?>.value(FilePickerResult(dosyalar)) : super.noSuchMethod(i);
+}
 
 void main() {
   group('görünüm (saf)', () {
@@ -292,6 +310,59 @@ Bilinmeyen aralıklar (uydurma, uygun anda sor): 12:30–15:30, 16:40–21:00'''
       await t.tap(find.byKey(const Key('cizelge-sil')));
       await otur(t);
       expect(find.textContaining('30 soru çözdüm'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('takip edilecek dosya: rafa girer, istek hazır yazılır, gönderilmez; okunamayan tür yalnız saklanır', (t) async {
+      final db = AppDatabase(NativeDatabase.memory());
+      final klasor = (await t.runAsync(() => Directory.systemTemp.createTemp('koc_takip')))!;
+      final c = ProviderContainer(overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        clockProvider.overrideWithValue(() => _simdi),
+        mediaStorageProvider.overrideWithValue(KlasorMedya(klasor)),
+      ]);
+      final yol = GoRouter(initialLocation: '/', routes: [
+        GoRoute(path: '/', builder: (_, _) => const KocTakvimiScreen()),
+        GoRoute(path: AppRoutes.koc, builder: (_, _) => const Scaffold(body: Text('SOHBET'))),
+      ]);
+      addTearDown(() async {
+        await t.pumpWidget(const SizedBox());
+        yol.dispose();
+        c.dispose();
+        await t.runAsync(() async {
+          await db.close();
+          await klasor.delete(recursive: true);
+        });
+      });
+      await t.runAsync(() async {
+        await File('${klasor.path}/plan.txt').writeAsString('Pazartesi: Türev testi 5');
+        await File('${klasor.path}/ses.mp3').writeAsBytes(List.filled(64, 0));
+      });
+      c.listen(kocYazilacakProvider, (_, _) {});
+      await t.pumpWidget(UncontrolledProviderScope(container: c, child: MaterialApp.router(routerConfig: yol)));
+      await otur(t);
+
+      Future<void> ekle(String ad, int boyut) async {
+        FilePicker.platform = _Secici([PlatformFile(name: ad, size: boyut, path: '${klasor.path}/$ad')]);
+        await t.tap(find.byKey(const Key('cizelge-dosya')));
+        await otur(t);
+        await t.tap(find.byKey(const Key('koc-ek-dosya')));
+        for (var i = 0; i < 6; i++) {
+          await otur(t);
+        }
+      }
+
+      await ekle('ses.mp3', 64);
+      expect(find.text('SOHBET'), findsNothing);
+      expect(c.read(kocYazilacakProvider), isNull);
+      await ekle('plan.txt', 25);
+      expect(find.text('SOHBET'), findsOneWidget);
+      final raf = (await t.runAsync(() => db.select(db.kocDosyalar).get()))!;
+      expect({for (final r in raf) r.ad: r.rafta}, {'ses.mp3': true, 'plan.txt': true});
+      final istek = c.read(kocYazilacakProvider)!;
+      expect(istek.ekler, [raf.firstWhere((r) => r.ad == 'plan.txt').yol]);
+      expect(istek.metin, allOf(startsWith('Bu dosyayı takip et'), contains('Her akşam bana bunu soran bir görev'), contains('günlük çizelgeme bak')));
+      expect(await t.runAsync(() => db.select(db.kocSohbet).get()), isEmpty);
       expect(t.takeException(), isNull);
     });
 
