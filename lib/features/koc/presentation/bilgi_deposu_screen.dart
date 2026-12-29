@@ -9,7 +9,6 @@ import '../../../core/di/core_providers.dart';
 import '../../takvim/takvim_providers.dart';
 import '../domain/koc_bilgi.dart';
 import '../domain/koc_bilgi_aktar.dart';
-import '../domain/koc_cizelge.dart';
 import '../koc_providers.dart';
 
 /// "Koçun bildikleri": bilgi deposunun öğrenciye görünen yüzü. Yanlış ya da eski değeri işaretler
