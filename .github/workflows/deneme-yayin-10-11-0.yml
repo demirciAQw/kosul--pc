@@ -1,0 +1,68 @@
+# "Koçum (deneme)" 10.11.0 APK'sını (Actions run 52493019984) herkese açık bir ön sürüm olarak
+# Releases'e koyar. Yeniden DERLEMEZ: taranan dosyanın aynısını (sha256) o çalışmadan alır.
+# Etiket dalın son kaydına konur (uygulama kodu kaynak derlemeyle aynı). Yalnız bu dosya değişince çalışır.
+name: Deneme APK yayini 10.11.0
+
+on:
+  push:
+    branches: [koc-arama]
+    paths: ['.github/workflows/deneme-yayin-10-11-0.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KAYNAK_RUN: '52493019984'
+      KAYNAK_SHA: 02e0a19b0f2fe3494cab25c1d610d2c05619eaa8
+      # Tarama calismasinda (52494852994) temiz cikan dosya
+      TARANAN_SHA256: 5b0f6e8b62e3e74e2e1d32887bf42a5bce181f9a3e4a229e720318d52bd61255
+      ETIKET: v10.11.0-deneme-34
+      APK: kocum-deneme-10.11.0.apk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kaynak derlemeyi dogrula
+        run: |
+          SONUC="$(gh api "repos/${{ github.repository }}/actions/runs/$KAYNAK_RUN" --jq '.head_sha + " " + .conclusion')"
+          [ "$SONUC" = "$KAYNAK_SHA success" ] || { echo "::error::Kaynak derleme beklenen degil: $SONUC"; exit 1; }
+
+      - name: Deneme APK'sini indir
+        uses: actions/download-artifact@v4
+        with:
+          name: kocum-deneme-yanyana-apk
+          run-id: ${{ env.KAYNAK_RUN }}
+          github-token: ${{ github.token }}
+          path: apk
+
+      - name: Taranan dosyanin aynisi mi
+        run: |
+          mv apk/app-release.apk "$APK"
+          echo "$TARANAN_SHA256  $APK" | sha256sum -c -
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$AAPT2" dump badging "$APK" > bilgi.txt
+          grep -E "^package:|^application-label:" bilgi.txt
+          grep -q "^package: name='com.kocum.kocum.gece' .*versionName='10.11.0'" bilgi.txt || { echo "::error::deneme paketi degil"; exit 1; }
+          python3 tool/apk_anahtar_tara.py "$APK"
+
+      - name: On surumu olustur
+        run: |
+          gh release create "$ETIKET" "$APK" \
+            --repo "${{ github.repository }}" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Koçum (deneme) 10.11.0" \
+            --notes "Deneme sürümü: \"Koçum (deneme)\" adıyla ayrı kurulur, asıl Koçum'a ve verisine dokunmaz. Yenilikler: 1) Günlük çizelge (Ayarlar > Araçlar): okul, DYK, etüt, oturumlar ve uygulama dışındaki çalışman tek yerde, saat sırasıyla; koç günü buradan takip eder. 2) MEB kitapları (Ayarlar > Koçun dosyaları): koç 28 ders kitabını bir kez okur ve her konu için kısa bir not çıkarır. Ücretli okuma yalnız sen \"Oku\"ya basınca başlar, girdiğin anahtarın API hesabından ödenir ve toplam 6 dolara varmadan durur. Dosyalar büyük olduğu için Wi-Fi'da yap, ekran açık kalmalı. 3) Web araması: koç bilmediği ya da değişmiş olabilecek bir şeyi (sınav tarihi, başvuru, kılavuz) web'de arar ve cevabın altında kaynağını gösterir. Yalnız gerektiğinde arar, günde en çok 10 arama yapar. Koç ayarlarındaki \"Web'de arama\" ile kapatırsın. Arama ayrıca ücretlidir: tahminen arama başına 1-2 sent, aynı API hesabından ödenir. Uygulama, kayıtlarındaki adının, okulunun ya da öğretmeninin adının geçtiği aramayı durdurur; koça sağlık ve program bilgini aramaya yazmaması da söylenir. Koç web'e baktığı bir cevapta görev, alarm ya da tablo yazacaksa, sen istemiş olsan da önce tek bir Evet/Hayır sorar. 4) Koç işini denetler: bir kaydı yazamazsa aynı cevapta görür ve bir kez düzeltir. Denemelerinin ders netlerini, biten görevlerini ve çözdüğün kitap testlerini de okuyabilir. 5) Dosya takibi: günlük çizelgedeki ataçla koçun takip edeceği dosyayı eklersin; koç dosyayı bir kez okur, yapılacakları görevlerine yazar, her akşam sorar ve cevabını çizelgenle karşılaştırır. Dosya değişirse yeniden eklemen gerekir. 975 test geçti; Android 14 sanal telefonda, web araması sahte cevaplarla denendi. Gerçek telefonda, gerçek Claude ve gerçek web aramasıyla henüz denenmedi. Önceki \"Koçum (deneme)\" kuruluysa üstüne kurulmaz: önce yedek al, eskisini kaldır, sonra kur ve yedeği geri yükle. Dosyada API anahtarı yoktur; anahtar uygulamada girilir."
+
+      - name: Baglanti girissiz aciliyor mu
+        env:
+          GH_TOKEN: ''
+        run: |
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o inen.apk "https://github.com/${{ github.repository }}/releases/download/$ETIKET/$APK"
+          echo "$TARANAN_SHA256  inen.apk" | sha256sum -c -
+          stat -c '%s bayt' inen.apk
