@@ -17,6 +17,7 @@ import '../features/koc/presentation/koc_proje_screen.dart';
 import '../features/koc/presentation/koc_screen.dart';
 import '../features/koc/presentation/koc_takvimi_screen.dart';
 import '../features/koc/presentation/koc_yonerge_screen.dart';
+import '../features/koc/presentation/meb_kitaplari_screen.dart';
 import '../features/koc/presentation/okuma_gunlugu_screen.dart';
 import '../features/library/presentation/book_detail_screen.dart';
 import '../features/library/presentation/books_screen.dart';
@@ -108,6 +109,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: AppRoutes.kocBilgi, builder: (context, state) => const BilgiDeposuScreen()),
       GoRoute(path: AppRoutes.kocDosyalar, builder: (context, state) => const KocDosyalarScreen()),
       GoRoute(path: '/koc/dosyalar/:id', builder: (context, state) => KocTabloScreen(id: state.pathParameters['id']!)),
+      GoRoute(path: AppRoutes.kocKitaplar, builder: (context, state) => const MebKitaplariScreen()),
       GoRoute(path: AppRoutes.kocYonerge, builder: (context, state) => const KocYonergeScreen()),
       GoRoute(path: AppRoutes.kocOkuma, builder: (context, state) => const OkumaGunluguScreen()),
       GoRoute(path: '/koc/proje/:id', builder: (context, state) => KocProjeScreen(id: state.pathParameters['id']!)),

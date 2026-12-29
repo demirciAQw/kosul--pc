@@ -13,6 +13,7 @@ abstract final class AppRoutes {
   static const kocBilgi = '/koc/bilgi';
   static const kocDosyalar = '/koc/dosyalar';
   static String kocTablo(String id) => '/koc/dosyalar/$id';
+  static const kocKitaplar = '/koc/kitaplar';
   static const kocYonerge = '/koc/yonerge';
   static String kocProje(String id) => '/koc/proje/$id';
   static const tools = '/tools';

@@ -14,6 +14,9 @@ void main() {
     final k = pdfKotlin('com.kocum.kocum');
     expect(k, startsWith('package com.kocum.kocum'));
     expect(k, contains('no >= pdf.pageCount'));
+    for (final m in ['"sayfa"', '"sayfaSayisi"', '"sayfalar"', '"ekran"']) {
+      expect(k, contains(m));
+    }
     expect(k.contains(r'$'), isFalse);
   });
 }

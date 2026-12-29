@@ -169,6 +169,8 @@ class _KocDosyalarScreenState extends ConsumerState<KocDosyalarScreen> {
             satir('dosya-hedef', Icons.flag_outlined, 'Hedefim', 'Bölüm ve hedef netler', () => context.push(AppRoutes.hedef)),
           ]),
         ),
+        baslik('Ders kitapları'),
+        Card(child: satir('dosya-kitaplar', Icons.menu_book_outlined, 'MEB kitapları', 'Koça ders kitaplarını okut, eksik konularını tahmin etsin', () => context.push(AppRoutes.kocKitaplar))),
         baslik('Ona verdiğin dosyalar',
             sag: IconButton(
               key: const Key('raf-ekle'),

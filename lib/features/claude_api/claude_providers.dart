@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/platform.dart';
 import 'data/api_key_store.dart';
 import 'data/claude_client.dart';
+import 'data/toplu_api.dart';
 import 'domain/claude_request.dart';
 
 /// Anahtarı çağrı anında okuyan işlev (koç gibi tüketiciler depoyu hiç görmez; saklamazlar).
@@ -14,6 +15,9 @@ final apiKeyStoreProvider = Provider<ApiKeyStore>((ref) {
   if (isLinuxDesktop) return LinuxFileApiKeyStore.standard();
   return const UnsupportedApiKeyStore();
 });
+
+/// Toplu işlem ve ücretsiz token sayımı (MEB kitaplarının okunması).
+final topluApiProvider = Provider<TopluApi>((ref) => IoTopluApi(ref.watch(claudeAnahtarOkuyucuProvider)));
 
 final claudeClientProvider = Provider<ClaudeClient>((ref) => ClaudeClient());
 

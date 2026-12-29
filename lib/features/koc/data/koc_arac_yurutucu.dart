@@ -44,7 +44,9 @@ import '../domain/koc_mesaj_kurallari.dart' show saglikTurevSablonlari;
 import '../domain/koc_tablo.dart';
 import '../domain/koc_zaman.dart';
 import '../domain/kisa_kimlik.dart';
+import '../domain/kitap_okuma.dart';
 import '../domain/konu_durumu.dart';
+import 'kitap_deposu.dart';
 import 'koc_araclari.dart';
 import 'koc_bilgi_deposu.dart';
 import '../../nobet/data/anlasma_deposu.dart';
@@ -119,6 +121,7 @@ class KocAracYurutucu {
         planlar = planlar ?? OturumPlaniDeposu(db, clock: clock, ids: ids),
         uzun = uzun ?? UzunGorevDeposu(db, clock: clock, ids: ids),
         gunluk = KocGunlukDeposu(db, clock: clock, ids: ids),
+        kitaplar = KitapDeposu(db, clock: clock),
         gorevler = KocGorevDeposu(db, clock: clock, ids: ids),
         anlasmalar = AnlasmaDeposu(db, clock: clock, ids: ids),
         tablolar = KocTabloDeposu(db, clock: clock, ids: ids),
@@ -136,6 +139,7 @@ class KocAracYurutucu {
   final AnlikRepository anlik;
   final KocGizliDeposu gizli;
   final KocCizelgeDeposu cizelge;
+  final KitapDeposu kitaplar;
   final QuestionCardRepository sorular;
   final NoteRepository notlar;
   final KocDosyaDeposu dosyalar;
@@ -521,7 +525,19 @@ class KocAracYurutucu {
           for (final k in await gunluk.konuDurumu(_clock()))
             if ((ders == null || dersKoku(k.ders) == dersKoku(ders)) && (konu == null || konuEslesir(k.konu, konu))) k,
         ];
-        return KocAracCevabi(l.isEmpty ? 'Bu ölçütlere uyan konu kaydı yok.' : [for (final k in l.take(40)) konuSatiri(k), if (l.length > 40) '(${l.length - 40} konu daha; ders ver)'].join('\n'));
+        // MEB kitapları okunduysa: sorulan konunun kitaptaki yeri ve yanlışların altındaki olası eksikler.
+        final notlar = await kitaplar.notlar();
+        final kitapta = konu == null ? const <KitapNotu>[] : uyanNotlar(notlar, ders: ders, konu: konu);
+        final eksik = notlar.isEmpty ? const <EksikTahmini>[] : eksikTahminleri(await gunluk.konuDurumu(_clock()), notlar, enCok: 40).where((e) => l.any((k) => k.ders == e.ders && k.konu == e.konu)).take(5).toList();
+        return KocAracCevabi([
+          if (l.isEmpty) 'Bu ölçütlere uyan konu kaydı yok.',
+          for (final k in l.take(40)) konuSatiri(k),
+          if (l.length > 40) '(${l.length - 40} konu daha; ders ver)',
+          if (eksik.isNotEmpty) 'Altta yatabilecek eksikler (TAHMİN):',
+          for (final e in eksik) '- ${e.satir}',
+          if (kitapta.isNotEmpty) 'MEB kitabında:',
+          for (final n in kitapta) kitapNotuSatiri(n),
+        ].join('\n'));
       case 'soru_goster':
         final gizliKume = await gizli.hepsi();
         final idler = <String>[];

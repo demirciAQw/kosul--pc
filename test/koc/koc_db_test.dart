@@ -45,8 +45,8 @@ Future<void> _v33Dusur(AppDatabase d) async {
 }
 
 void main() {
-  test('şema sürümü 35 ve tek sabit', () async {
-    expect(AppDatabase.kSchemaVersion, 35);
+  test('şema sürümü 36 ve tek sabit', () async {
+    expect(AppDatabase.kSchemaVersion, 36);
     final d = await _open();
     expect(d.schemaVersion, AppDatabase.kSchemaVersion);
     expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
@@ -357,14 +357,14 @@ void main() {
       expect({for (final r in await d.customSelect('SELECT DISTINCT tablo FROM degisiklikler').get()) r.read<String>('tablo')}, containsAll(['koc_tablolar', 'koc_gorevler', 'koc_tablo_satirlari', 'koc_anlasmalar']));
     });
 
-    test('v14 -> v35', () => migrate(14));
-    test('v22 -> v35', () => migrate(22));
-    test('v23 -> v35', () => migrate(23));
-    test('v24 -> v35', () => migrate(24));
-    test('v26 -> v35', () => migrate(26));
-    test('v27 -> v35', () => migrate(27));
-    test('v28 -> v35', () => migrate(28));
-    test('v29 -> v35', () => migrate(29));
+    test('v14 -> v36', () => migrate(14));
+    test('v22 -> v36', () => migrate(22));
+    test('v23 -> v36', () => migrate(23));
+    test('v24 -> v36', () => migrate(24));
+    test('v26 -> v36', () => migrate(26));
+    test('v27 -> v36', () => migrate(27));
+    test('v28 -> v36', () => migrate(28));
+    test('v29 -> v36', () => migrate(29));
   });
 
   test('tetikleyici: senkron koç tablolarında var, yerel tablolarda yok', () async {

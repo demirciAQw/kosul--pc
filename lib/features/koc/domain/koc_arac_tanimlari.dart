@@ -89,7 +89,7 @@ final List<ClaudeToolDef> kocOkumaAraclari = [
   ClaudeToolDef(
     name: 'konu_durumu',
     description: 'Topic state from all records (school, sessions, wrong questions, mock exams, book tests): taught but still wrong, taught but not studied, '
-        'no questions at all, recovering. Also names an unsolved book test on the topic.',
+        'no questions at all, recovering. Also names an unsolved book test and, with konu, what the MEB textbooks say: content, prerequisites, common mistakes, page.',
     inputSchema: _obj({'ders': _str, 'konu': _str}),
   ),
   ClaudeToolDef(

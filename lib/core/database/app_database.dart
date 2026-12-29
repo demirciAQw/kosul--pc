@@ -77,6 +77,8 @@ part 'app_database.g.dart';
   KocTablolar,
   KocTabloSatirlari,
   KocAnlasmalar,
+  KitapParcalari,
+  KitapNotlari,
 ])
 class AppDatabase extends _$AppDatabase {
   /// Testlerde: `AppDatabase(NativeDatabase.memory())`
@@ -120,11 +122,12 @@ class AppDatabase extends _$AppDatabase {
   /// v34: uzun vadeli görevler (uzun_gorevler, senkron); alarmların türü.
   /// v35: koçun görevleri ve tabloları (koc_gorevler, koc_tablolar, koc_tablo_satirlari, senkron), anlaşmalar (koc_anlasmalar, senkron);
   /// uyku verimi, okulda işlenenin yeri (okul | dyk), "Koçun dosyaları"na konan dosya.
+  /// v36: MEB kitaplarından okunan konu notları ve okumanın ilerlemesi (kitap_parcalari, kitap_notlari, yerel).
   @override
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 35;
+  static const kSchemaVersion = 36;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -378,6 +381,10 @@ class AppDatabase extends _$AppDatabase {
             if (!await _hasColumn('saglik_gunluk', 'uyku_verim')) await m.addColumn(saglikGunluk, saglikGunluk.uykuVerim);
             if (!await _hasColumn('okulda_islenen', 'yer')) await m.addColumn(okuldaIslenen, okuldaIslenen.yer);
             if (!await _hasColumn('koc_dosyalar', 'rafta')) await m.addColumn(kocDosyalar, kocDosyalar.rafta);
+          }
+          if (from < 36) {
+            await m.createTable(kitapParcalari);
+            await m.createTable(kitapNotlari);
           }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);

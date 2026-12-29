@@ -1572,3 +1572,42 @@ class KocTabloSatirlari extends Table {
   @override
   Set<Column> get primaryKey => {id};
 }
+
+/// MEB kitaplarının okunması (şema 36, YEREL). Bir satır = kitabın [bas]..[son] sayfaları. `durum`:
+/// bekliyor | gonderiliyor | gonderildi | bitti | olmadi. [paket]: Claude'daki toplu işlemin kimliği;
+/// istek gider gitmez yazılır ki aynı sayfalar iki kez ödenmesin. [ayrilan] ve [harcanan] nano dolar.
+@DataClassName('KitapParcaRow')
+class KitapParcalari extends Table {
+  TextColumn get id => text()();
+  IntColumn get kitap => integer()();
+  IntColumn get bas => integer()();
+  IntColumn get son => integer()();
+  TextColumn get durum => text().withDefault(const Constant('bekliyor'))();
+  TextColumn get paket => text().nullable()();
+  IntColumn get deneme => integer().withDefault(const Constant(0))();
+  IntColumn get ayrilan => integer().withDefault(const Constant(0))();
+  IntColumn get harcanan => integer().withDefault(const Constant(0))();
+  IntColumn get zaman => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Kitaptan çıkan konu notları (şema 36, YEREL): kısa, kendi cümlesiyle; kitap metni yoktur.
+/// [onkosul], [hata], [kavram]: JSON metin listesi.
+@DataClassName('KitapNotuRow')
+class KitapNotlari extends Table {
+  TextColumn get id => text()();
+  TextColumn get parca => text()();
+  IntColumn get kitap => integer()();
+  IntColumn get sira => integer()();
+  TextColumn get konu => text()();
+  TextColumn get ozet => text()();
+  TextColumn get onkosul => text().withDefault(const Constant('[]'))();
+  TextColumn get hata => text().withDefault(const Constant('[]'))();
+  TextColumn get kavram => text().withDefault(const Constant('[]'))();
+  IntColumn get sayfa => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}

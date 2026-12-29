@@ -15,4 +15,6 @@ const kocSyncTables = {'koc_sohbet', 'koc_hakkimda', 'koc_gizli', 'koc_kanallar'
 /// `koc_cizelge`, `koc_takipler` (şema 27): koçun gizli çalışma notları; öğrenciye gösterilmez,
 /// değişiklik defterine (ve "Claude'un değişiklikleri" ekranına) girmez.
 /// `koc_dosyalar` (şema 28): sohbet dosyalarının adı ve türü; dosyalar da cihazdadır.
-const kocLocalTables = {'koc_okuma_gunlugu', 'koc_kullanim', 'koc_bildirimler', 'ekran_suresi', 'koc_cizelge', 'koc_takipler', 'koc_dosyalar'};
+/// `kitap_parcalari`, `kitap_notlari` (şema 36): MEB kitaplarının okunması; parası bir kez ödenir, bu yüzden
+/// yedeğe girer.
+const kocLocalTables = {'koc_okuma_gunlugu', 'koc_kullanim', 'koc_bildirimler', 'ekran_suresi', 'koc_cizelge', 'koc_takipler', 'koc_dosyalar', 'kitap_parcalari', 'kitap_notlari'};

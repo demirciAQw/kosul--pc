@@ -12,6 +12,7 @@ import '../features/saglik/saglik_providers.dart';
 import '../features/koc/koc_bildirim_servisi.dart';
 import '../features/koc/koc_kontrol_koprusu.dart';
 import '../features/koc/koc_kontrol_servisi.dart';
+import '../features/koc/kitap_okuma_servisi.dart';
 import '../features/koc/koc_providers.dart';
 import '../features/nobet/nobet_providers.dart';
 import 'routes.dart';
@@ -63,6 +64,7 @@ class _KocumAppState extends ConsumerState<KocumApp> {
         unawaited(ref.read(kocSohbetDenetleyiciProvider.notifier).oneGeldi());
         unawaited(ref.read(ekranSuresiniOlcProvider)());
         unawaited(ref.read(saglikEsitleProvider)());
+        unawaited(ref.read(kitapOkuyucuProvider.notifier).topla());
       },
       // Hâlâ görünürken (onPause): Android servis başlatmaya burada izin verir.
       onInactive: () => ref.read(kocSohbetDenetleyiciProvider.notifier).arkayaGidiyor(),
@@ -148,6 +150,8 @@ class _KocumAppState extends ConsumerState<KocumApp> {
     _kocYenidenPlanla();
     unawaited(ref.read(ekranSuresiniOlcProvider)());
     unawaited(ref.read(saglikEsitleProvider)());
+    // Claude'un okuduğu MEB kitap sayfalarının cevabı (yolda istek yoksa ağa çıkmaz).
+    unawaited(ref.read(kitapOkuyucuProvider.notifier).topla());
     // Bildirim izni ilk açılışta BİR KEZ istenir: koçun soruları açık gelir ama izin yalnız bir
     // anahtar çevrilince isteniyordu, bu yüzden hiçbiri gelmiyordu.
     ref.listenManual(welcomeSeenProvider, (_, next) {
