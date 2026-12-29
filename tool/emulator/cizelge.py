@@ -8,9 +8,25 @@
 3. derse işlenen yazılır, çalışma eklenir, düzeltilir, silinir
 4. sahte Claude: istekte çizelge var mı, koçun yazdığı çizelgede görünür mü
 """
-import json, os, subprocess, sys, time
+import atexit, json, os, subprocess, sys, time
 import dene as d
-from dene import P, adb, sh, sonuc, resim, bul, dokun, ekran, kur, ac
+from dene import P, adb, sh, sonuc, resim, bul, ekran, kur, ac
+
+
+def dokun(desen, sure=15, kaydir=0):
+    """Kaydırma durduktan sonra yeri yeniden okunur; yoksa dokunuş kayan listenin yanlış yerine gider."""
+    if bul(desen, sure, kaydir) and kaydir:
+        time.sleep(1.5)
+    return d.dokun(desen, 5 if kaydir else sure)
+
+
+def araclar():
+    dokun('^Ayarlar')
+    for _ in range(3):
+        dokun('^Araçlar /', 10, kaydir=6)
+        if bul('^Analiz /', 4):
+            return True
+    return False
 
 DB = f'/data/data/{P}/app_flutter/kocum.sqlite'
 
@@ -27,9 +43,8 @@ def kapat():
 def cizelge_ac():
     kapat()
     ac()
-    dokun('^Ayarlar')
-    dokun('^Araçlar', 10, kaydir=2)
-    return dokun('^Günlük çizelge', 10, kaydir=4)
+    sonuc('Araçlar açılıyor', araclar())
+    return dokun('^Günlük çizelge', 10, kaydir=6)
 
 
 def yaz(metin):
@@ -43,7 +58,8 @@ def main(eski, yeni):
     adb('wait-for-device')
     sh('settings put global auto_time 0; settings put global auto_time_zone 0; setprop persist.sys.timezone Europe/Istanbul; settings put system time_12_24 24')
     sh('date 122220302026.00')  # salı 20:30
-    subprocess.Popen([sys.executable, 'tool/emulator/sahte_api.py', 'sunucu'])
+    s = subprocess.Popen([sys.executable, 'tool/emulator/sahte_api.py', 'sunucu'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    atexit.register(s.kill)
 
     # --- 1. eski sürüm
     kur(eski)
@@ -71,15 +87,17 @@ def main(eski, yeni):
             print('SQL HATASI', h, q[:90])
     sh(f'chown $(stat -c %u:%g {os.path.dirname(DB)}) {DB}*')
     ac()
-    dokun('^Ayarlar')
-    dokun('^Araçlar', 10, kaydir=2)
-    sonuc('yedek düğmesi', dokun('^Tüm veriyi dışa aktar', 10, kaydir=8))
+    sonuc('Araçlar açılıyor', araclar())
+    sonuc('yedek düğmesi', dokun('^Tüm veriyi dışa aktar', 10, kaydir=12))
     time.sleep(8)
     resim('yedek')
     # Paylaşım penceresi emülatörde dosyaya kaydedemiyor: uygulamanın hazırladığı ZIP'i İndirilenler'e koyarız.
     zipler = sh(f'find /data/data/{P}/cache -name "*.zip"').split()
     print('ZIP', zipler)
     sonuc('yedek ZIP hazır', len(zipler) > 0)
+    if not zipler:
+        resim('yedek-yok')
+        sys.exit(1)
     sh(f'mkdir -p /sdcard/Download; cp "{zipler[-1]}" /sdcard/Download/yedek.zip; am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/yedek.zip')
     sh('input keyevent KEYCODE_BACK')
 
@@ -91,9 +109,8 @@ def main(eski, yeni):
     kapat()
     sonuc('yeni kurulum şema 37', sql('PRAGMA user_version') == '37')
     ac()
-    dokun('^Ayarlar')
-    dokun('^Araçlar', 10, kaydir=2)
-    dokun('^Yedekten geri yükle', 10, kaydir=8)
+    sonuc('Araçlar açılıyor', araclar())
+    dokun('^Yedekten geri yükle', 10, kaydir=12)
     time.sleep(3)
     if not bul('yedek.zip', 5):
         dokun('Show roots', 5)

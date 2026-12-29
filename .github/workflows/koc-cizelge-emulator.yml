@@ -1,0 +1,38 @@
+# Gecici: gunluk cizelgeyi ve 10.8.0 yedeginin geri yuklenmesini gercek bir Android'de (emulator) dener. Yayina girmez.
+name: Koc cizelge emulator
+on:
+  push:
+    branches: [koc-cizelge-emulator]
+    paths: ['tool/emulator/**', '.github/workflows/koc-cizelge-emulator.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: cizelge-x64, path: apk, run-id: 52472974892, github-token: '${{ github.token }}'}
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-yeni
+          path: eski
+          run-id: 52367512375
+          github-token: ${{ github.token }}
+      - name: KVM
+        run: |
+          ls -R apk eski
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          which convert || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null)
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 -u tool/emulator/cizelge.py $(ls eski/*.apk | head -1) apk/cizelge.apk
