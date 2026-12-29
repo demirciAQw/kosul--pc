@@ -18,7 +18,7 @@ Future<void> main() async {
   runApp(const Directionality(textDirection: TextDirection.ltr, child: Text('deneme')));
   final d = await Directory('${(await getTemporaryDirectory()).path}/kitap').create(recursive: true);
   final s = AndroidKitapSayfaci();
-  for (final k in mebKitaplari) {
+  for (final k in mebKitaplari.reversed) {
     final sure = Stopwatch()..start();
     try {
       final f = await KitapIndirici().indir(k, d);

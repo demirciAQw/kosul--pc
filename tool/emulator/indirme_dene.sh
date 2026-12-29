@@ -3,7 +3,7 @@
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 adb logcat -c
 adb shell monkey -p com.kocum.kocum -c android.intent.category.LAUNCHER 1 > /dev/null
-for i in $(seq 1 240); do
+for i in $(seq 1 480); do
   adb logcat -d -s flutter:V | grep -q 'KITAP: BITTI' && break
   sleep 10
 done
