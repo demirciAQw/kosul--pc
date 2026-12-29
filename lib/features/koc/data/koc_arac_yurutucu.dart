@@ -757,8 +757,10 @@ class KocAracYurutucu {
   /// Bir günün çizelgesi, koçun okuduğu metinle; bugünse şu ana kadar.
   Future<String> _gunCizelgesi(DateTime gun) async {
     final bas = DateTime(gun.year, gun.month, gun.day), sonu = DateTime(gun.year, gun.month, gun.day, 23, 59), simdi = _clock();
-    final m = cizelgeMetni(await cizelge.gun(bas, kocIcin: true), bas: bas, son: simdi.isBefore(sonu) && simdi.isAfter(bas) ? simdi : sonu);
-    return m.isEmpty ? 'Bu gün için kayıt yok.' : m;
+    final l = await cizelge.gun(bas, kocIcin: true);
+    if (l.isEmpty) return 'Bu gün için kayıt yok.';
+    final m = cizelgeMetni(l, bas: bas, son: simdi.isBefore(sonu) && simdi.isAfter(bas) ? simdi : sonu, bosluk: gunFarki(bas, simdi) <= 2);
+    return m.isEmpty ? 'Saatli kayıt yok.' : m;
   }
 
   /// Koçun takvimi: gün gün ders satırları; tek günde bütün gün saat sırasıyla (notlar ayrıca).
@@ -1532,7 +1534,8 @@ class KocAracYurutucu {
           tur: CizelgeTuru.coz(_s(g, 'tur')),
           aciklama: _s(g, 'aciklama'),
           ders: _sOrNull(g, 'ders'),
-          kaynak: CizelgeKaynagi.coz(_s(g, 'kaynak')),
+          // "elle" yalnız öğrencinin kendi yazdığıdır.
+          kaynak: switch (CizelgeKaynagi.coz(_s(g, 'kaynak'))) { CizelgeKaynagi.elle => CizelgeKaynagi.ogrenciDedi, final k => k },
           guven: guvenHam is num ? guvenHam.toInt() : 2,
         );
         // Öğrenci satırı çizelgede görür; sohbette işlem satırı gösterilmez (ozet yok).
@@ -1546,7 +1549,9 @@ class KocAracYurutucu {
         if (bas != null && bas.isAfter(_clock().add(const Duration(minutes: 5)))) throw ArgumentError('Çizelge geleceğe yazılmaz.');
         final guvenHam = g['guven'];
         final ok = await cizelge.cizelgeDuzelt(id, baslangic: bas, bitis: bit, guven: guvenHam is num ? guvenHam.toInt() : null, aciklama: _sOrNull(g, 'aciklama'));
-        return ok ? KocAracCevabi('Düzeltildi: $id') : KocAracCevabi('Çizelge bloğu bulunamadı: $id', hata: true);
+        // Öğrencinin eliyle yazdığı satır habersiz değişmez.
+        final elle = await cizelge.blokKaynagi(id) == CizelgeKaynagi.elle;
+        return ok ? KocAracCevabi('Düzeltildi: $id', ozet: elle ? 'Çizelgende yazdığın bir satırı düzelttim' : null) : KocAracCevabi('Çizelge bloğu bulunamadı: $id', hata: true);
       case 'okulda_islenen_yaz' when _sOrNull(g, 'id') != null:
         return _yaz('okulda_islenen_guncelle', g, oturum, mesajId);
       case 'okulda_islenen_yaz':
@@ -1559,7 +1564,9 @@ class KocAracYurutucu {
         final (basDk, bitDk) = _dersSaati(g);
         for (final o in await cizelge.okul(bas: tarih)) {
           if (o.dyk == dyk && gunFarki(o.tarih, tarih) == 0 && dersKoku(o.ders) == dersKoku(ders) && normalizeTr(o.konu) == normalizeTr(konu)) {
-            if (notAldi is bool || basDk != null) await cizelge.okulGuncelle(o.id, notAldi: notAldi is bool ? notAldi : null, basDk: basDk, bitDk: bitDk);
+            // Bilinen saat değişmez: aynı konu günün başka dersinde de işlenmiş olabilir.
+            if (basDk != null && o.basDk != null && o.basDk != basDk) continue;
+            if (notAldi is bool || (basDk != null && o.basDk == null)) await cizelge.okulGuncelle(o.id, notAldi: notAldi is bool ? notAldi : null, basDk: o.basDk ?? basDk, bitDk: o.bitDk ?? bitDk);
             return KocAracCevabi('Zaten vardı: ${o.id}');
           }
         }

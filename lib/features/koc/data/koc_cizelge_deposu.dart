@@ -7,6 +7,7 @@ import '../../../core/utils/id_generator.dart';
 import '../../takvim/data/oturum_plani_deposu.dart';
 import '../../takvim/data/takvim_deposu.dart';
 import '../../takvim/domain/calisma_saatleri.dart';
+import '../../takvim/domain/takvim.dart';
 import '../domain/gun_cizelgesi.dart';
 import '../domain/koc_cizelge.dart';
 import '../domain/koc_tablo.dart';
@@ -85,8 +86,13 @@ class KocCizelgeDeposu {
         tur: Value(tur.anahtar),
         aciklama: Value(aciklama),
         ders: Value(ders),
-        kaynak: Value(CizelgeKaynagi.ogrenciDedi.anahtar),
+        kaynak: Value(CizelgeKaynagi.elle.anahtar),
       ));
+
+  Future<CizelgeKaynagi?> blokKaynagi(String id) async {
+    final r = await (_db.select(_db.kocCizelge)..where((c) => c.id.equals(id))).getSingleOrNull();
+    return r == null ? null : CizelgeKaynagi.coz(r.kaynak);
+  }
 
   /// Yalnız öğrenci siler.
   Future<void> cizelgeSil(String id) => (_db.delete(_db.kocCizelge)..where((c) => c.id.equals(id))).go();
@@ -211,11 +217,9 @@ class KocCizelgeDeposu {
     return id;
   }
 
-  Future<bool> okulGuncelle(String id, {String? ders, String? konu, bool? notAldi, String? notId, bool? dyk, int? basDk, int? bitDk}) async {
+  Future<bool> okulGuncelle(String id, {String? konu, bool? notAldi, String? notId, int? basDk, int? bitDk}) async {
     final n = await (_db.update(_db.okuldaIslenen)..where((o) => o.id.equals(id))).write(OkuldaIslenenCompanion(
-      ders: ders == null ? const Value.absent() : Value(ders),
       konu: konu == null ? const Value.absent() : Value(konu),
-      yer: dyk == null ? const Value.absent() : Value(dyk ? 'dyk' : 'okul'),
       basDk: basDk == null ? const Value.absent() : Value(basDk),
       bitDk: bitDk == null ? const Value.absent() : Value(bitDk),
       notAldi: notAldi == null ? const Value.absent() : Value(notAldi),
@@ -224,6 +228,17 @@ class KocCizelgeDeposu {
     ));
     return n > 0;
   }
+
+  /// Öğrencinin düzelttiği hâli: saat boş bırakılabilir, not bilgisi yerinde kalır.
+  Future<void> okulYerineYaz(String id, {required String ders, required String konu, required bool dyk, int? basDk, int? bitDk}) =>
+      (_db.update(_db.okuldaIslenen)..where((o) => o.id.equals(id))).write(OkuldaIslenenCompanion(
+        ders: Value(ders),
+        konu: Value(konu),
+        yer: Value(dyk ? 'dyk' : 'okul'),
+        basDk: Value(basDk),
+        bitDk: Value(bitDk),
+        updatedAt: Value(_clock()),
+      ));
 
   /// Yalnız öğrenci siler.
   Future<void> okulSil(String id) => (_db.delete(_db.okuldaIslenen)..where((o) => o.id.equals(id))).go();
@@ -254,7 +269,7 @@ class KocCizelgeDeposu {
         for (final o in await okul(bas: bas))
           if (o.tarih.isBefore(son)) gizliNotlar.contains(o.notId) ? o.notsuz() : o,
       ],
-      calismalar: calismaSaatleri(takvim, [for (final p in await OturumPlaniDeposu(_db).hepsi(bas: g)) if (p.gun == g) p], bas),
+      calismalar: _calismalar(takvim, [for (final p in await OturumPlaniDeposu(_db).hepsi(bas: g)) if (p.gun == g) p], bas),
       oturumlar: await _oturumlar(bas, son),
       bloklar: await cizelge(bas, son),
       notlar: [for (final n in await KocGunlukDeposu(_db, clock: _clock).son(bas: g, kocIcin: kocIcin)) if (n.gun == g) n],
@@ -265,28 +280,40 @@ class KocCizelgeDeposu {
     );
   }
 
-  Future<List<BitenOturum>> _oturumlar(DateTime bas, DateTime son) async => [
-        for (final r in await _db.customSelect(
-          'SELECT s.id, s.started_at, s.ended_at, '
-          '(SELECT group_concat(DISTINCT i.subject) FROM session_items i WHERE i.session_id = s.id) AS dersler, '
-          "(SELECT group_concat(i.label, ', ') FROM session_items i WHERE i.session_id = s.id) AS bolumler, "
-          '(SELECT SUM(i.correct) FROM session_items i WHERE i.session_id = s.id) AS d, '
-          '(SELECT SUM(i.wrong) FROM session_items i WHERE i.session_id = s.id) AS y, '
-          '(SELECT SUM(i.blank) FROM session_items i WHERE i.session_id = s.id) AS b '
-          'FROM study_sessions s WHERE s.ended_at IS NOT NULL AND s.ended_at > ? AND s.started_at < ? ORDER BY s.started_at',
-          variables: [Variable<int>(_sn(bas)), Variable<int>(_sn(son))],
-        ).get())
-          BitenOturum(
-            id: r.read<String>('id'),
-            bas: _zaman(r.read<int>('started_at')),
-            bit: _zaman(r.read<int>('ended_at')),
-            ders: (r.readNullable<String>('dersler') ?? '').replaceAll(',', ', '),
-            bolumler: r.readNullable<String>('bolumler') ?? '',
-            dogru: r.readNullable<int>('d'),
-            yanlis: r.readNullable<int>('y'),
-            bos: r.readNullable<int>('b'),
-          ),
-      ];
+  /// Geçmiş günde kaydın kendi saati geçerlidir: takvim sonradan değişse de o gün yapılan kaybolmaz.
+  List<CalismaSaati> _calismalar(List<TakvimKalemi> takvim, List<OturumPlani> planlar, DateTime gun) {
+    final simdi = _clock();
+    final l = calismaSaatleri(takvim, planlar, gun);
+    if (!gun.isBefore(DateTime(simdi.year, simdi.month, simdi.day))) return l;
+    final bilinen = {for (final c in l) c.plan?.id};
+    CalismaSaati kendi(OturumPlani p, String baslik) {
+      final bit = p.bitisDk <= p.baslangicDk ? p.bitisDk + 1440 : p.bitisDk;
+      return CalismaSaati(bas: DateTime(gun.year, gun.month, gun.day, 0, p.baslangicDk), bit: DateTime(gun.year, gun.month, gun.day, 0, bit), baslik: baslik, takvimId: p.takvimId, plan: p);
+    }
+
+    return [
+      for (final c in l) c.plan == null ? c : kendi(c.plan!, c.baslik),
+      for (final p in planlar) if (!bilinen.contains(p.id)) kendi(p, 'Etüt'),
+    ];
+  }
+
+  Future<List<BitenOturum>> _oturumlar(DateTime bas, DateTime son) async {
+    final out = <String, BitenOturum>{};
+    for (final r in await _db.customSelect(
+      'SELECT s.id, s.started_at, s.ended_at, i.label, i.subject, i.correct, i.wrong, i.blank '
+      'FROM study_sessions s LEFT JOIN session_items i ON i.session_id = s.id '
+      'WHERE s.ended_at IS NOT NULL AND s.ended_at > ? AND s.started_at < ? ORDER BY s.started_at, s.id, i.sort_order',
+      variables: [Variable<int>(_sn(bas)), Variable<int>(_sn(son))],
+    ).get()) {
+      final o = out.putIfAbsent(r.read<String>('id'), () => BitenOturum(id: r.read<String>('id'), bas: _zaman(r.read<int>('started_at')), bit: _zaman(r.read<int>('ended_at')), dersler: {}, bolumler: []));
+      final ders = r.readNullable<String>('subject'), ad = r.readNullable<String>('label');
+      if (ders != null && ders.isNotEmpty) o.dersler.add(ders);
+      if (ad == null) continue;
+      final d = r.readNullable<int>('correct');
+      o.bolumler.add('$ad${d == null ? '' : ', $d doğru ${r.readNullable<int>('wrong') ?? 0} yanlış ${r.readNullable<int>('blank') ?? 0} boş'}');
+    }
+    return out.values.toList();
+  }
 
   // --- Takipler ---
 

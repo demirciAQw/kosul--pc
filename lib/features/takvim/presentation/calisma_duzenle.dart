@@ -77,6 +77,7 @@ class _Form extends ConsumerStatefulWidget {
 
 class _FormState extends ConsumerState<_Form> {
   late final _ne = TextEditingController(text: widget.calisma?.ne ?? '');
+  late final _sonuc = TextEditingController(text: widget.calisma?.plan?.sonuc ?? '');
   late var _durum = widget.calisma?.durum ?? PlanDurumu.planli;
   late DateTime _gun;
   late int _bas;
@@ -97,6 +98,7 @@ class _FormState extends ConsumerState<_Form> {
   @override
   void dispose() {
     _ne.dispose();
+    _sonuc.dispose();
     super.dispose();
   }
 
@@ -126,6 +128,7 @@ class _FormState extends ConsumerState<_Form> {
           bitisDk: _bit,
           ne: _ne.text,
           durum: _durum,
+          sonuc: _sonuc.text.trim() == (c?.plan?.sonuc ?? '') ? null : _sonuc.text,
         );
     if (mounted) Navigator.of(context).pop();
   }
@@ -170,6 +173,14 @@ class _FormState extends ConsumerState<_Form> {
             for (final d in const [PlanDurumu.tamam, PlanDurumu.yarim, PlanDurumu.yapilmadi])
               ChoiceChip(label: Text(d.ad), selected: _durum == d, onSelected: (on) => setState(() => _durum = on ? d : PlanDurumu.planli)),
           ]),
+          TextField(
+            key: const Key('calisma-sonuc'),
+            controller: _sonuc,
+            minLines: 1,
+            maxLines: 3,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Ne oldu? (isteğe bağlı)'),
+          ),
         ],
         const SizedBox(height: 8),
         Row(children: [

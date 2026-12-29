@@ -6,6 +6,7 @@ import '../../saglik/data/saglik_deposu.dart';
 import '../../saglik/domain/saglik.dart';
 import '../../takvim/data/oturum_plani_deposu.dart';
 import '../../takvim/domain/calisma_saatleri.dart';
+import '../../takvim/domain/takvim.dart' show saatMetni;
 import '../domain/konu_durumu.dart' show dersKoku;
 import '../domain/koc_tablo.dart';
 import 'koc_cizelge_deposu.dart';
@@ -13,13 +14,16 @@ import 'koc_tablo_deposu.dart';
 
 /// Okul ve DYK formunun bir satırı.
 class DersCevabi {
-  const DersCevabi({required this.ders, this.dyk = false, this.konu = '', this.bosGecti = false});
+  const DersCevabi({required this.ders, this.dyk = false, this.konu = '', this.bosGecti = false, this.basDk});
   final String ders;
   final bool dyk;
 
   /// İşlenen konu; [bosGecti] ise o derste ne yaptığı.
   final String konu;
   final bool bosGecti;
+
+  /// Boş geçen dersin başlangıcı (biliniyorsa): aynı günün aynı adlı dersleri karışmasın.
+  final int? basDk;
 }
 
 /// Koçun formlarındaki cevapları yazar: telefonda kalır, Claude'a istek gitmez.
@@ -53,7 +57,7 @@ class KocFormKaydi {
     for (final d in l) {
       final m = d.konu.trim();
       if (d.bosGecti) {
-        await _tablolar.satirYaz(bos, gun: gunAnahtariYaz(gun), degerler: {'Ne': 'Boş ${d.ders} dersi${m.isEmpty ? '' : ': $m'}'}, etiketler: const [bosDersEtiketi], tekrarsiz: true);
+        await _tablolar.satirYaz(bos, gun: gunAnahtariYaz(gun), degerler: {'Ne': 'Boş ${d.ders} dersi${m.isEmpty ? '' : ': $m'}'}, etiketler: [bosDersEtiketi, if (d.dyk) bosDykEtiketi, if (d.basDk != null) saatMetni(d.basDk!)], tekrarsiz: d.basDk == null);
         n++;
       } else if (m.isNotEmpty) {
         if (varOlan.any((o) => o.dyk == d.dyk && dersKoku(o.ders) == dersKoku(d.ders) && normalizeTr(o.konu) == normalizeTr(m))) continue;
