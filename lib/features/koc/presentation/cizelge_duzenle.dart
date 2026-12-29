@@ -79,24 +79,28 @@ class _CizelgeFormuState extends ConsumerState<CizelgeFormu> {
     if (o != null) {
       _secenekler = _okulSecenekleri;
       _sec = _okulSecenekleri[o.dyk ? 1 : 0];
-      (_bas, _bit) = (o.basDk, o.bitDk);
+      _bas = o.basDk;
+      _bit = o.bitDk;
     } else if (b != null) {
       // Koçun yazdığı, listede olmayan tür (uyku, telefon) düzeltirken kaybolmaz.
       final eldeki = _blokSecenekleri.where((s) => s.tur == b.tur).firstOrNull;
       _sec = eldeki ?? _Secenek(b.tur.ad, b.tur);
       _secenekler = [if (eldeki == null) _sec, ..._blokSecenekleri];
-      (_bas, _bit) = (_dk(b.baslangic), b.bitis == null ? null : _dk(b.bitis!));
+      _bas = _dk(b.baslangic);
+      _bit = b.bitis == null ? null : _dk(b.bitis!);
     } else if (d != null) {
       _secenekler = _okulSecenekleri;
       _sec = _okulSecenekleri[d.dyk ? 1 : 0];
-      (_bas, _bit) = (_dk(d.bas!), _dk(d.bit!));
+      _bas = _dk(d.bas!);
+      _bit = _dk(d.bit!);
     } else {
       _secenekler = [_blokSecenekleri.first, ..._okulSecenekleri, ..._blokSecenekleri.skip(1)];
       _sec = _secenekler.first;
       final now = ref.read(clockProvider)();
       final bugun = now.year == _gun.year && now.month == _gun.month && now.day == _gun.day;
       final son = bugun ? _dk(now) ~/ 5 * 5 : 18 * 60;
-      (_bas, _bit) = son < 60 ? (0, son < 5 ? 5 : son) : (son - 60, son);
+      _bas = son < 60 ? 0 : son - 60;
+      _bit = son < 5 ? 5 : son;
     }
     _ders = TextEditingController(text: o?.ders ?? b?.ders ?? d?.ders ?? '');
     _ne = TextEditingController(text: o?.konu ?? b?.aciklama ?? '');
