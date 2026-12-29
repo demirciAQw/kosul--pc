@@ -242,14 +242,23 @@ void main() {
       final d = await _open();
       var t = DateTime(2026, 11, 29, 10);
       final k = KocKullanimDeposu(d, clock: () => t);
-      await k.ekle(const KocToken(input: 10, output: 20, cacheRead: 5, cacheCreation: 3));
-      await k.ekle(const KocToken(input: 1, output: 2));
+      await k.ekle(const KocToken(input: 10, output: 20, cacheRead: 5, cacheCreation: 3), model: 'claude-sonnet-5-5');
+      await k.ekle(const KocToken(input: 1, output: 2), model: 'claude-haiku-5-5', arama: 1);
       var b = await k.bugun();
       expect((b.istek, b.input, b.output, b.cacheRead, b.cacheCreation, b.gun), (2, 11, 22, 5, 3, '2026-11-29'));
+      // Sonnet 20 + 200 + 0,5 + 7,5; Haiku 0,1 + 1 ve bir arama 10.000.
+      expect(b.mikro, 228 + 10001);
       t = DateTime(2026, 11, 30, 1);
       expect((await k.bugun()).istek, 0);
-      await k.ekle(const KocToken(input: 7));
-      expect((await k.bugun()).input, 7);
+      await k.ekle(const KocToken(input: 7), model: 'claude-opus-5-5');
+      expect(((await k.bugun()).input, (await k.bugun()).mikro), (7, 28));
+      expect(await k.ayIzle().first, 10257, reason: 'kasımın iki günü');
+      t = DateTime(2027, 1, 2);
+      expect(await k.ayIzle().first, 0);
+      await k.ekle(const KocToken(input: 1000), model: 'claude-fable-5-2');
+      expect(await k.ayIzle().first, 8000);
+      final sakli = (await d.select(d.appMeta).get()).firstWhere((m) => m.metaKey == 'koc.maliyet').metaValue;
+      expect(sakli, isNot(contains('2026-11')), reason: 'yalnız bu ay ve geçen ay saklanır');
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'koc_kullanim'").get(), isEmpty);
     });
 
@@ -257,9 +266,9 @@ void main() {
       final d = await _open();
       final s = KocAyarDeposu(d);
       expect((await s.oku()).model, KocModelSecimi.sonnet);
-      await s.yaz(const KocAyarlari(model: KocModelSecimi.opus, gunlukSinir: 1234));
+      await s.yaz(const KocAyarlari(model: KocModelSecimi.opus, gunlukSent: 25, webSinir: 20));
       final r = await s.oku();
-      expect((r.model, r.gunlukSinir), (KocModelSecimi.opus, 1234));
+      expect((r.model, r.gunlukSent, r.webSinir), (KocModelSecimi.opus, 25, 20));
       final raw = (await d.select(d.appMeta).get()).single;
       expect(raw.metaKey, 'koc.ayarlar');
       expect(raw.metaValue.toLowerCase(), isNot(contains('sk-ant')));

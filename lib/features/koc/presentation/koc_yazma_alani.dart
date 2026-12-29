@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/di/core_providers.dart';
+import '../data/koc_kanal_deposu.dart';
 import '../domain/coach_model.dart';
 import '../domain/koc_ayarlar.dart';
 import '../domain/koc_istek.dart';
@@ -154,6 +155,7 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
     final ayar = ref.watch(kocAyarlarProvider).value ?? const KocAyarlari();
     final duzenlenen = ref.watch(kocDuzenlenenProvider);
     final burada = durum.gonderiyor && durum.kanal == _kanal;
+    final genel = _kanal == yeniGenelKanal || (ref.watch(kocKanallarProvider).value ?? const <KocKanal>[]).any((k) => k.id == _kanal && k.genel);
     const cizgisiz = InputBorder.none;
 
     return SafeArea(
@@ -216,11 +218,11 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.newline,
                 style: theme.textTheme.bodyLarge,
-                decoration: const InputDecoration(
-                  hintText: 'Koça yaz',
+                decoration: InputDecoration(
+                  hintText: genel ? 'Ne sormak istersin?' : 'Koça yaz',
                   filled: false,
                   isDense: true,
-                  contentPadding: EdgeInsets.fromLTRB(12, 10, 12, 8),
+                  contentPadding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
                   border: cizgisiz,
                   enabledBorder: cizgisiz,
                   focusedBorder: cizgisiz,
@@ -261,7 +263,7 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
                       final bos = _field.text.trim().isEmpty && _ekler.isEmpty;
                       return IconButton.filled(
                         key: const Key('koc-gonder'),
-                        tooltip: durum.gonderiyor ? 'Koç öbür sohbette yazıyor' : 'Gönder',
+                        tooltip: durum.gonderiyor ? 'Öbür sohbette cevap yazılıyor' : 'Gönder',
                         onPressed: durum.gonderiyor || _yukleniyor ? null : _gonder,
                         style: bos ? IconButton.styleFrom(backgroundColor: cs.surfaceContainerHighest, foregroundColor: cs.onSurfaceVariant) : null,
                         icon: const Icon(Icons.arrow_upward_rounded),

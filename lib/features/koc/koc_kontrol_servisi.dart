@@ -162,7 +162,7 @@ Future<({String metin, bool koc})> _yazdir(Ref ref, KontrolGirdisi g, Bulgu b, K
     final onceki = [for (final r in kural.gecmis) if (r.kontrolMu && !r.iptal) r]..sort((x, y) => y.zaman.compareTo(x.zaman));
     if (onceki.length >= okunmayanSinir && onceki.take(okunmayanSinir).every((r) => r.acildi == null && r.cevaplandi == null)) return hazir;
     final ayar = await ref.read(kocAyarDeposuProvider).oku();
-    if (sinirDoldu(await ref.read(kocKullanimDeposuProvider).bugun(), ayar.gunlukSinir)) return hazir;
+    if (sinirDoldu(await ref.read(kocKullanimDeposuProvider).bugun(), ayar.gunlukSent)) return hazir;
     final c = b.saat;
     final kaynak = ref.read(ekranSuresiKaynagiProvider);
     final saatte = c != null && kaynak.destekleniyor && await kaynak.izinVarMi() ? await kaynak.kullanim(c.bas, c.bit) : null;
@@ -184,7 +184,7 @@ Future<({String metin, bool koc})> _yazdir(Ref ref, KontrolGirdisi g, Bulgu b, K
           maxTokens: 2000,
         ).timeout(kontrolYazmaSuresi);
     if (yanit == null) return hazir;
-    await ref.read(kocKullanimDeposuProvider).ekle(yanit.token);
+    await ref.read(kocKullanimDeposuProvider).ekle(yanit.token, model: ayar.model.modelKimligi);
     final m = yanit.reddedildi ? null : kontrolMetni(yanit.metin);
     return m == null ? hazir : (metin: m, koc: true);
   } catch (_) {

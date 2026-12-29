@@ -89,7 +89,8 @@ List<KocMesaj> _uygun(List<KocMesaj> gecmis, GizliKume gizli) {
 /// Ana sohbet isteği. Gizli satırlar ve `ikinci_gorus` mesajları atılır; son mesajlar olduğu gibi
 /// ([pencereBasi]), öncesi [ozetler] ile gider; [yavas] seyrek değişen, [ozet] her istekte değişen bağlamdır; ardışık aynı roller birleşir; ilk ve son tur `user`
 /// olur (sondaki koç mesajları, ilk öğrenci mesajından öncekiler atılır). Her öğrenci mesajı ne zaman
-/// yazıldığını taşır.
+/// yazıldığını taşır. [kurallar] verilirse koçun kuralları yerine o gider (genel sohbet).
+/// [sohbetAraci]: istekte `sohbet_oku` var; eski özetler ona yönlendirebilir.
 KocIstek kocIstekKur({
   required List<KocMesaj> gecmis,
   required String ozet,
@@ -102,6 +103,8 @@ KocIstek kocIstekKur({
   Map<String, String> ozetler = const {},
   String? proje,
   String? yonerge,
+  String? kurallar,
+  bool sohbetAraci = true,
   YerelSaat yerel = cihazSaati,
 }) {
   final hepsi = _uygun(gecmis, gizli);
@@ -157,9 +160,9 @@ KocIstek kocIstekKur({
   final hak = [for (final h in hakkimda) if (!gizli.gizliMi('koc_hakkimda', h.id)) h];
   final ek = (ekBaglam ?? '').trim();
   final ogeler = ozetlenecekler(uygun, bas);
-  final eski = ozetBolumu(ogeler, ozetler, dahaEski: bas - ogeler.length * pencereAdimi, yerel: yerel);
+  final eski = ozetBolumu(ogeler, ozetler, dahaEski: bas - ogeler.length * pencereAdimi, arac: sohbetAraci, yerel: yerel);
   return KocIstek(
-    kurallar: yonerge == null ? kocSistemIstemi : kocKurallari(yonerge),
+    kurallar: kurallar ?? (yonerge == null ? kocSistemIstemi : kocKurallari(yonerge)),
     proje: proje,
     birSaat: birSaat,
     yavas: [

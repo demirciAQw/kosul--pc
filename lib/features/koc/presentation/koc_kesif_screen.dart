@@ -9,6 +9,7 @@ import '../../question_bank/presentation/widgets/media_image.dart';
 import '../../question_bank/presentation/widgets/question_tile.dart' show statusColor;
 import '../../question_bank/question_bank_providers.dart';
 import '../data/koc_arac_yurutucu.dart' show GosterilenSorular;
+import '../data/koc_kanal_deposu.dart' show yeniGenelKanal;
 import '../domain/koc_istek.dart';
 import '../koc_providers.dart';
 import 'koc_mesaj_gorunumu.dart';
@@ -37,6 +38,17 @@ class _KocKesifScreenState extends ConsumerState<KocKesifScreen> {
   late final _kesif = ref.read(kocKesifProvider.notifier);
   final _yazma = GlobalKey<KocYazmaAlaniState>();
   final _panel = DraggableScrollableController();
+
+  @override
+  void initState() {
+    super.initState();
+    // Keşif koçladır: genel sohbet açık kalmışsa ana kanala geçilir.
+    Future.microtask(() async {
+      final aktif = ref.read(kocAktifKanalProvider);
+      final genel = aktif == yeniGenelKanal || (await ref.read(kocKanalDeposuProvider).genelIdler()).contains(aktif);
+      if (genel && mounted) ref.read(kocAktifKanalProvider.notifier).sec(anaKanal);
+    });
+  }
 
   static int _yer(GosterilenSorular? k) => k == null || k.sec == null ? 0 : k.idler.indexOf(k.sec!).clamp(0, k.idler.length);
 

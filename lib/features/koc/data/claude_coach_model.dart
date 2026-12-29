@@ -268,6 +268,7 @@ class ClaudeTekIstek {
     final mesajlar = [ClaudeChatMessage('user', webSorusu(soru, simdi))];
     final bloklar = <Map<String, Object?>>[];
     var arama = 0;
+    var token = const KocToken();
     // Uzun süren arama `pause_turn` ile bölünebilir: aynı bloklarla sürdürülür.
     for (var i = 0; i < 3; i++) {
       final r = await client.send(
@@ -283,10 +284,13 @@ class ClaudeTekIstek {
         iptal: iptal,
       );
       bloklar.addAll(r.blocks);
-      arama += r.usage?.webSearches ?? 0;
+      if (r.usage case final u?) {
+        arama += u.webSearches;
+        token = KocToken(input: token.input + u.inputTokens, output: token.output + u.outputTokens, cacheRead: token.cacheRead + u.cacheReadInputTokens, cacheCreation: token.cacheCreation + u.cacheCreationInputTokens);
+      }
       if (r.stopReason != 'pause_turn') break;
       mesajlar.add(ClaudeChatMessage('assistant', r.blocks));
     }
-    return webCevabiOku(bloklar, arama: arama);
+    return webCevabiOku(bloklar, arama: arama, token: token);
   }
 }

@@ -1,11 +1,35 @@
-/// Günlük token sayacı ve sohbet süresi (saf Dart).
+/// Günlük token sayacı, yaklaşık tutar, harcama sınırı ve sohbet süresi (saf Dart).
 library;
 
 import 'coach_model.dart';
 import 'koc_veri.dart';
 
+/// Bir modelin fiyatı: token başına mikro dolar (= milyon token başına dolar).
+typedef KocFiyat = ({double girdi, double cikti, double okuma, double yazma, double yazmaSaat});
+
+/// Resmî fiyatlar (platform.claude.com/docs, 29 Aralık 2026). Haiku: 100 bin token altındaki istek.
+const _haiku = (girdi: 0.10, cikti: 0.50, okuma: 0.01, yazma: 0.125, yazmaSaat: 0.20);
+const _sonnet = (girdi: 2.0, cikti: 10.0, okuma: 0.10, yazma: 2.5, yazmaSaat: 4.0);
+const _opus = (girdi: 4.0, cikti: 20.0, okuma: 0.20, yazma: 5.0, yazmaSaat: 8.0);
+const _fable = (girdi: 8.0, cikti: 40.0, okuma: 0.20, yazma: 10.0, yazmaSaat: 16.0);
+
+/// Tanınmayan model Opus sayılır (sınır geç değil erken dolsun).
+KocFiyat kocFiyati(String model) => model.contains('haiku') ? _haiku : model.contains('sonnet') ? _sonnet : model.contains('fable') ? _fable : _opus;
+
+/// Bir web aramasının ücreti: 1000 arama 10 dolar.
+const webAramaMikro = 10000;
+
+/// Bir isteğin yaklaşık tutarı, mikro dolar. [birSaat]: önbellek bir saat tutuldu.
+int kocTutar(KocToken t, {required String model, bool birSaat = false, int arama = 0}) {
+  final f = kocFiyati(model);
+  return (t.input * f.girdi + t.output * f.cikti + t.cacheRead * f.okuma + t.cacheCreation * (birSaat ? f.yazmaSaat : f.yazma)).round() + arama * webAramaMikro;
+}
+
+/// "0,42 $"
+String dolarMetni(int mikro) => '${(mikro / 1000000).toStringAsFixed(2).replaceAll('.', ',')} \$';
+
 class KocKullanimGunu {
-  const KocKullanimGunu({required this.gun, this.istek = 0, this.input = 0, this.output = 0, this.cacheRead = 0, this.cacheCreation = 0});
+  const KocKullanimGunu({required this.gun, this.istek = 0, this.input = 0, this.output = 0, this.cacheRead = 0, this.cacheCreation = 0, this.mikro = 0});
   final String gun;
   final int istek;
   final int input;
@@ -13,26 +37,23 @@ class KocKullanimGunu {
   final int cacheRead;
   final int cacheCreation;
 
-  /// Günlük sınıra sayılan token: girdi + çıktı + önbellek yazımı. Önbellek OKUMA sayılmaz
-  /// (yaklaşık onda biri fiyatına gelir).
-  int get sayilan => input + output + cacheCreation;
-
-  KocKullanimGunu ekle(KocToken t) => KocKullanimGunu(
-        gun: gun,
-        istek: istek + 1,
-        input: input + t.input,
-        output: output + t.output,
-        cacheRead: cacheRead + t.cacheRead,
-        cacheCreation: cacheCreation + t.cacheCreation,
-      );
+  /// Günün yaklaşık tutarı (mikro dolar): sohbetler, web araması, özetler ve koçun kendi mesajları.
+  final int mikro;
 }
 
-const varsayilanGunlukSinir = 300000;
+/// Günlük harcama sınırı, sent. Ayda en çok yaklaşık 15 dolar.
+const varsayilanGunlukSent = 50;
+const gunlukSentSecenekleri = [25, 50, 100, 200, 0];
 
-/// [sinir] <= 0 sınırsız demektir.
-bool sinirDoldu(KocKullanimGunu? bugun, int sinir) => sinir > 0 && bugun != null && bugun.sayilan >= sinir;
+/// Sınırın bu kadarı harcanınca haber verilir.
+const sinirUyariOrani = 0.8;
 
-const bugunlukYeterMetni = 'Bugünlük yeter. Günlük token sınırına geldik; yarın devam ederiz. '
+/// Sınırın ne kadarı harcandı (1: doldu). [sent] <= 0 sınırsız: null.
+double? sinirOrani(KocKullanimGunu? bugun, int sent) => sent <= 0 || bugun == null ? null : bugun.mikro / (sent * 10000);
+
+bool sinirDoldu(KocKullanimGunu? bugun, int sent) => (sinirOrani(bugun, sent) ?? 0) >= 1;
+
+const bugunlukYeterMetni = 'Bugünlük yeter. Günlük harcama sınırına geldik; yarın devam ederiz. '
     'Sınırı Ayarlar\'dan değiştirebilirsin.';
 
 /// Sohbet süresi: ardışık mesajlar arası boşluk [bosluk]'u aşmazsa süreye eklenir.

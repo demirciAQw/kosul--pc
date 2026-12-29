@@ -14,6 +14,7 @@ import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/data/koc_kullanim_deposu.dart';
 import 'package:kocum/features/koc/data/koc_web_deposu.dart';
 import 'package:kocum/features/koc/domain/koc_kayit.dart';
 import 'package:kocum/features/koc/domain/koc_web.dart';
@@ -231,11 +232,12 @@ void main() {
 
   uiTest('sınır doluyken "bugünlük yeter" yerel mesajı; taşıyıcı çağrılmaz', (t) async {
     await t.runAsync(() async {
-      await db.into(db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: 'koc.ayarlar', metaValue: const KocAyarlari(gunlukSinir: 50).toJson()));
+      await db.into(db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: 'koc.ayarlar', metaValue: const KocAyarlari(gunlukSent: 25).toJson()));
     });
     await pumpKoc(t);
-    await t.runAsync(() => db.customStatement(
-        "INSERT INTO koc_kullanim (id, istek, input) VALUES ('${DateTime.now().year.toString().padLeft(4, '0')}-${DateTime.now().month.toString().padLeft(2, '0')}-${DateTime.now().day.toString().padLeft(2, '0')}', 1, 60)"));
+    await t.runAsync(() => KocKullanimDeposu(db).ekle(const KocToken(output: 25000), model: claudeSonnetModel));
+    await settle(t);
+    expect(find.textContaining('Bugünkü sınır doldu (0,25'), findsOneWidget);
     await t.enterText(find.byKey(const Key('koc-input')), 'devam');
     await t.tap(find.byKey(const Key('koc-gonder')));
     await settle(t);
@@ -261,9 +263,8 @@ void main() {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final now = DateTime.now();
-    String gun(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
     await t.runAsync(() async {
-      await db.customStatement("INSERT INTO koc_kullanim (id, istek, input, output, cache_read, cache_creation) VALUES ('${gun(now)}', 3, 12345, 678, 900, 50)");
+      await KocKullanimDeposu(db).ekle(const KocToken(input: 12345, output: 678, cacheRead: 900, cacheCreation: 50), model: claudeSonnetModel);
       final h = KocSohbetDeposuHelper(db);
       await h.ekle(zaman: now.subtract(const Duration(minutes: 4)));
       await h.ekle(zaman: now);
@@ -273,23 +274,33 @@ void main() {
     expect(find.textContaining('console.anthropic.com'), findsOneWidget);
     expect(find.textContaining('aylık harcama limiti'), findsOneWidget);
     final sayac = find.byKey(const Key('koc-sayac'));
-    for (final s in ['12.345', '678', '900', '50', '13.073', '4 dk']) {
+    for (final s in ['12.345', '678', '900', '50', '4 dk']) {
       expect(find.descendant(of: sayac, matching: find.text(s)), findsOneWidget, reason: s);
     }
+    expect(find.descendant(of: sayac, matching: find.text('0,03 \$')), findsNWidgets(2), reason: 'bugün ve bu ay');
+    expect(find.textContaining('yaklaşık 15 \$'), findsOneWidget);
     expect(find.byKey(const Key('koc-fable-not')), findsNothing);
     await t.tap(find.text('Fable'));
     await settle(t);
     expect(find.byKey(const Key('koc-fable-not')), findsOneWidget);
     expect(find.textContaining('30 gün'), findsOneWidget);
     expect(find.text('Ollama'), findsNothing);
-    expect(find.textContaining('günde en çok 10'), findsOneWidget);
+    Future<void> sec(String anahtar, String deger) async {
+      await t.ensureVisible(find.byKey(Key(anahtar)));
+      await t.tap(find.byKey(Key(anahtar)));
+      await t.pumpAndSettle();
+      await t.tap(find.text(deger).last);
+      await settle(t);
+    }
+
+    await sec('koc-web-sinir', '20');
+    await sec('koc-sinir', '1,00 \$');
+    expect(find.textContaining('yaklaşık 30 \$'), findsOneWidget);
     await t.tap(find.byKey(const Key('koc-web')));
     await settle(t);
-    await t.enterText(find.byKey(const Key('koc-sinir')), '1000');
-    await t.tap(find.byKey(const Key('koc-ayar-kaydet')));
-    await settle(t);
+    expect(find.byKey(const Key('koc-web-sinir')), findsNothing);
     final kayit = KocAyarlari.ayristir((await t.runAsync(() => db.select(db.appMeta).get()))!.firstWhere((e) => e.metaKey == 'koc.ayarlar').metaValue);
-    expect((kayit.model, kayit.gunlukSinir, kayit.ikinciGorus, kayit.web), (KocModelSecimi.fable, 1000, IkinciGorusKaynagi.claude, false));
+    expect((kayit.model, kayit.gunlukSent, kayit.webSinir, kayit.ikinciGorus, kayit.web), (KocModelSecimi.fable, 100, 20, IkinciGorusKaynagi.claude, false));
     expect(t.takeException(), isNull);
   });
 

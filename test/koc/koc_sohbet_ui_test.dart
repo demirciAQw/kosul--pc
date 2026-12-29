@@ -15,6 +15,8 @@ import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/koc/data/koc_ayar_deposu.dart';
+import 'package:kocum/features/koc/data/koc_kullanim_deposu.dart';
+import 'package:kocum/features/koc/domain/coach_model.dart' show KocToken;
 import 'package:kocum/features/koc/koc_providers.dart';
 import 'package:kocum/features/koc/presentation/koc_proje_screen.dart';
 import 'package:kocum/features/koc/presentation/koc_screen.dart';
@@ -259,6 +261,53 @@ void main() {
     kap.read(kocAktifKanalProvider.notifier).sec('ana');
     await settle(t);
     expect(find.text('yarım cümle'), findsOneWidget);
+  });
+
+  uiTest('genel sohbet: boş sohbette seçilir, taslak kalır; listeden açılır, projeye taşınmaz, ikinci görüş yok', (t) async {
+    final kap = await ac(t);
+    expect(find.byKey(const Key('koc-tur-sec')), findsNothing, reason: 'ana kanal hep koçtur');
+    await t.tap(find.byKey(const Key('koc-yeni-sohbet')));
+    await settle(t);
+    await t.enterText(find.byKey(const Key('koc-input')), 'Roma nasıl kuruldu?');
+    await t.pump();
+    await t.ensureVisible(find.text('Genel'));
+    await t.tap(find.text('Genel'));
+    await settle(t);
+    expect(find.text('Ne sormak istersin?'), findsWidgets);
+    expect(find.text('Roma nasıl kuruldu?'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.tap(find.byKey(const Key('koc-gonder')));
+    await settle(t);
+    final k = (await t.runAsync(() => kap.read(kocKanalDeposuProvider).hepsi()))!.single;
+    expect((k.genel, kap.read(kocAktifKanalProvider)), (true, k.id));
+    expect(find.text('Genel sohbet'), findsOneWidget);
+    expect(find.text('Tamam.'), findsOneWidget);
+    expect(find.byKey(const Key('koc-ikinci-gorus')), findsNothing);
+    await t.tap(find.byKey(const Key('koc-kanal-sec')));
+    await settle(t);
+    await t.longPress(find.byKey(Key('koc-kanal-${k.id}')));
+    await settle(t);
+    expect(find.byKey(const Key('koc-kanal-menu-ad')), findsOneWidget);
+    expect(find.byKey(const Key('koc-kanal-menu-proje')), findsNothing);
+    await t.tapAt(const Offset(160, 20));
+    await settle(t);
+    await t.tap(find.byKey(const Key('koc-kanal-genel')));
+    await settle(t);
+    expect(kap.read(kocAktifKanalProvider), 'yeni:genel');
+    expect(t.takeException(), isNull);
+  });
+
+  uiTest('sınıra yaklaşınca haber verir, altındayken görünmez', (t) async {
+    await ac(t);
+    expect(find.byKey(const Key('koc-sinir-seridi')), findsNothing);
+    final k = KocKullanimDeposu(db, clock: () => simdi);
+    await t.runAsync(() => k.ekle(const KocToken(output: 39000), model: claudeSonnetModel));
+    await settle(t);
+    expect(find.byKey(const Key('koc-sinir-seridi')), findsNothing);
+    await t.runAsync(() => k.ekle(const KocToken(output: 3500), model: claudeSonnetModel));
+    await settle(t);
+    expect(find.text('Bugünkü sınırın %85 kadarı doldu (0,42 \$ / 0,50 \$).'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   uiTest('proje oluştur, içinde sohbet aç; başlıkta proje adı görünür', (t) async {

@@ -12,12 +12,22 @@ class KocKanal {
   final bool arsiv;
   final bool sabit;
   final String? projeId;
+
+  /// Genel sohbet: koçun kuralları, kayıtları ve hafızası olmayan, her konuya açık yapay zekâ.
+  bool get genel => projeId == genelProje;
 }
+
+/// Genel sohbetler `koc_kanallar.proje_id`de bu değeri taşır (böyle bir proje satırı YOKTUR).
+const genelProje = 'genel';
+
+/// Koçun gördüğü sorgulardan genel sohbetleri çıkarmak için: `kanal NOT IN $genelKanallarSql`.
+const genelKanallarSql = "(SELECT id FROM koc_kanallar WHERE proje_id = '$genelProje')";
 
 /// Henüz açılmamış sohbet: ilk mesaj yazılınca `koc_kanallar`a girer (boş sohbet birikmez).
 /// Proje içinde açılıyorsa `yeni:<proje kimliği>`.
 const yeniKanal = 'yeni';
 String projedeYeniKanal(String projeId) => '$yeniKanal:$projeId';
+const yeniGenelKanal = '$yeniKanal:$genelProje';
 bool yeniKanalMi(String kanal) => kanal == yeniKanal || kanal.startsWith('$yeniKanal:');
 String? yeniKanalProjesi(String kanal) => kanal.startsWith('$yeniKanal:') ? kanal.substring(yeniKanal.length + 1) : null;
 
@@ -41,6 +51,8 @@ class KocKanalDeposu {
       .map((rows) => [for (final r in rows) _kanal(r)]);
 
   Future<List<KocKanal>> hepsi() async => [for (final r in await _db.select(_db.kocKanallar).get()) _kanal(r)];
+
+  Future<Set<String>> genelIdler() async => {for (final k in await hepsi()) if (k.genel) k.id};
 
   Future<KocKanal?> bul(String id) async {
     final r = await (_db.select(_db.kocKanallar)..where((k) => k.id.equals(id))).getSingleOrNull();

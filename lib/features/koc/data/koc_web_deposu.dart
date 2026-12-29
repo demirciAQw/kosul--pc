@@ -33,9 +33,9 @@ class KocWebDeposu {
   Future<void> _sayac(int adet) => _yaz(_hak, {'gun': gunAnahtari(_clock()), 'adet': math.max<int>(0, adet)});
 
   /// Arama gitmeden hakkı düşer: istek yarıda kopsa da günlük sınır aşılmaz. Dönen: ayrılan (0: hak bitti).
-  Future<int> ayir(int istenen) => _db.transaction(() async {
+  Future<int> ayir(int istenen, {int sinir = webGunlukSinir}) => _db.transaction(() async {
         final n = await bugun();
-        final verilen = math.min<int>(istenen, webGunlukSinir - n);
+        final verilen = math.min<int>(istenen, sinir - n);
         if (verilen <= 0) return 0;
         await _sayac(n + verilen);
         return verilen;

@@ -26,6 +26,9 @@ Color kocProjeRengi(int i, Brightness b) {
   return b == Brightness.dark ? Color.lerp(c, Colors.white, 0.45)! : c;
 }
 
+/// Genel sohbetlerin simgesi.
+const kocGenelSimge = Icons.auto_awesome_outlined;
+
 /// Bir satırlık önizleme.
 String kocOnizleme(KocSohbetSonu s) {
   final t = mdDuz(s.metin.length > 400 ? s.metin.substring(0, 400) : s.metin).replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -156,6 +159,17 @@ class _KocSohbetListesiState extends ConsumerState<KocSohbetListesi> {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: ListTile(
+          key: const Key('koc-kanal-genel'),
+          leading: Icon(kocGenelSimge, color: cs.primary),
+          title: const Text('Genel sohbet'),
+          subtitle: const Text('Ders dışı her şeyi sor'),
+          selected: aktif == yeniGenelKanal,
+          onTap: () => _ac(yeniGenelKanal),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: ListTile(
           key: const Key('koc-kanal-ana'),
           leading: const KocLogo(boyut: 28),
           title: const Text('Ana kanal'),
@@ -267,6 +281,7 @@ class KocSohbetSatiri extends ConsumerWidget {
         title: Text(kanal.baslik, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyLarge),
         subtitle: son == null ? null : Text(kocOnizleme(son!), maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (kanal.genel) Icon(kocGenelSimge, size: 15, color: cs.onSurfaceVariant),
           if (kanal.sabit) Icon(Icons.push_pin_rounded, size: 15, color: cs.onSurfaceVariant),
           const SizedBox(width: 4),
           Text(listeZamani((son?.zaman ?? kanal.guncellendi).toLocal(), simdi)),
@@ -288,7 +303,7 @@ Future<void> kocKanalMenusu(BuildContext context, WidgetRef ref, KocKanal k) asy
         for (final (anahtar, simge, ad) in [
           ('ad', Icons.edit_outlined, 'Yeniden adlandır'),
           ('sabit', k.sabit ? Icons.push_pin_rounded : Icons.push_pin_outlined, k.sabit ? 'Sabitlemeyi kaldır' : 'Sabitle'),
-          ('proje', Icons.folder_outlined, 'Projeye taşı'),
+          if (!k.genel) ('proje', Icons.folder_outlined, 'Projeye taşı'),
           ('arsiv', k.arsiv ? Icons.unarchive_outlined : Icons.archive_outlined, k.arsiv ? 'Arşivden çıkar' : 'Arşivle'),
         ])
           ListTile(key: Key('koc-kanal-menu-$anahtar'), leading: Icon(simge), title: Text(ad), onTap: () => Navigator.pop(c, anahtar)),

@@ -15,10 +15,13 @@ import '../../saglik/domain/saglik.dart' show saglikIslemOneki, saglikSozOneki;
 import '../../study_session/presentation/screens/session_setup_screen.dart';
 import '../data/koc_arac_yurutucu.dart' show HazirOturum;
 import '../data/koc_kanal_deposu.dart';
+import '../domain/koc_ayarlar.dart';
 import '../domain/koc_gizli.dart';
 import '../domain/koc_hakkimda_oneri.dart';
 import '../domain/koc_istek.dart';
+import '../domain/koc_kullanim.dart';
 import '../domain/koc_markdown.dart';
+import '../domain/koc_veri.dart' show gunAnahtari;
 import '../domain/koc_web.dart';
 import '../domain/koc_zaman.dart';
 import '../../alarm/presentation/alarm_onay.dart';
@@ -293,6 +296,14 @@ class _KocScreenState extends ConsumerState<KocScreen> {
     }
   }
 
+  /// Boş yeni sohbette "Koç / Genel" seçimi; yazılmış taslak birlikte geçer.
+  void _turSec(bool genel) {
+    final (eski, yeni) = genel ? (yeniKanal, yeniGenelKanal) : (yeniGenelKanal, yeniKanal);
+    final taslaklar = ref.read(kocTaslaklarProvider);
+    if (taslaklar.remove(eski) case final t?) taslaklar[yeni] = t;
+    ref.read(kocAktifKanalProvider.notifier).sec(yeni);
+  }
+
   /// Son çizilen liste (hedef ararken okunur).
   List<_Oge> _sonOgeler = const [];
 
@@ -333,6 +344,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
     final projeId = kanal?.projeId ?? yeniKanalProjesi(aktifKanal);
     final proje = projeId == null ? null : ref.watch(kocProjelerProvider).value?.where((p) => p.id == projeId).firstOrNull;
     final yeni = yeniKanalMi(aktifKanal);
+    final genel = projeId == genelProje;
     final ad = aktifKanal == anaKanal ? 'Ana kanal' : (kanal?.baslik ?? (yeni ? 'Yeni sohbet' : 'Sohbet'));
 
     var mesajlar = [for (final m in tumMesajlar.value ?? const <KocMesaj>[]) if (!d.gizlenen.contains(m.id)) m];
@@ -368,6 +380,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
                 Flexible(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                     Text(ad, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontSize: 18)),
+                    if (genel) Text('Genel sohbet', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     if (proje != null)
                       Text(proje.ad, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: kocProjeRengi(proje.renk, Theme.of(context).brightness))),
                   ]),
@@ -383,7 +396,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
               key: const Key('koc-yeni-sohbet'),
               tooltip: 'Yeni sohbet',
               icon: const Icon(Icons.add_comment_outlined),
-              onPressed: () => ref.read(kocAktifKanalProvider.notifier).sec(projeId == null || proje == null || proje.arsiv ? yeniKanal : projedeYeniKanal(projeId)),
+              onPressed: () => ref.read(kocAktifKanalProvider.notifier).sec(genel ? yeniGenelKanal : projeId == null || proje == null || proje.arsiv ? yeniKanal : projedeYeniKanal(projeId)),
             ),
           PopupMenuButton<String>(
             key: const Key('koc-menu'),
@@ -408,7 +421,12 @@ class _KocScreenState extends ConsumerState<KocScreen> {
         const KocSoruSeridi(),
         Expanded(
           child: bos
-              ? _BosSohbet(ana: aktifKanal == anaKanal, sec: (s) => _yazma.currentState?.yaz(s))
+              ? _BosSohbet(
+                  ana: aktifKanal == anaKanal,
+                  genel: genel,
+                  sec: (s) => _yazma.currentState?.yaz(s),
+                  turSec: yeni && (genel || projeId == null) ? _turSec : null,
+                )
               : Stack(children: [
                   ListView.builder(
                     key: ValueKey('koc-liste-$aktifKanal'),
@@ -417,7 +435,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
                     padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
                     keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                     itemCount: _sonOgeler.length,
-                    itemBuilder: (c, i) => _satir(_sonOgeler[i], mesajlar, gizli, gonderiyor: d.gonderiyor),
+                    itemBuilder: (c, i) => _satir(_sonOgeler[i], mesajlar, gizli, gonderiyor: d.gonderiyor, genel: genel),
                   ),
                   if (_yukarida)
                     Positioned(
@@ -450,6 +468,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
                 ),
             ]),
           ),
+        const KocSinirSeridi(),
         KocYazmaAlani(key: _yazma, gonderildi: _enAlta),
       ]),
     );
@@ -476,7 +495,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
     return out;
   }
 
-  Widget _satir(_Oge o, List<KocMesaj> mesajlar, GizliKume? gizliler, {required bool gonderiyor}) {
+  Widget _satir(_Oge o, List<KocMesaj> mesajlar, GizliKume? gizliler, {required bool gonderiyor, required bool genel}) {
     switch (o.tur) {
       case _OgeTuru.gun:
         return KocGunAyirici(o.metin!);
@@ -530,7 +549,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
                 metin: mdDuz(onerisizMetin(m.metin)),
                 paylas: () => _paylas(mdDuz(onerisizMetin(m.metin))),
                 yenidenYaz: m.rol == 'koc' && yenidenOlur && !sonOgrenciGizli ? denetleyici.yenidenYaz : null,
-                ikinciGorus: m.rol == 'koc' && !gonderiyor && mesajlar.any((x) => x.rol == 'ogrenci') ? denetleyici.ikinciGorus : null,
+                ikinciGorus: !genel && m.rol == 'koc' && !gonderiyor && mesajlar.any((x) => x.rol == 'ogrenci') ? denetleyici.ikinciGorus : null,
               ),
     ]);
   }
@@ -591,8 +610,12 @@ class _Oge {
 }
 
 class _BosSohbet extends StatelessWidget {
-  const _BosSohbet({required this.ana, required this.sec});
+  const _BosSohbet({required this.ana, required this.genel, required this.sec, this.turSec});
   final bool ana;
+  final bool genel;
+
+  /// Yeni sohbette koç mu genel mi (null: seçim gösterilmez).
+  final void Function(bool genel)? turSec;
   final void Function(String) sec;
 
   @override
@@ -603,22 +626,60 @@ class _BosSohbet extends StatelessWidget {
         key: const Key('koc-bos'),
         padding: const EdgeInsets.all(24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const KocLogo(boyut: 56),
+          if (turSec case final f?) ...[
+            SegmentedButton<bool>(
+              key: const Key('koc-tur-sec'),
+              showSelectedIcon: false,
+              segments: const [ButtonSegment(value: false, label: Text('Koç')), ButtonSegment(value: true, label: Text('Genel'))],
+              selected: {genel},
+              onSelectionChanged: (s) => f(s.first),
+            ),
+            const SizedBox(height: 24),
+          ],
+          genel ? Icon(kocGenelSimge, size: 56, color: theme.colorScheme.primary) : const KocLogo(boyut: 56),
           const SizedBox(height: 16),
-          Text('Ne üzerinde çalışalım?', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
+          Text(genel ? 'Ne sormak istersin?' : 'Ne üzerinde çalışalım?', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
           const SizedBox(height: 6),
           Text(
-            ana ? 'Burası ana kanal: koç sana buradan yazar.' : 'Yeni konuşma; koç seni öbür sohbetlerden tanıyor.',
+            genel ? 'Ders dışı her şeyi sorabilirsin. Koç bu sohbeti görmez, buradan kayıt tutulmaz.' : ana ? 'Burası ana kanal: koç sana buradan yazar.' : 'Yeni konuşma; koç seni öbür sohbetlerden tanıyor.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
           const SizedBox(height: 20),
           Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
-            for (final (i, (simge, ad, metin)) in _oneriler.indexed)
+            for (final (i, (simge, ad, metin)) in (genel ? const <(IconData, String, String)>[] : _oneriler).indexed)
               ActionChip(key: Key('koc-oneri-cip-$i'), avatar: Icon(simge, size: 18), label: Text(ad), onPressed: () => sec(metin)),
           ]),
         ]),
       ),
+    );
+  }
+}
+
+/// Günlük harcama sınırına yaklaşınca ve dolunca görünen satır.
+class KocSinirSeridi extends ConsumerWidget {
+  const KocSinirSeridi({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sent = (ref.watch(kocAyarlarProvider).value ?? const KocAyarlari()).gunlukSent;
+    final k = ref.watch(kocKullanimProvider).value;
+    final oran = k == null || k.gun != gunAnahtari(ref.watch(clockProvider)()) ? null : sinirOrani(k, sent);
+    if (oran == null || oran < sinirUyariOrani) return const SizedBox.shrink();
+    final cs = Theme.of(context).colorScheme;
+    final sinir = dolarMetni(sent * 10000);
+    return Padding(
+      key: const Key('koc-sinir-seridi'),
+      padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
+      child: Row(children: [
+        Expanded(
+          child: Text(
+            oran >= 1 ? 'Bugünkü sınır doldu ($sinir). Yarın yeniden açılır.' : 'Bugünkü sınırın %${(oran * 100).floor()} kadarı doldu (${dolarMetni(k!.mikro)} / $sinir).',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: oran >= 1 ? cs.error : cs.onSurfaceVariant),
+          ),
+        ),
+        TextButton(onPressed: () => context.push(AppRoutes.settings), child: const Text('Değiştir')),
+      ]),
     );
   }
 }

@@ -85,6 +85,7 @@ void main() {
     expect(await mesajlar(), [('ogrenci', 'ben', 'Selam koç'), ('koc', 'claude', 'Merhaba öğrenci.')]);
     final k = await c.read(kocKullanimDeposuProvider).bugun();
     expect((k.istek, k.input, k.output, k.cacheCreation, k.cacheRead), (1, 100, 20, 10, 5));
+    expect(k.mikro, 441, reason: '100*2 + 20*10 + 10*4 (bir saatlik yazma) + 5*0,10');
     await ctl().gonder('Bir daha');
     final k2 = await c.read(kocKullanimDeposuProvider).bugun();
     expect((k2.istek, k2.input, k2.output), (2, 200, 40));
@@ -103,8 +104,8 @@ void main() {
   });
 
   test('sınır doluyken taşıyıcı HİÇ çağrılmaz; yerel "bugünlük yeter" mesajı', () async {
-    await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(gunlukSinir: 100));
-    await c.read(kocKullanimDeposuProvider).ekle(const KocToken(input: 100));
+    await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(gunlukSent: 1));
+    await c.read(kocKullanimDeposuProvider).ekle(const KocToken(input: 5000), model: claudeSonnetModel);
     await ctl().gonder('Devam edelim');
     expect(tr.istekler, isEmpty);
     expect(await mesajlar(), [('ogrenci', 'ben', 'Devam edelim'), ('koc', 'yerel', bugunlukYeterMetni)]);

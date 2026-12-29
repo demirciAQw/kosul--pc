@@ -7,7 +7,8 @@ import '../../../core/di/core_providers.dart';
 import '../domain/coach_model.dart';
 import '../domain/koc_ayarlar.dart';
 import '../domain/koc_kullanim.dart';
-import '../domain/koc_web.dart' show webGunlukSinir;
+import '../domain/koc_veri.dart' show gunAnahtari;
+import '../domain/koc_web.dart' show webSinirSecenekleri;
 import '../koc_providers.dart';
 
 String _sayi(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => '.');
@@ -17,53 +18,35 @@ String _sn(Duration d) => '${(d.inMilliseconds / 1000).toStringAsFixed(1).replac
 /// Son cevabın süreleri: yavaşlığın nerede olduğunu gösterir.
 String _sureMetni(KocSure s) => 'Son cevap: hazırlık ${_sn(s.hazirlik)}, ilk yazı ${s.ilkYazi == null ? 'yok' : _sn(s.ilkYazi!)}, toplam ${_sn(s.toplam)}, ${s.istek} istek';
 
-/// Ayarlar: koç kartı (model, günlük sınır, bugünkü sayaçlar).
+/// Ayarlar: koç kartı (model, günlük harcama sınırı, bugünkü sayaçlar).
 /// `ClaudeApiCard`'ın altında durur. API anahtarı burada YOK.
-class KocAyarlarKarti extends ConsumerStatefulWidget {
+class KocAyarlarKarti extends ConsumerWidget {
   const KocAyarlarKarti({super.key});
 
   @override
-  ConsumerState<KocAyarlarKarti> createState() => _KocAyarlarKartiState();
-}
-
-class _KocAyarlarKartiState extends ConsumerState<KocAyarlarKarti> {
-  final _sinir = TextEditingController();
-  bool _yuklendi = false;
-
-  @override
-  void dispose() {
-    _sinir.dispose();
-    super.dispose();
-  }
-
-  void _doldur(KocAyarlari a) {
-    if (_yuklendi) return;
-    _yuklendi = true;
-    _sinir.text = '${a.gunlukSinir}';
-  }
-
-  Future<void> _kaydet(KocAyarlari a) async {
-    final n = int.tryParse(_sinir.text.trim().replaceAll('.', ''));
-    await ref.read(kocAyarlarProvider.notifier).guncelle(a.copyWith(
-          gunlukSinir: n == null || n < 0 ? a.gunlukSinir : n,
-        ));
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Koç ayarları kaydedildi.')));
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final ayar = ref.watch(kocAyarlarProvider).value;
-    final bugun = ref.watch(kocKullanimProvider).value ?? KocKullanimGunu(gun: '');
+    final simdi = ref.watch(clockProvider)();
+    final kayitli = ref.watch(kocKullanimProvider).value;
+    final gun = gunAnahtari(simdi);
+    final bugun = kayitli?.gun == gun ? kayitli! : KocKullanimGunu(gun: gun);
     final mesajlar = ref.watch(kocSonMesajlarProvider).value ?? const [];
-    final sure = gununSohbetSuresi([for (final m in mesajlar) m.zaman], ref.watch(clockProvider)());
-    if (ayar != null) _doldur(ayar);
+    final sure = gununSohbetSuresi([for (final m in mesajlar) m.zaman], simdi);
     final sonSure = ref.watch(kocSohbetDenetleyiciProvider.select((d) => d.sure));
-    final a = ayar ?? const KocAyarlari();
+    final a = ref.watch(kocAyarlarProvider).value ?? const KocAyarlari();
+    void yaz(KocAyarlari y) => ref.read(kocAyarlarProvider.notifier).guncelle(y);
 
     Widget satir(String ad, String deger) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 1),
           child: Row(children: [Expanded(child: Text(ad)), Text(deger, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600))]),
+        );
+
+    Widget secim(String anahtar, List<int> secenekler, int deger, String Function(int) ad, void Function(int) sec) => DropdownButton<int>(
+          key: Key(anahtar),
+          value: deger,
+          underline: const SizedBox.shrink(),
+          items: [for (final x in {...secenekler, deger}) DropdownMenuItem(value: x, child: Text(ad(x)))],
+          onChanged: (x) => x == null ? null : sec(x),
         );
 
     return Card(
@@ -103,29 +86,37 @@ class _KocAyarlarKartiState extends ConsumerState<KocAyarlarKarti> {
             key: const Key('koc-web'),
             contentPadding: EdgeInsets.zero,
             title: const Text('Web\'de arama'),
-            subtitle: Text('Koç güncel bir şey gerekince web\'e bakar ve kaynağını gösterir. Bir arama 1-2 sent, günde en çok $webGunlukSinir. '
-                'Bugün: ${ref.watch(kocWebBugunProvider).value ?? 0}.'),
+            subtitle: Text('Güncel bir şey gerekince web\'e bakılır, kaynağı gösterilir. Bir arama 1-2 sent. Bugün: ${ref.watch(kocWebBugunProvider).value ?? 0}.'),
             value: a.web,
             onChanged: (v) => ref.read(kocAyarlarProvider.notifier).guncelle(a.copyWith(web: v)),
           ),
+          if (a.web)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Günde en çok arama'),
+              trailing: secim('koc-web-sinir', webSinirSecenekleri, a.webSinir, (x) => '$x', (x) => yaz(a.copyWith(webSinir: x))),
+            ),
           if (sonSure != null)
             Text(_sureMetni(sonSure), key: const Key('koc-sure'), style: theme.textTheme.bodySmall),
           const SizedBox(height: 12),
-          TextField(
-            key: const Key('koc-sinir'),
-            controller: _sinir,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Günlük token sınırı', helperText: '0 = sınırsız. Dolunca koç "bugünlük yeter" der.'),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Günlük harcama sınırı'),
+            subtitle: Text(a.gunlukSent == 0
+                ? 'Sınır yok: harcama yalnız Console\'daki limitte durur.'
+                : 'Dolunca koç ve genel sohbet yarına kadar durur. Ayda en çok yaklaşık ${(a.gunlukSent * 30 / 100).ceil()} \$.'),
+            trailing: secim('koc-sinir', gunlukSentSecenekleri, a.gunlukSent, (x) => x == 0 ? 'Sınırsız' : dolarMetni(x * 10000), (x) => yaz(a.copyWith(gunlukSent: x))),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
           Text('Bugün', style: theme.textTheme.labelLarge),
           Column(key: const Key('koc-sayac'), children: [
+            satir('Yaklaşık tutar', dolarMetni(bugun.mikro)),
+            satir('Bu ay', dolarMetni(ref.watch(kocAyTutariProvider).value ?? 0)),
             satir('İstek', _sayi(bugun.istek)),
             satir('Girdi (input)', _sayi(bugun.input)),
             satir('Çıktı (output)', _sayi(bugun.output)),
             satir('Önbellek okuma', _sayi(bugun.cacheRead)),
             satir('Önbellek yazma', _sayi(bugun.cacheCreation)),
-            satir('Toplam (sınıra sayılan)', _sayi(bugun.sayilan)),
             satir('Sohbet süresi', '${sure.inMinutes} dk'),
           ]),
           const SizedBox(height: 8),
@@ -133,7 +124,7 @@ class _KocAyarlarKartiState extends ConsumerState<KocAyarlarKarti> {
             key: const Key('koc-console-uyari'),
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(color: theme.colorScheme.tertiaryContainer, borderRadius: BorderRadius.circular(10)),
-            child: const Text('Console\'da (console.anthropic.com) aylık harcama limiti koy. Günlük sınır yalnız bu uygulamadaki isteği durdurur.'),
+            child: const Text('Console\'da (console.anthropic.com) aylık harcama limiti koy. Günlük sınır yalnız bu uygulamadaki sohbeti durdurur; tutarlar uygulamanın tahminidir.'),
           ),
           const SizedBox(height: 12),
           Padding(
@@ -144,7 +135,6 @@ class _KocAyarlarKartiState extends ConsumerState<KocAyarlarKarti> {
             ),
           ),
           const SizedBox(height: 8),
-          Align(alignment: Alignment.centerRight, child: FilledButton(key: const Key('koc-ayar-kaydet'), onPressed: () => _kaydet(a), child: const Text('Kaydet'))),
           const Divider(),
           ListTile(
             key: const Key('koc-yonerge-link'),

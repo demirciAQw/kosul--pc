@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
 import '../domain/koc_ara.dart';
+import 'koc_kanal_deposu.dart' show genelKanallarSql;
 
 /// Koç araması: anlık notlar, soru kartları, el yazısı sayfa metni, koç sohbeti, ders notları.
 /// Gizli kayıtlar SQL'de süzülür; sayfa için `ink_note_pages` gizlisi sayılır.
@@ -72,7 +73,7 @@ class KocAramaDeposu {
     }
     if (secili.contains(AraTur.sohbet)) {
       final r = await _db.customSelect(
-        "SELECT s.id, s.metin, s.created_at FROM koc_sohbet s WHERE s.rol != 'ikinci_gorus' "
+        "SELECT s.id, s.metin, s.created_at FROM koc_sohbet s WHERE s.rol != 'ikinci_gorus' AND s.kanal NOT IN $genelKanallarSql "
         "AND NOT EXISTS (SELECT 1 FROM koc_gizli g WHERE g.id = 'koc_sohbet:' || s.id) ORDER BY s.created_at DESC LIMIT ?",
         variables: [Variable.withInt(_tarama)],
       ).get();

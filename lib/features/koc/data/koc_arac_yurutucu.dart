@@ -845,7 +845,7 @@ class KocAracYurutucu {
     const mesajBoyu = 700, toplam = 9000;
     final istenen = _sOrNull(g, 'kanal') ?? simdiki;
     final satir = istenen == anaKanal ? null : await kanallar.bul(istenen);
-    if (istenen != anaKanal && satir == null) return KocAracCevabi('Böyle bir sohbet yok: $istenen', hata: true);
+    if (istenen != anaKanal && (satir == null || satir.genel)) return KocAracCevabi('Böyle bir sohbet yok: $istenen', hata: true);
     final gunMetin = _sOrNull(g, 'gun');
     final gun = gunMetin == null ? null : tarihCoz(gunMetin);
     if (gunMetin != null && gun == null) throw ArgumentError('gun YYYY-AA-GG olmalı.');
@@ -887,7 +887,7 @@ class KocAracYurutucu {
   Future<Map<String, ({String kanal, DateTime zaman})>> _gorunurEkler() async {
     final gizliKume = await gizli.hepsi();
     final out = <String, ({String kanal, DateTime zaman})>{};
-    final satirlar = await _db.customSelect("SELECT id, kanal, created_at, ekler FROM koc_sohbet WHERE ekler != '[]' ORDER BY created_at").get();
+    final satirlar = await _db.customSelect("SELECT id, kanal, created_at, ekler FROM koc_sohbet WHERE ekler != '[]' AND kanal NOT IN $genelKanallarSql ORDER BY created_at").get();
     for (final r in satirlar) {
       if (gizliKume.gizliMi('koc_sohbet', r.read<String>('id'))) continue;
       final List<Object?> l;

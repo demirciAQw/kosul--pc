@@ -14,6 +14,7 @@ import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/alarm/data/alarm_deposu.dart';
 import 'package:kocum/features/alarm/domain/alarm.dart';
+import 'package:kocum/features/koc/data/koc_kanal_deposu.dart' show yeniGenelKanal;
 import 'package:kocum/features/koc/data/koc_sohbet_deposu.dart';
 import 'package:kocum/features/koc/data/koc_soru_servisi.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_ayarlari.dart';
@@ -49,11 +50,44 @@ class _Tasiyici implements ClaudeTransport {
 }
 
 void main() {
+  _genelOlc();
   // İki ölçüm: yeni veriler (uzun vadeli görevler, günün raporu, uyanma alarmı) yokken ve varken.
   for (final yeni in [false, true]) {
     test('örnek öğrencinin turları${yeni ? ', yeni verilerle' : ''}: istek gövdeleri yazılır', () => _olc(yeni));
   }
 }
+
+// Genel sohbetin istek boyu: on turluk gerçekçi bir konuşma.
+void _genelOlc() => test('genel sohbet: on tur', () async {
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      await ornekOgrenciKur(db);
+      final tr = _Tasiyici()..ad = 'genel';
+      var simdi = olcumSimdi;
+      final c = ProviderContainer(overrides: [
+        appDatabaseProvider.overrideWithValue(db),
+        apiKeyStoreProvider.overrideWithValue(FakeApiKeyStore(_key)),
+        claudeClientProvider.overrideWithValue(ClaudeClient(transport: tr)),
+        clockProvider.overrideWithValue(() => simdi),
+      ]);
+      addTearDown(c.dispose);
+      c.listen(kocSohbetDenetleyiciProvider, (_, __) {});
+      c.listen(kocAyarlarProvider, (_, __) {});
+      await c.read(kocAyarlarProvider.future);
+      var kanal = yeniGenelKanal;
+      for (var i = 0; i < 10; i++) {
+        simdi = simdi.add(const Duration(minutes: 2));
+        tr.kuyruk.add(_metin('Roma, efsaneye göre MÖ 753 yılında kuruldu. ' * 20)); // ~900 harf
+        await c.read(kocSohbetDenetleyiciProvider.notifier).gonder('Peki sonra ne oldu, biraz daha anlatır mısın?', kanal: kanal);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        kanal = (await c.read(kocKanalDeposuProvider).hepsi()).single.id;
+      }
+      final k = Directory('build/olcum/genel')..createSync(recursive: true);
+      for (final (i, (ad, govde)) in tr.istekler.where((x) => x.$1 != 'haiku').indexed) {
+        File('${k.path}/${i.toString().padLeft(2, '0')}_$ad.json').writeAsStringSync(govde);
+      }
+      expect(tr.istekler.where((x) => x.$1 != 'haiku'), hasLength(10));
+    });
 
 Future<void> _olc(bool yeni) async {
     final db = AppDatabase(NativeDatabase.memory());

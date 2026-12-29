@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kocum/features/claude_api/domain/claude_request.dart' show claudeFableModel, claudeHaikuModel, claudeOpusModel, claudeSonnetModel;
 import 'package:kocum/features/koc/domain/coach_model.dart';
 import 'package:kocum/features/koc/domain/koc_ara.dart';
 import 'package:kocum/features/koc/domain/koc_arac_tanimlari.dart';
@@ -330,16 +331,22 @@ void main() {
   });
 
   group('kullanım', () {
-    test('sinirDoldu: önbellek okuma sayılmaz, sınır 0 = sınırsız', () {
-      const g = KocKullanimGunu(gun: '2026-11-29', input: 100000, output: 150000, cacheCreation: 50000, cacheRead: 999999);
-      expect(g.sayilan, 300000);
-      expect(sinirDoldu(g, 300000), isTrue);
-      expect(sinirDoldu(g, 300001), isFalse);
+    test('tutar modele göre; sınır sentle, 0 = sınırsız', () {
+      const t = KocToken(input: 1000, output: 1000, cacheRead: 1000, cacheCreation: 1000);
+      expect(kocTutar(t, model: claudeSonnetModel), 2000 + 10000 + 100 + 2500);
+      expect(kocTutar(t, model: claudeSonnetModel, birSaat: true), 2000 + 10000 + 100 + 4000);
+      expect(kocTutar(t, model: claudeOpusModel), 4000 + 20000 + 200 + 5000);
+      expect(kocTutar(t, model: claudeFableModel), 8000 + 40000 + 200 + 10000);
+      expect(kocTutar(t, model: claudeHaikuModel, arama: 2), 100 + 500 + 10 + 125 + 20000);
+      expect(kocFiyati('bilinmeyen'), kocFiyati(claudeOpusModel));
+      expect(dolarMetni(420000), '0,42 \$');
+      const g = KocKullanimGunu(gun: '2026-11-29', mikro: 400000);
+      expect(sinirOrani(g, 50), closeTo(0.8, 1e-9));
+      expect(sinirDoldu(g, 50), isFalse);
+      expect(sinirDoldu(g, 40), isTrue);
       expect(sinirDoldu(g, 0), isFalse);
-      expect(sinirDoldu(null, 300000), isFalse);
+      expect(sinirDoldu(null, 50), isFalse);
       expect(bugunlukYeterMetni, startsWith('Bugünlük yeter'));
-      final e = const KocKullanimGunu(gun: 'x').ekle(const KocToken(input: 5, output: 6, cacheRead: 7, cacheCreation: 8));
-      expect((e.istek, e.input, e.output, e.cacheRead, e.cacheCreation), (1, 5, 6, 7, 8));
     });
 
     test('sohbetSuresi: 5 dk üstü boşluk sayılmaz', () {
@@ -365,12 +372,15 @@ void main() {
       expect(KocModelSecimi.coz('opus'), KocModelSecimi.opus);
     });
 
-    test('ayarlar JSON gidiş-dönüş, varsayılan 300000, bozuk girdi varsayılana düşer', () {
-      expect(const KocAyarlari().gunlukSinir, 300000);
-      final a = const KocAyarlari().copyWith(model: KocModelSecimi.fable, gunlukSinir: 5, ikinciGorus: IkinciGorusKaynagi.ollama, ollamaAdres: '192.168.1.5');
+    test('ayarlar JSON gidiş-dönüş, varsayılan 50 sent, bozuk girdi varsayılana düşer', () {
+      expect((const KocAyarlari().gunlukSent, const KocAyarlari().webSinir), (50, 10));
+      final a = const KocAyarlari().copyWith(model: KocModelSecimi.fable, gunlukSent: 5, webSinir: 30, ikinciGorus: IkinciGorusKaynagi.ollama, ollamaAdres: '192.168.1.5');
       final b = KocAyarlari.ayristir(a.toJson());
-      expect((b.model, b.gunlukSinir, b.ikinciGorus, b.ollamaAdres), (KocModelSecimi.fable, 5, IkinciGorusKaynagi.ollama, '192.168.1.5'));
-      expect(KocAyarlari.ayristir('{bozuk').gunlukSinir, 300000);
+      expect((b.model, b.gunlukSent, b.webSinir, b.ikinciGorus, b.ollamaAdres), (KocModelSecimi.fable, 5, 30, IkinciGorusKaynagi.ollama, '192.168.1.5'));
+      expect(KocAyarlari.ayristir('{bozuk').gunlukSent, 50);
+      // Eski token sınırı: sayı taşınmaz, "sınırsız" taşınır.
+      expect(KocAyarlari.ayristir('{"gunluk_sinir":300000}').gunlukSent, 50);
+      expect(KocAyarlari.ayristir('{"gunluk_sinir":0}').gunlukSent, 0);
       expect(KocAyarlari.ayristir(null).model, KocModelSecimi.sonnet);
     });
   });
