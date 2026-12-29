@@ -61,6 +61,9 @@ class _Api implements TopluApi {
   /// Bir sonraki gönderimde atılacak hata; [ulasti] ise Claude isteği yine de almıştır.
   ClaudeApiException? hata;
   bool ulasti = false;
+
+  /// Claude gönderilen işlemi bulamıyor (süresi geçti ya da anahtar başka hesabın).
+  bool kayip = false;
   String Function(String ad) cevap = _sonuc;
 
   List<String> get butunIstekler => [for (final l in paketler.values) ...l];
@@ -88,7 +91,7 @@ class _Api implements TopluApi {
 
   TopluIs _p(String id) => TopluIs(id: id, bitti: bitti, olusturuldu: zamanlar[id], istek: paketler[id]!.length);
   @override
-  Future<TopluIs> durum(String paket) async => _p(paket);
+  Future<TopluIs> durum(String paket) async => kayip ? throw ClaudeApiException.fromStatus(404) : _p(paket);
   @override
   Future<List<TopluIs>> liste() async => [for (final id in paketler.keys) _p(id)];
   @override
@@ -107,9 +110,13 @@ class _Sayfaci implements KitapSayfaci {
 
 class _Indirici extends KitapIndirici {
   final inen = <int>[];
+
+  /// MEB'den inmeyen kitaplar.
+  final inmeyen = <int>{};
   @override
   Future<File> indir(MebKitap k, Directory klasor, {void Function(int, int?)? ilerleme, bool Function()? dur}) async {
     if (dur?.call() ?? false) throw const KitapInmedi('Durduruldu', kod: 'dur');
+    if (inmeyen.contains(k.no)) throw const KitapInmedi('MEB kitabı vermedi', kod: '404');
     inen.add(k.no);
     await klasor.create(recursive: true);
     return File('${klasor.path}/meb_${k.no}.pdf').writeAsString('%PDF-');
@@ -343,6 +350,52 @@ void main() {
       await o.oku();
       expect(api.butunIstekler.toSet().length, api.butunIstekler.length);
       expect(api.butunIstekler, hasLength(28 * 5));
+    });
+
+    test('bir kitap inmezse gerisi sürer, sonra yalnız o kitap gider', () async {
+      final c = kap();
+      final o = c.read(kitapOkuyucuProvider.notifier);
+      await o.hesapla();
+      final l = [for (final k in mebKitaplari) k.no];
+      indirici.inmeyen.add(l[3]);
+      await o.oku();
+      expect(c.read(kitapOkuyucuProvider).hata, startsWith('${mebKitabi(l[3])!.ad} alınamadı'));
+      expect(api.butunIstekler, hasLength(27 * 5));
+      indirici.inmeyen.clear();
+      await o.oku();
+      expect(c.read(kitapOkuyucuProvider).hata, isNull);
+      expect(api.butunIstekler.toSet(), hasLength(28 * 5));
+      expect(api.butunIstekler, hasLength(28 * 5));
+    });
+
+    test('ard arda iki kitap inmezse okuma durur', () async {
+      final c = kap();
+      final o = c.read(kitapOkuyucuProvider.notifier);
+      await o.hesapla();
+      indirici.inmeyen.addAll([for (final k in mebKitaplari) k.no]);
+      indirici.inen.clear();
+      await o.oku();
+      expect(c.read(kitapOkuyucuProvider).hata, contains('MEB kitabı vermedi'));
+      expect(api.paketler, isEmpty);
+    });
+
+    test('bulunamayan işlem 29 günden önce yeniden ödenmez; sonra ayrılan para harcanmış sayılıp sıraya girer', () async {
+      final c = kap();
+      final o = c.read(kitapOkuyucuProvider.notifier);
+      await o.hesapla();
+      api.kayip = true;
+      await o.oku();
+      expect(c.read(kitapOkuyucuProvider).hata, contains('bu anahtarın hesabında bulunamadı'));
+      final once = api.paketler.length;
+      final p = await KitapDeposu(db).para();
+      expect(p.ayrilan, greaterThan(0));
+      await o.oku();
+      expect(api.paketler, hasLength(once));
+      simdi = _t.add(const Duration(days: 30));
+      await o.topla();
+      final q = await KitapDeposu(db).para();
+      expect((q.ayrilan, q.harcanan), (0, p.ayrilan));
+      expect((await KitapDeposu(db).hal()).yoldaVar, isFalse);
     });
 
     test('sınır: en kötü hâl sığmıyorsa istek gitmez', () async {

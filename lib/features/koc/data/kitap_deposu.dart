@@ -170,6 +170,18 @@ class KitapDeposu {
         }
       });
 
+  /// Claude'un sonucunu sakladığı süre (29 gün) geçtiyse sayfaları yeniden sıraya koyar; cevabı hiç
+  /// görülmediği için ayrılan paranın tamamı harcanmış sayılır. Süre geçmediyse false.
+  Future<bool> suresiGecti(String paket) async {
+    final eski = _clock().subtract(const Duration(days: 29)).millisecondsSinceEpoch;
+    final n = await _db.customUpdate(
+      "UPDATE kitap_parcalari SET durum = 'bekliyor', harcanan = harcanan + ayrilan, ayrilan = 0 WHERE paket = ? AND durum = 'gonderildi' AND zaman < ?",
+      variables: [Variable(paket), Variable(eski)],
+      updates: {_db.kitapParcalari},
+    );
+    return n > 0;
+  }
+
   /// Okunamayan sayfaları bir kez daha sıraya koyar (öğrenci isterse).
   Future<void> olmayanlariSirala() =>
       (_db.update(_db.kitapParcalari)..where((p) => p.durum.equals('olmadi'))).write(const KitapParcalariCompanion(durum: Value('bekliyor'), deneme: Value(enCokDeneme - 1)));

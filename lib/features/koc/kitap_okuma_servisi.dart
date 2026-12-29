@@ -28,11 +28,20 @@ class AndroidKitapSayfaci implements KitapSayfaci {
   static const _kanal = MethodChannel('kocum/pdf');
 
   @override
-  Future<int> sayfaSayisi(File pdf) async => await _kanal.invokeMethod<int>('sayfaSayisi', {'yol': pdf.path}) ?? 0;
+  Future<int> sayfaSayisi(File pdf) async {
+    try {
+      return await _kanal.invokeMethod<int>('sayfaSayisi', {'yol': pdf.path}) ?? 0;
+    } on PlatformException catch (_) {
+      return 0;
+    }
+  }
 
   @override
   Future<List<File>> ciz(File pdf, int bas, int son, Directory klasor) async {
-    final l = await _kanal.invokeListMethod<String>('sayfalar', {'yol': pdf.path, 'bas': bas, 'son': son, 'klasor': klasor.path, 'en': sayfaGenisligi, 'boy': sayfaYuksekligi});
+    List<String>? l;
+    try {
+      l = await _kanal.invokeListMethod<String>('sayfalar', {'yol': pdf.path, 'bas': bas, 'son': son, 'klasor': klasor.path, 'en': sayfaGenisligi, 'boy': sayfaYuksekligi});
+    } on PlatformException catch (_) {}
     if (l == null || l.length != son - bas + 1) throw const KitapInmedi('Kitabın sayfaları açılamadı', kod: 'sayfa');
     return [for (final y in l) File(y)];
   }
@@ -52,6 +61,10 @@ final kitapKlasoruProvider = Provider<Future<Directory> Function()>((ref) => () 
 
 final kitapHaliProvider = StreamProvider<OkumaHali>((ref) => ref.watch(kitapDeposuProvider).izle());
 final kitapNotSayisiProvider = StreamProvider<int>((ref) => ref.watch(kitapDeposuProvider).notSayisi());
+
+class _SinirDoldu extends KitapInmedi {
+  _SinirDoldu() : super('${dolarYaz(okumaSiniri)} sınırına gelindi, okuma durdu');
+}
 
 /// Ekranda görünen iş.
 class KitapIsi {
@@ -163,22 +176,43 @@ class KitapOkuyucu extends Notifier<KitapIsi> {
         if (state.olculen == null) throw const KitapInmedi('Önce tutarı hesapla');
         await _belirsizleriCoz();
         await _topla();
+        final olmadi = <String>[];
+        var ardArda = 0;
         for (final x in (await _depo.hal()).kitaplar) {
           if (!x.gidecekVar) continue;
           if (_dur) return;
           final k = x.kitap;
-          final h = await _hazirla(k, s);
-          final l = await _depo.bekleyenler(k.no);
-          for (var i = 0; i < l.length; i += paketParcasi) {
+          try {
+            await _kitapGonder(k, s);
             if (_dur) return;
-            final g = l.sublist(i, i + paketParcasi > l.length ? l.length : i + paketParcasi);
-            _yaz('${k.ad} gönderiliyor (sayfa ${g.first.bas}-${g.last.son})', oran: g.last.son / h.sayfa);
-            await _paketGonder(k, g, h.pdf, s);
+            ardArda = 0;
+          } on KitapInmedi catch (e) {
+            // Bir kitap inmezse gerisi sürer; ard arda iki kitap inmezse sorun bağlantıdadır.
+            if (e.kod == 'dur' || e is _SinirDoldu || ++ardArda == 2) rethrow;
+            olmadi.add(k.ad);
           }
-          await h.pdf.delete();
           await _topla();
         }
+        if (olmadi.isNotEmpty) throw KitapInmedi('${olmadi.join(', ')} alınamadı, gerisi gönderildi. "Devam et" yeniden dener');
       });
+
+  Future<void> _kitapGonder(MebKitap k, KitapSayfaci s) async {
+    final h = await _hazirla(k, s);
+    try {
+      final l = await _depo.bekleyenler(k.no);
+      for (var i = 0; i < l.length; i += paketParcasi) {
+        if (_dur) return;
+        final g = l.sublist(i, i + paketParcasi > l.length ? l.length : i + paketParcasi);
+        _yaz('${k.ad} gönderiliyor (sayfa ${g.first.bas}-${g.last.son})', oran: g.last.son / h.sayfa);
+        await _paketGonder(k, g, h.pdf, s);
+      }
+      if (!_dur) await h.pdf.delete();
+    } on KitapInmedi catch (e) {
+      // Sayfası çizilemeyen dosya bozuktur: bir dahaki sefere yeniden iner.
+      if (e.kod == 'sayfa') await h.pdf.delete();
+      rethrow;
+    }
+  }
 
   Future<void> _paketGonder(MebKitap k, List<KitapParcasi> g, File pdf, KitapSayfaci s) async {
     final govde = File('${pdf.parent.path}/paket.json');
@@ -197,7 +231,7 @@ class KitapOkuyucu extends Notifier<KitapIsi> {
       }
       if (_dur) return;
       // Para ayrılmadan istek gitmez.
-      if (!await _depo.ayir(g)) throw KitapInmedi('${dolarYaz(okumaSiniri)} sınırına gelindi, okuma durdu');
+      if (!await _depo.ayir(g)) throw _SinirDoldu();
       final String paket;
       try {
         paket = await ref.read(topluApiProvider).gonder(govde);
@@ -234,11 +268,18 @@ class KitapOkuyucu extends Notifier<KitapIsi> {
   Future<void> _topla() async {
     final api = ref.read(topluApiProvider);
     for (final id in await _depo.paketler()) {
-      if (!(await api.durum(id)).bitti) continue;
-      await _depo.sonucYaz(id, [
-        for (final s in await api.sonuc(id))
-          if (PaketSonucu.coz(s) case final x?) x,
-      ]);
+      try {
+        if (!(await api.durum(id)).bitti) continue;
+        await _depo.sonucYaz(id, [
+          for (final s in await api.sonuc(id))
+            if (PaketSonucu.coz(s) case final x?) x,
+        ]);
+      } on ClaudeApiException catch (e) {
+        if (e.status != 404) rethrow;
+        // Claude sonuçları 29 gün saklar. Daha yeni bir işlem bulunamıyorsa başka bir hesabın
+        // anahtarıyla gönderilmiştir; sayfalar kendiliğinden yeniden ödenmesin diye durulur.
+        if (!await _depo.suresiGecti(id)) throw const KitapInmedi('Gönderilen sayfalar bu anahtarın hesabında bulunamadı. Okumayı başlattığın hesabın anahtarını gir');
+      }
     }
   }
 
