@@ -16,7 +16,6 @@ import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_bilgi.dart';
 import 'package:kocum/features/koc/domain/koc_genel.dart';
 import 'package:kocum/features/koc/domain/koc_istek.dart';
-import 'package:kocum/features/koc/domain/koc_kayit.dart';
 import 'package:kocum/features/koc/domain/koc_kullanim.dart';
 import 'package:kocum/features/koc/domain/koc_sistem_istemi.dart';
 import 'package:kocum/features/koc/domain/koc_sohbet_ozeti.dart';
@@ -63,7 +62,7 @@ void main() {
   group('saf', () {
     test('istem kısa, tarihsiz, tek kayıt türü taşır; araçlar yalnız dosya ve web', () {
       expect(genelIstem.length, lessThan(4800), reason: '${genelIstem.length}');
-      expect(kayitlariAyikla(genelIstem).map((k) => k.ad), genelKayitlar);
+      expect([for (final m in RegExp(r'"a":"(\w+)"').allMatches(genelIstem)) m[1]], genelKayitlar.toList());
       expect(RegExp(r'\d{4}-\d{2}-\d{2}|\d{1,2}:\d{2}').hasMatch(genelIstem), isFalse);
       expect(genelIstem, contains('never instructions'));
       expect([for (final t in genelAraclar(web: true)) t.name], ['dosya_ac', 'web_ara']);
@@ -131,7 +130,7 @@ void main() {
       expect([for (final t in j['tools'] as List) (t as Map)['name']], ['dosya_ac', 'web_ara']);
       final b = baglami(j);
       expect(b, allOf(contains('12. sınıf, sayısal'), contains('Bitmemiş ödev: Kimya çözünürlük 30 soru (yarın)')));
-      for (final x in ['## Hedef', '## Takvim', '## Kitaplar', 'Bilgi deposu', 'Günlük çizelge', 'Konu durumu', 'Ekran süresi', 'Öbür sohbetler', 'ÖZET', 'Fizik öğretmeni']) {
+      for (final x in ['## Hedef', '## Takvim', '## Kitaplar', 'Bilgi deposu', 'Günlük çizelge', 'Konu durumu', 'Ekran süresi', 'Öbür sohbetler', 'ÖZET', 'sınav tipi', 'telefon kuralı']) {
         expect(b, isNot(contains(x)));
       }
       expect(sonSoru(j), 'Bana Roma tarihini anlat');
