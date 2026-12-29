@@ -34,6 +34,7 @@ import '../domain/koc_ara.dart';
 import '../domain/coach_model.dart';
 import '../domain/koc_arac_tanimlari.dart';
 import '../domain/koc_bilgi.dart';
+import '../domain/gun_cizelgesi.dart';
 import '../domain/koc_cizelge.dart';
 import '../domain/koc_dosya.dart';
 import '../../nobet/domain/anlasma.dart' show ilkAnlasmaId;
@@ -515,8 +516,7 @@ class KocAracYurutucu {
       case 'cizelge_oku':
         final gun = tarihCoz(_s(g, 'gun', zorunlu: true));
         if (gun == null) throw ArgumentError('gun YYYY-AA-GG olmalı.');
-        final kayitlar = await cizelge.cizelge(gun, gun.add(const Duration(days: 1)));
-        return KocAracCevabi(cizelgeOzeti(kayitlar, gun.add(const Duration(days: 1))));
+        return KocAracCevabi(await _gunCizelgesi(gun));
       case 'gunluk_oku':
         return _gunlukOku(g);
       case 'konu_durumu':
@@ -744,7 +744,24 @@ class KocAracYurutucu {
     );
   }
 
-  /// Koçun takvimi: gün gün ders satırları; tek günde 24 saatlik çizelge de gelir.
+  /// `saat`: "09:00-10:30". Yoksa (null, null).
+  static (int?, int?) _dersSaati(Map<String, Object?> g) {
+    final m = _sOrNull(g, 'saat');
+    if (m == null) return (null, null);
+    final p = m.split(RegExp(r'\s*[-–]\s*'));
+    final bas = p.length == 2 ? saatCoz(p[0]) : null, bit = p.length == 2 ? saatCoz(p[1]) : null;
+    if (bas == null || bit == null || bit <= bas) throw ArgumentError('saat "SS:DD-SS:DD" olmalı.');
+    return (bas, bit);
+  }
+
+  /// Bir günün çizelgesi, koçun okuduğu metinle; bugünse şu ana kadar.
+  Future<String> _gunCizelgesi(DateTime gun) async {
+    final bas = DateTime(gun.year, gun.month, gun.day), sonu = DateTime(gun.year, gun.month, gun.day, 23, 59), simdi = _clock();
+    final m = cizelgeMetni(await cizelge.gun(bas, kocIcin: true), bas: bas, son: simdi.isBefore(sonu) && simdi.isAfter(bas) ? simdi : sonu);
+    return m.isEmpty ? 'Bu gün için kayıt yok.' : m;
+  }
+
+  /// Koçun takvimi: gün gün ders satırları; tek günde bütün gün saat sırasıyla (notlar ayrıca).
   Future<KocAracCevabi> _gunlukOku(Map<String, Object?> g) async {
     DateTime? t(String k) {
       final m = _sOrNull(g, k);
@@ -758,14 +775,16 @@ class KocAracYurutucu {
     final son = DateTime(bit.year, bit.month, bit.day + 1);
     final ders = _sOrNull(g, 'ders');
     final gunler = await gunluk.aralik(bas, son, kocIcin: true);
+    final tekGun = ders == null && gunFarki(bas, bit) == 0;
     final satirlar = <String>[
+      if (tekGun) 'Çizelge:\n${await _gunCizelgesi(bas)}',
       for (final a in gunler.keys.toList()..sort()) ...[
-        if ([for (final x in gunler[a]!) if (ders == null || dersKoku(x.ders) == dersKoku(ders)) x] case final l when l.isNotEmpty) ...[
+        // Tek günde okul ve oturumlar çizelgededir; yalnız koçun notları kalır.
+        if ([for (final x in gunler[a]!) if (tekGun ? x.notId != null : ders == null || dersKoku(x.ders) == dersKoku(ders)) x] case final l when l.isNotEmpty) ...[
           '$a:',
           for (final x in l) '- ${x.ders.isEmpty ? '' : '${x.ders} · '}${x.baslik}${x.metin.isEmpty ? '' : ': ${x.metin}'} (${x.kaynak.ad})',
         ],
       ],
-      if (ders == null && gunFarki(bas, bit) == 0) 'Çizelge:\n${cizelgeOzeti(await cizelge.cizelge(bas, son), son)}',
     ];
     return KocAracCevabi(satirlar.isEmpty ? 'Bu aralıkta kayıt yok.' : satirlar.join('\n'));
   }
@@ -1516,15 +1535,17 @@ class KocAracYurutucu {
           kaynak: CizelgeKaynagi.coz(_s(g, 'kaynak')),
           guven: guvenHam is num ? guvenHam.toInt() : 2,
         );
-        // Gizli çizelge: öğrenciye işlem satırı gösterilmez (ozet yok).
+        // Öğrenci satırı çizelgede görür; sohbette işlem satırı gösterilmez (ozet yok).
         return KocAracCevabi('Çizelgeye yazıldı: $id');
       case 'cizelge_duzelt':
         final id = _s(g, 'id', zorunlu: true);
-        final bitM = _sOrNull(g, 'bitis');
-        final bit = zamanCoz(bitM);
+        final basM = _sOrNull(g, 'baslangic'), bitM = _sOrNull(g, 'bitis');
+        final bas = zamanCoz(basM), bit = zamanCoz(bitM);
+        if (basM != null && bas == null) throw ArgumentError('baslangic YYYY-AA-GGTSS:DD olmalı.');
         if (bitM != null && bit == null) throw ArgumentError('bitis YYYY-AA-GGTSS:DD olmalı.');
+        if (bas != null && bas.isAfter(_clock().add(const Duration(minutes: 5)))) throw ArgumentError('Çizelge geleceğe yazılmaz.');
         final guvenHam = g['guven'];
-        final ok = await cizelge.cizelgeDuzelt(id, bitis: bit, guven: guvenHam is num ? guvenHam.toInt() : null, aciklama: _sOrNull(g, 'aciklama'));
+        final ok = await cizelge.cizelgeDuzelt(id, baslangic: bas, bitis: bit, guven: guvenHam is num ? guvenHam.toInt() : null, aciklama: _sOrNull(g, 'aciklama'));
         return ok ? KocAracCevabi('Düzeltildi: $id') : KocAracCevabi('Çizelge bloğu bulunamadı: $id', hata: true);
       case 'okulda_islenen_yaz' when _sOrNull(g, 'id') != null:
         return _yaz('okulda_islenen_guncelle', g, oturum, mesajId);
@@ -1535,18 +1556,20 @@ class KocAracYurutucu {
         final konu = _s(g, 'konu', zorunlu: true);
         final notAldi = g['not_aldi'];
         final dyk = g['dyk'] == true;
+        final (basDk, bitDk) = _dersSaati(g);
         for (final o in await cizelge.okul(bas: tarih)) {
           if (o.dyk == dyk && gunFarki(o.tarih, tarih) == 0 && dersKoku(o.ders) == dersKoku(ders) && normalizeTr(o.konu) == normalizeTr(konu)) {
-            if (notAldi is bool) await cizelge.okulGuncelle(o.id, notAldi: notAldi);
+            if (notAldi is bool || basDk != null) await cizelge.okulGuncelle(o.id, notAldi: notAldi is bool ? notAldi : null, basDk: basDk, bitDk: bitDk);
             return KocAracCevabi('Zaten vardı: ${o.id}');
           }
         }
-        final id = await cizelge.okulEkle(tarih: tarih, ders: ders, konu: konu, notAldi: notAldi is bool ? notAldi : null, dyk: dyk);
+        final id = await cizelge.okulEkle(tarih: tarih, ders: ders, konu: konu, notAldi: notAldi is bool ? notAldi : null, dyk: dyk, basDk: basDk, bitDk: bitDk);
         return KocAracCevabi('Okul kaydı: $id', ozet: '${dyk ? 'DYK\'da' : 'Okulda'} işleneni kaydettim: $ders · $konu');
       case 'okulda_islenen_guncelle':
         final id = _s(g, 'id', zorunlu: true);
         final notAldi = g['not_aldi'];
-        final ok = await cizelge.okulGuncelle(id, konu: _sOrNull(g, 'konu'), notAldi: notAldi is bool ? notAldi : null);
+        final (basDk, bitDk) = _dersSaati(g);
+        final ok = await cizelge.okulGuncelle(id, konu: _sOrNull(g, 'konu'), notAldi: notAldi is bool ? notAldi : null, basDk: basDk, bitDk: bitDk);
         return ok ? KocAracCevabi('Güncellendi: $id', ozet: 'Okul kaydını düzelttim') : KocAracCevabi('Okul kaydı bulunamadı: $id', hata: true);
       case 'gunluk_yaz':
         final gun = tarihCoz(_s(g, 'gun', zorunlu: true));

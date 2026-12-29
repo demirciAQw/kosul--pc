@@ -1259,8 +1259,8 @@ class EkranSuresi extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// Koçun GİZLİ 24 saat çizelgesi (YEREL, şema 27; deftere ve eşitlemeye girmez, öğrenciye
-/// ekran olarak gösterilmez). Koç konuşmalardan, oturumlardan, takvimden ve ekran süresinden
+/// Günlük çizelgenin saatli blokları (YEREL, şema 27; deftere ve eşitlemeye girmez). 10.10'dan beri
+/// öğrenci de görür, ekler, düzeltir (`gun_cizelgesi.dart`). Koç konuşmalardan, oturumlardan, takvimden ve ekran süresinden
 /// "Öğrenci ne zaman ne yaptı" bloklarını doldurur. `baslangic`/`bitis`: epoch sn (`bitis` null =
 /// süren ya da bilinmeyen bitiş). `tur`: uyku | ders | etut | calisma | serbest | yemek | yol |
 /// telefon | diger. `kaynak`: ogrenci_dedi | oturum | takvim | ekran | cikarim. `guven`: 1 (zayıf)
@@ -1298,6 +1298,10 @@ class OkuldaIslenen extends Table {
 
   /// Şema 35: okul | dyk (DYK ya da kurs dersi).
   TextColumn get yer => text().withDefault(const Constant('okul'))();
+
+  /// Şema 37: dersin saati, gece yarısından dakika (null: bilinmiyor).
+  IntColumn get basDk => integer().nullable()();
+  IntColumn get bitDk => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

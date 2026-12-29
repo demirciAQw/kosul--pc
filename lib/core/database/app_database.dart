@@ -127,7 +127,7 @@ class AppDatabase extends _$AppDatabase {
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 36;
+  static const kSchemaVersion = 37;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -385,6 +385,11 @@ class AppDatabase extends _$AppDatabase {
           if (from < 36) {
             await m.createTable(kitapParcalari);
             await m.createTable(kitapNotlari);
+          }
+          // v37: ders kaydının saati (tablo yukarıda güncel tanımla kurulmuş olabilir).
+          if (from < 37) {
+            if (!await _hasColumn('okulda_islenen', 'bas_dk')) await m.addColumn(okuldaIslenen, okuldaIslenen.basDk);
+            if (!await _hasColumn('okulda_islenen', 'bit_dk')) await m.addColumn(okuldaIslenen, okuldaIslenen.bitDk);
           }
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);

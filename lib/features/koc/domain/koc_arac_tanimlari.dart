@@ -83,7 +83,7 @@ final List<ClaudeToolDef> kocOkumaAraclari = [
   ),
   ClaudeToolDef(
     name: 'gunluk_oku',
-    description: 'Your calendar for past days: per day and lesson what was taught, done, not done, plus the day timeline. Default the last 7 days.',
+    description: 'Past days: per day and lesson what was taught, done, not done. bas = bit gives that whole day as the hour-by-hour timeline. Default the last 7 days.',
     inputSchema: _obj({'bas': _s('YYYY-MM-DD'), 'bit': _s('YYYY-MM-DD, max 31 days'), 'ders': _str}),
   ),
   ClaudeToolDef(
@@ -324,11 +324,11 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   ClaudeToolDef(
     name: 'okulda_islenen_yaz',
     description: 'SILENT. topic taught in a school lesson (dyk true: in DYK or a course); with id it corrects that entry',
-    inputSchema: _obj({'tarih': _gun, 'ders': _str, 'konu': _str, 'dyk': _bool, 'not_aldi': _bool, 'id': _str}),
+    inputSchema: _obj({'tarih': _gun, 'ders': _str, 'konu': _str, 'dyk': _bool, 'saat': _s('HH:MM-HH:MM, only if not in the timetable'), 'not_aldi': _bool, 'id': _str}),
   ),
   ClaudeToolDef(
     name: 'cizelge_yaz',
-    description: 'SILENT. timeline block. guven 1 weak, 2 medium, 3 several sources agree',
+    description: 'SILENT. timeline block for what no other record holds (study outside the app, rest, travel). guven 1 weak, 2 medium, 3 several sources agree',
     inputSchema: _obj({
       'baslangic': _an,
       'bitis': _an,
@@ -342,7 +342,7 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   ClaudeToolDef(
     name: 'cizelge_duzelt',
     description: 'SILENT.',
-    inputSchema: _obj({'id': _str, 'bitis': _an, 'guven': _i(1, 3), 'aciklama': _str}, ['id']),
+    inputSchema: _obj({'id': _str, 'baslangic': _an, 'bitis': _an, 'guven': _i(1, 3), 'aciklama': _str}, ['id']),
   ),
   ClaudeToolDef(
     name: 'takip_ekle',

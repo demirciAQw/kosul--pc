@@ -4,14 +4,21 @@ import 'package:drift/drift.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/utils/id_generator.dart';
+import '../../takvim/data/oturum_plani_deposu.dart';
+import '../../takvim/data/takvim_deposu.dart';
+import '../../takvim/domain/calisma_saatleri.dart';
+import '../domain/gun_cizelgesi.dart';
 import '../domain/koc_cizelge.dart';
+import '../domain/koc_tablo.dart';
+import 'koc_gunluk_deposu.dart';
+import 'koc_tablo_deposu.dart';
 
 int _sn(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
 DateTime _zaman(int sn) => DateTime.fromMillisecondsSinceEpoch(sn * 1000);
 
-/// Koçun gizli çizelgesi (`koc_cizelge`, yerel), okulda işlenenler (`okulda_islenen`,
-/// senkron, deftere girer) ve takip soruları (`koc_takipler`, yerel). Koç SİLMEZ: yanlış bir
-/// çizelge bloğu yerine düşük güvenli ya da düzeltilmiş yeni blok yazar.
+/// Günlük çizelge: saatli bloklar (`koc_cizelge`, yerel), okulda işlenenler (`okulda_islenen`,
+/// senkron, deftere girer) ve takip soruları (`koc_takipler`, yerel). [gun] hepsini öbür kayıtlarla
+/// birleştirir. Koç SİLMEZ; bloğu düzeltir ya da yenisini yazar. Yalnız öğrenci siler.
 class KocCizelgeDeposu {
   KocCizelgeDeposu(this._db, {DateTime Function()? clock, IdGenerator ids = const UuidV7Generator()})
       : _clock = clock ?? DateTime.now,
@@ -31,10 +38,11 @@ class KocCizelgeDeposu {
     String? ders,
     required CizelgeKaynagi kaynak,
     int guven = 2,
+    bool yinelemeyiAtla = true,
   }) async {
     if (bitis != null && bitis.isBefore(baslangic)) throw ArgumentError('bitis baslangictan önce olamaz.');
     // Yeniden yazılan cevap aynı bloğu ikinci kez eklemez (eskisi aynen durur).
-    final ayni = await (_db.select(_db.kocCizelge)
+    final ayni = !yinelemeyiAtla ? null : await (_db.select(_db.kocCizelge)
           ..where((c) => c.baslangic.equals(_sn(baslangic)) & c.tur.equals(tur.anahtar) & c.kaynak.equals(kaynak.anahtar) & (bitis == null ? c.bitis.isNull() : c.bitis.equals(_sn(bitis))))
           ..limit(1))
         .getSingleOrNull();
@@ -54,15 +62,34 @@ class KocCizelgeDeposu {
     return id;
   }
 
-  /// Bitişi bilinmeyen bloğu kapatır ya da güveni düzeltir (yalnız bu iki alan).
-  Future<bool> cizelgeDuzelt(String id, {DateTime? bitis, int? guven, String? aciklama}) async {
+  /// Yalnız verilen alanları değiştirir. Bitiş başlangıçtan önceye düşemez.
+  Future<bool> cizelgeDuzelt(String id, {DateTime? baslangic, DateTime? bitis, int? guven, String? aciklama}) async {
+    final eski = await (_db.select(_db.kocCizelge)..where((c) => c.id.equals(id))).getSingleOrNull();
+    if (eski == null) return false;
+    final son = bitis == null ? eski.bitis : _sn(bitis);
+    if (son != null && son < (baslangic == null ? eski.baslangic : _sn(baslangic))) throw ArgumentError('bitis baslangictan önce olamaz.');
     final n = await (_db.update(_db.kocCizelge)..where((c) => c.id.equals(id))).write(KocCizelgeCompanion(
+      baslangic: baslangic == null ? const Value.absent() : Value(_sn(baslangic)),
       bitis: bitis == null ? const Value.absent() : Value(_sn(bitis)),
       guven: guven == null ? const Value.absent() : Value(guven.clamp(1, 3)),
       aciklama: aciklama == null ? const Value.absent() : Value(aciklama),
     ));
     return n > 0;
   }
+
+  /// Öğrencinin düzelttiği hâli eskisinin yerine geçer ve onun sözü sayılır.
+  Future<void> cizelgeYerineYaz(String id, {required DateTime baslangic, DateTime? bitis, required CizelgeTuru tur, String aciklama = '', String? ders}) =>
+      (_db.update(_db.kocCizelge)..where((c) => c.id.equals(id))).write(KocCizelgeCompanion(
+        baslangic: Value(_sn(baslangic)),
+        bitis: Value(bitis == null ? null : _sn(bitis)),
+        tur: Value(tur.anahtar),
+        aciklama: Value(aciklama),
+        ders: Value(ders),
+        kaynak: Value(CizelgeKaynagi.ogrenciDedi.anahtar),
+      ));
+
+  /// Yalnız öğrenci siler.
+  Future<void> cizelgeSil(String id) => (_db.delete(_db.kocCizelge)..where((c) => c.id.equals(id))).go();
 
   /// [bas]–[son] aralığına değen bloklar, başlangıca göre.
   Future<List<CizelgeKaydi>> cizelge(DateTime bas, DateTime son) async {
@@ -165,7 +192,7 @@ class KocCizelgeDeposu {
 
   // --- Okulda işlenenler ---
 
-  Future<String> okulEkle({required DateTime tarih, required String ders, required String konu, bool? notAldi, String kaynak = 'koc', bool dyk = false}) async {
+  Future<String> okulEkle({required DateTime tarih, required String ders, required String konu, bool? notAldi, String kaynak = 'koc', bool dyk = false, int? basDk, int? bitDk}) async {
     final id = _ids.next();
     final now = _clock();
     await _db.into(_db.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(
@@ -176,15 +203,21 @@ class KocCizelgeDeposu {
           notAldi: Value(notAldi),
           kaynak: Value(kaynak),
           yer: Value(dyk ? 'dyk' : 'okul'),
+          basDk: Value(basDk),
+          bitDk: Value(bitDk),
           createdAt: now,
           updatedAt: now,
         ));
     return id;
   }
 
-  Future<bool> okulGuncelle(String id, {String? konu, bool? notAldi, String? notId}) async {
+  Future<bool> okulGuncelle(String id, {String? ders, String? konu, bool? notAldi, String? notId, bool? dyk, int? basDk, int? bitDk}) async {
     final n = await (_db.update(_db.okuldaIslenen)..where((o) => o.id.equals(id))).write(OkuldaIslenenCompanion(
+      ders: ders == null ? const Value.absent() : Value(ders),
       konu: konu == null ? const Value.absent() : Value(konu),
+      yer: dyk == null ? const Value.absent() : Value(dyk ? 'dyk' : 'okul'),
+      basDk: basDk == null ? const Value.absent() : Value(basDk),
+      bitDk: bitDk == null ? const Value.absent() : Value(bitDk),
       notAldi: notAldi == null ? const Value.absent() : Value(notAldi),
       notId: notId == null ? const Value.absent() : Value(notId),
       updatedAt: Value(_clock()),
@@ -192,7 +225,7 @@ class KocCizelgeDeposu {
     return n > 0;
   }
 
-  /// Yalnız öğrenci siler (Koçun dosyaları).
+  /// Yalnız öğrenci siler.
   Future<void> okulSil(String id) => (_db.delete(_db.okuldaIslenen)..where((o) => o.id.equals(id))).go();
 
   Future<List<OkulKaydi>> okul({required DateTime bas}) async {
@@ -200,9 +233,60 @@ class KocCizelgeDeposu {
       ..where((o) => o.tarih.isBiggerOrEqualValue(DateTime(bas.year, bas.month, bas.day)))
       ..orderBy([(o) => OrderingTerm.asc(o.tarih), (o) => OrderingTerm.asc(o.createdAt)]);
     return [
-      for (final r in await q.get()) OkulKaydi(id: r.id, tarih: r.tarih, ders: r.ders, konu: r.konu, notAldi: r.notAldi, notId: r.notId, dyk: r.yer == 'dyk'),
+      for (final r in await q.get()) OkulKaydi(id: r.id, tarih: r.tarih, ders: r.ders, konu: r.konu, notAldi: r.notAldi, notId: r.notId, dyk: r.yer == 'dyk', basDk: r.basDk, bitDk: r.bitDk),
     ];
   }
+
+  /// [gun] gününün çizelgesi: bütün kaynaklar, saat sırasıyla. [kocIcin]: koçtan gizlenen mesajdan çıkan not
+  /// ve satırlar gelmez, gizli ders notunun varlığı söylenmez.
+  Future<List<CizelgeSatiri>> gun(DateTime gun, {bool kocIcin = false}) async {
+    final bas = DateTime(gun.year, gun.month, gun.day), son = DateTime(gun.year, gun.month, gun.day + 1), g = gunAnahtariYaz(bas);
+    final takvim = await TakvimDeposu(_db).hepsi();
+    final gizliNotlar = !kocIcin
+        ? const <String>{}
+        : {for (final r in await _db.customSelect("SELECT satir_id FROM koc_gizli WHERE tablo = 'study_notes'").get()) r.read<String>('satir_id')};
+    final bos = hazirTablolar.firstWhere((t) => t.id == tabloBos);
+    return gunCizelgesi(
+      gun: bas,
+      simdi: _clock(),
+      takvim: takvim,
+      okul: [
+        for (final o in await okul(bas: bas))
+          if (o.tarih.isBefore(son)) gizliNotlar.contains(o.notId) ? o.notsuz() : o,
+      ],
+      calismalar: calismaSaatleri(takvim, [for (final p in await OturumPlaniDeposu(_db).hepsi(bas: g)) if (p.gun == g) p], bas),
+      oturumlar: await _oturumlar(bas, son),
+      bloklar: await cizelge(bas, son),
+      notlar: [for (final n in await KocGunlukDeposu(_db, clock: _clock).son(bas: g, kocIcin: kocIcin)) if (n.gun == g) n],
+      bosZaman: [
+        for (final s in await KocTabloDeposu(_db, clock: _clock).satirlar(bos, bas: g, bit: g, kocIcin: kocIcin))
+          if (s.id.isNotEmpty) BosZamanSatiri(id: s.id, ne: s.degerler['Ne'] ?? '', sure: s.degerler['Süre'] ?? '', etiketler: s.etiketler),
+      ],
+    );
+  }
+
+  Future<List<BitenOturum>> _oturumlar(DateTime bas, DateTime son) async => [
+        for (final r in await _db.customSelect(
+          'SELECT s.id, s.started_at, s.ended_at, '
+          '(SELECT group_concat(DISTINCT i.subject) FROM session_items i WHERE i.session_id = s.id) AS dersler, '
+          "(SELECT group_concat(i.label, ', ') FROM session_items i WHERE i.session_id = s.id) AS bolumler, "
+          '(SELECT SUM(i.correct) FROM session_items i WHERE i.session_id = s.id) AS d, '
+          '(SELECT SUM(i.wrong) FROM session_items i WHERE i.session_id = s.id) AS y, '
+          '(SELECT SUM(i.blank) FROM session_items i WHERE i.session_id = s.id) AS b '
+          'FROM study_sessions s WHERE s.ended_at IS NOT NULL AND s.ended_at > ? AND s.started_at < ? ORDER BY s.started_at',
+          variables: [Variable<int>(_sn(bas)), Variable<int>(_sn(son))],
+        ).get())
+          BitenOturum(
+            id: r.read<String>('id'),
+            bas: _zaman(r.read<int>('started_at')),
+            bit: _zaman(r.read<int>('ended_at')),
+            ders: (r.readNullable<String>('dersler') ?? '').replaceAll(',', ', '),
+            bolumler: r.readNullable<String>('bolumler') ?? '',
+            dogru: r.readNullable<int>('d'),
+            yanlis: r.readNullable<int>('y'),
+            bos: r.readNullable<int>('b'),
+          ),
+      ];
 
   // --- Takipler ---
 

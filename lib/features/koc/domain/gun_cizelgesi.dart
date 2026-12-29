@@ -1,0 +1,307 @@
+/// Günlük çizelge (saf Dart): bir günde yapılan her şey, saat sırasıyla tek yerde. Kendi deposu yoktur;
+/// var olan kayıtların GÖRÜNÜMÜDÜR, aynı şey ikinci kez yazılmaz:
+/// - okul ve DYK dersleri takvimden, işlenen konu `okulda_islenen`den,
+/// - etüt ve planlı çalışma `oturum_planlari`ndan, oturumlar `study_sessions`tan,
+/// - geri kalan her şey (uygulama dışında çalışma, yol, dinlenme) `koc_cizelge` bloklarından.
+/// Aynı satırları öğrenci ekranda görür ve düzeltir, koç isteğinde okur ([cizelgeMetni]).
+library;
+
+import '../../../core/text/turkish_text.dart';
+import '../../takvim/domain/calisma_saatleri.dart';
+import '../../takvim/domain/takvim.dart';
+import 'koc_cizelge.dart';
+import 'koc_gunluk.dart';
+import 'koc_tablo.dart' show bosDersEtiketi;
+import 'konu_durumu.dart' show dersKoku;
+
+/// Uygulamada başlatılıp biten oturum.
+class BitenOturum {
+  const BitenOturum({required this.id, required this.bas, required this.bit, this.ders = '', this.bolumler = '', this.dogru, this.yanlis, this.bos});
+  final String id;
+  final DateTime bas;
+  final DateTime bit;
+  final String ders;
+  final String bolumler;
+  final int? dogru;
+  final int? yanlis;
+  final int? bos;
+
+  String get metin => [
+        if (bolumler.isNotEmpty) bolumler,
+        if (dogru != null) '$dogru doğru ${yanlis ?? 0} yanlış ${bos ?? 0} boş',
+      ].join(', ');
+}
+
+/// Boş zaman tablosunun o günkü satırı.
+class BosZamanSatiri {
+  const BosZamanSatiri({required this.id, required this.ne, this.sure = '', this.etiketler = const []});
+  final String id;
+  final String ne;
+  final String sure;
+  final List<String> etiketler;
+}
+
+/// Bir satırdaki tek kayıt. Hangi alan doluysa dokununca o kaydın düzeltmesi açılır.
+class CizelgeGirdisi {
+  const CizelgeGirdisi(this.metin, {this.kaynak = '', this.okul, this.blok, this.not, this.bos});
+  final String metin;
+  final String kaynak;
+  final OkulKaydi? okul;
+  final CizelgeKaydi? blok;
+  final GunlukNotu? not;
+  final BosZamanSatiri? bos;
+}
+
+class CizelgeSatiri {
+  const CizelgeSatiri({required this.tur, required this.baslik, this.bas, this.bit, this.ders = '', this.dyk = false, this.girdiler = const [], this.calisma, this.oturumId, this.programda = false, this.bekliyor = false});
+  final CizelgeTuru tur;
+  final String baslik;
+
+  /// İkisi de boşsa saati bilinmiyordur; yalnız [bit] boşsa bitişi.
+  final DateTime? bas;
+  final DateTime? bit;
+  final String ders;
+  final bool dyk;
+  final List<CizelgeGirdisi> girdiler;
+
+  /// Etüt ya da planlı çalışma.
+  final CalismaSaati? calisma;
+  final String? oturumId;
+
+  /// Ders programından gelen saat: orada olduğu varsayılır, doğrulanmış değildir.
+  final bool programda;
+
+  /// Saati geçmiş ama ne yapıldığı yazılmamış.
+  final bool bekliyor;
+
+  DateTime get sonu => bit ?? bas!;
+}
+
+const _teneffusDk = 20;
+
+/// Ne yapıldığı yazılmamış program saatleri yalnız son günlerde görünür: eski günlerin programı bugünkünden
+/// farklı olabilir.
+const cizelgeProgramGunu = 7;
+
+final _genel = RegExp(r'^\s*(okul|ders|dersler|okul saatleri|)\s*$', caseSensitive: false);
+
+class _Ders {
+  _Ders(this.ad, this.dyk, this.bas, this.bit);
+  final String ad;
+  final bool dyk;
+  final int bas;
+  int bit;
+  final girdiler = <CizelgeGirdisi>[];
+  bool get genel => _genel.hasMatch(ad);
+}
+
+String _okulMetni(OkulKaydi o) => '${o.konu}${o.notAldi == null ? '' : o.notAldi! ? (o.notId == null ? ' (not aldı)' : ' (notu kayıtlı)') : ' (not almadı)'}';
+
+/// [gun] gününün satırları: önce saatliler, sonra saati bilinmeyenler. [okul], [notlar] ve [bosZaman] yalnız o
+/// günün kayıtları; [bloklar] ve [oturumlar] o güne değenlerdir. Başlamamış saat yazılmaz.
+List<CizelgeSatiri> gunCizelgesi({
+  required DateTime gun,
+  required DateTime simdi,
+  List<TakvimKalemi> takvim = const [],
+  List<OkulKaydi> okul = const [],
+  List<CalismaSaati> calismalar = const [],
+  List<BitenOturum> oturumlar = const [],
+  List<CizelgeKaydi> bloklar = const [],
+  List<GunlukNotu> notlar = const [],
+  List<BosZamanSatiri> bosZaman = const [],
+}) {
+  final bas0 = DateTime(gun.year, gun.month, gun.day), son0 = DateTime(gun.year, gun.month, gun.day + 1);
+  DateTime an(int dk) => DateTime(gun.year, gun.month, gun.day, dk ~/ 60, dk % 60);
+  final yakin = !bas0.isBefore(DateTime(simdi.year, simdi.month, simdi.day - cizelgeProgramGunu));
+
+  // Art arda gelen aynı ders tek satırdır.
+  final dersler = <_Ders>[];
+  for (final k in gununKalemleri(takvim, gun)) {
+    if (k.tur != TakvimTuru.ders || k.geceyiGecer || an(k.baslangicDk).isAfter(simdi)) continue;
+    final dyk = kursMu(k), ad = dyk ? kursDersi(k.baslik) : k.baslik.trim();
+    final son = dersler.lastOrNull;
+    if (son != null && son.dyk == dyk && normalizeTr(son.ad) == normalizeTr(ad) && k.baslangicDk - son.bit <= _teneffusDk) {
+      if (k.bitisDk > son.bit) son.bit = k.bitisDk;
+    } else {
+      dersler.add(_Ders(ad, dyk, k.baslangicDk, k.bitisDk));
+    }
+  }
+
+  final satirlar = <CizelgeSatiri>[], saatsiz = <CizelgeSatiri>[];
+  for (final o in okul) {
+    final girdi = CizelgeGirdisi(_okulMetni(o), kaynak: 'sen söyledin', okul: o);
+    final kok = dersKoku(o.ders);
+    bool uyar(_Ders d) => d.dyk == o.dyk && dersKoku(d.ad) == kok && (o.basDk == null || (o.basDk! < d.bit && (o.bitDk ?? o.basDk! + 1) > d.bas));
+    final yer = dersler.where(uyar).firstOrNull ?? (o.basDk != null ? null : dersler.where((d) => d.dyk == o.dyk && d.genel).firstOrNull);
+    if (yer != null) {
+      yer.girdiler.add(yer.genel ? CizelgeGirdisi('${o.ders}: ${girdi.metin}', kaynak: girdi.kaynak, okul: o) : girdi);
+      continue;
+    }
+    (o.basDk == null ? saatsiz : satirlar).add(CizelgeSatiri(
+      tur: CizelgeTuru.ders,
+      baslik: '${o.dyk ? 'DYK ' : ''}${o.ders}',
+      ders: o.ders,
+      dyk: o.dyk,
+      bas: o.basDk == null ? null : an(o.basDk!),
+      bit: o.bitDk == null ? null : an(o.bitDk!),
+      girdiler: [girdi],
+    ));
+  }
+  for (final b in bosZaman) {
+    if (b.etiketler.contains(bosDersEtiketi)) {
+      final ne = normalizeTr(b.ne);
+      final d = dersler.where((d) => !d.genel && ne.startsWith(normalizeTr('Boş ${d.ad} dersi'))).firstOrNull;
+      if (d != null) {
+        final i = b.ne.indexOf(':');
+        d.girdiler.add(CizelgeGirdisi('boş geçti${i < 0 ? '' : b.ne.substring(i)}', kaynak: 'sen söyledin', bos: b));
+        continue;
+      }
+    }
+    saatsiz.add(CizelgeSatiri(tur: CizelgeTuru.serbest, baslik: 'Boş zaman', girdiler: [
+      CizelgeGirdisi('${b.ne}${b.sure.isEmpty ? '' : ', ${b.sure}'}', kaynak: 'sen söyledin', bos: b),
+    ]));
+  }
+  for (final d in dersler) {
+    if (d.girdiler.isEmpty && !yakin) continue;
+    satirlar.add(CizelgeSatiri(
+      tur: CizelgeTuru.ders,
+      baslik: d.genel ? (d.dyk ? 'DYK' : 'Okul') : '${d.dyk ? 'DYK ' : ''}${d.ad}',
+      ders: d.genel ? '' : d.ad,
+      dyk: d.dyk,
+      bas: an(d.bas),
+      bit: an(d.bit),
+      girdiler: d.girdiler,
+      programda: true,
+      // Aynı ders günün başka saatinde yazılmışsa bu saat için ayrıca beklenmez.
+      bekliyor: d.girdiler.isEmpty && !an(d.bit).isAfter(simdi) && !dersler.any((x) => x.dyk == d.dyk && x.girdiler.isNotEmpty && dersKoku(x.ad) == dersKoku(d.ad)),
+    ));
+  }
+  for (final c in calismalar) {
+    final p = c.plan;
+    if (c.bas.isAfter(simdi) || (p == null && !yakin)) continue;
+    final m = [if (c.ne.isNotEmpty) c.ne, if (c.durum != PlanDurumu.planli) c.durum.ad, if ((p?.sonuc ?? '').isNotEmpty) p!.sonuc!].join(', ');
+    satirlar.add(CizelgeSatiri(
+      tur: c.takvimId == null ? CizelgeTuru.calisma : CizelgeTuru.etut,
+      baslik: c.baslik,
+      ders: p?.ders ?? '',
+      bas: c.bas,
+      bit: c.bit,
+      girdiler: [if (m.isNotEmpty) CizelgeGirdisi(m, kaynak: 'sen söyledin')],
+      calisma: c,
+      programda: true,
+      bekliyor: c.durum == PlanDurumu.planli && !c.bit.isAfter(simdi),
+    ));
+  }
+  for (final o in oturumlar) {
+    if (!o.bas.isBefore(son0) || !o.bit.isAfter(bas0)) continue;
+    satirlar.add(CizelgeSatiri(
+      tur: CizelgeTuru.calisma,
+      baslik: o.ders.isEmpty ? 'Oturum' : 'Oturum: ${o.ders}',
+      ders: o.ders,
+      bas: o.bas,
+      bit: o.bit,
+      girdiler: [CizelgeGirdisi(o.metin, kaynak: 'uygulama ölçtü')],
+      oturumId: o.id,
+    ));
+  }
+  for (final b in bloklar) {
+    // Kaynağından okunan kopyalar (`oturum:…`, `ekran:…`) burada yinelenmez.
+    if (b.id.contains(':') || !b.baslangic.isBefore(son0) || b.sonu.isBefore(bas0) || (b.bitis != null && !b.sonu.isAfter(bas0))) continue;
+    satirlar.add(CizelgeSatiri(
+      tur: b.tur,
+      baslik: '${b.tur.ad}${(b.ders ?? '').isEmpty ? '' : ': ${b.ders}'}',
+      ders: b.ders ?? '',
+      bas: b.baslangic,
+      bit: b.bitis,
+      girdiler: [CizelgeGirdisi(b.aciklama, kaynak: b.kaynak.ekranda, blok: b)],
+    ));
+  }
+  for (final n in notlar) {
+    saatsiz.add(CizelgeSatiri(
+      tur: CizelgeTuru.diger,
+      baslik: n.tur == GunlukTuru.gun ? 'Günün notu' : [if (n.ders != null) n.ders!, n.tur.ad, if (n.konu != null) n.konu!].join(' · '),
+      ders: n.ders ?? '',
+      girdiler: [CizelgeGirdisi(n.metin, kaynak: n.kaynak.ad, not: n)],
+    ));
+  }
+  final sirali = satirlar.indexed.toList()
+    ..sort((a, b) {
+      final z = a.$2.bas!.compareTo(b.$2.bas!);
+      return z != 0 ? z : a.$1.compareTo(b.$1);
+    });
+  return [for (final (_, s) in sirali) s, ...saatsiz];
+}
+
+// --- Koça giden metin ---
+
+String _iki(int n) => n.toString().padLeft(2, '0');
+String _saat(DateTime t) => '${_iki(t.hour)}:${_iki(t.minute)}';
+String _gunSaat(DateTime t, DateTime bugun) =>
+    t.year == bugun.year && t.month == bugun.month && t.day == bugun.day ? _saat(t) : '${gunKisaAdlari[t.weekday - 1]} ${_saat(t)}';
+
+const _guvenAdi = {1: 'zayıf', 2: 'orta', 3: 'güçlü'};
+
+/// Çalışma ile etüt aynı ailedir: etüt içindeki oturum çelişki değildir.
+CizelgeTuru _aile(CizelgeTuru t) => t == CizelgeTuru.etut ? CizelgeTuru.calisma : t;
+
+/// Aynı anda olamayacak iki satır. Telefon her şeyle çakışabilir (derste telefon kullanmak çelişki değil, bilgidir).
+bool _celisir(CizelgeSatiri a, CizelgeSatiri b) =>
+    _aile(a.tur) != _aile(b.tur) && a.tur != CizelgeTuru.telefon && b.tur != CizelgeTuru.telefon && a.bas!.isBefore(b.sonu) && b.bas!.isBefore(a.sonu);
+
+/// Dakika.
+const _uzunBosluk = 45;
+
+/// [bas]–[son] arasının çizelgesi: satırlar, çelişkiler ve 45 dakikadan uzun bilinmeyen aralıklar. Ne işlendiği
+/// yazılmamış art arda dersler tek satıra iner. [planAyrintisi] false: etütlerin içeriği başka bölümde gidiyordur.
+String cizelgeMetni(List<CizelgeSatiri> satirlar, {required DateTime bas, required DateTime son, bool planAyrintisi = true}) {
+  final saatli = [for (final s in satirlar) if (s.bas != null && s.sonu.isAfter(bas) && !s.bas!.isAfter(son)) s]..sort((a, b) => a.bas!.compareTo(b.bas!));
+  final saatsiz = [for (final s in satirlar) if (s.bas == null) s];
+  final out = <String>[];
+  String aralik(DateTime a, DateTime? b) => '${_gunSaat(a, son)}–${b == null ? '?' : _gunSaat(b, son)}';
+  // Yazılmamış dersler: (ilk başlangıç, son bitiş, adlar).
+  (DateTime, DateTime, List<String>)? bos;
+  void bosBitir() {
+    if (bos case final b?) out.add('- ${aralik(b.$1, b.$2)} programda: ${b.$3.join(', ')} (ne işlendiği yazılmadı)');
+    bos = null;
+  }
+
+  for (final s in saatli) {
+    final celisen = [for (final o in saatli) if (!identical(o, s) && _celisir(s, o)) o];
+    if (s.tur == CizelgeTuru.ders && s.programda && s.girdiler.isEmpty && celisen.isEmpty) {
+      if (bos != null && s.bas!.difference(bos!.$2).inMinutes > _uzunBosluk) bosBitir();
+      bos = bos == null ? (s.bas!, s.sonu, [s.baslik]) : (bos!.$1, s.sonu, [...bos!.$3, s.baslik]);
+      continue;
+    }
+    bosBitir();
+    final g = [
+      for (final x in s.girdiler)
+        if (s.calisma == null || planAyrintisi)
+          [
+            if (x.okul != null) '[${x.okul!.id}]' else if (x.blok != null) '[${x.blok!.id}]',
+            if (x.metin.isNotEmpty) x.metin,
+            if (x.blok != null) '(${x.blok!.kaynak.ad}, güven ${_guvenAdi[x.blok!.guven] ?? 'orta'})',
+          ].join(' '),
+    ].where((x) => x.isNotEmpty).join('; ');
+    out.add('- ${aralik(s.bas!, s.bit)} ${s.baslik}${g.isEmpty ? '' : ': $g'}'
+        '${s.programda && s.girdiler.isEmpty ? ' (programda)' : ''}'
+        '${celisen.isEmpty ? '' : ' · ÇELİŞKİ: ${celisen.map((o) => '${_saat(o.bas!)} ${o.baslik}').join(', ')}'}');
+  }
+  bosBitir();
+  for (final s in saatsiz) {
+    for (final x in s.girdiler) {
+      final o = x.okul;
+      if (o != null) out.add('- ${o.tarih.day == son.day && o.tarih.month == son.month ? '' : '${gunKisaAdlari[o.tarih.weekday - 1]} '}saati yok, ${s.baslik}: [${o.id}] ${x.metin}');
+    }
+  }
+
+  // Bilinmeyen aralıklar. Telefon kullanımı "ne yapıyordu" sorusunu cevaplamaz, boşluğu kapatmaz.
+  final bosluklar = <String>[];
+  var imlec = bas;
+  for (final s in saatli) {
+    if (s.tur == CizelgeTuru.telefon) continue;
+    if (s.bas!.difference(imlec).inMinutes > _uzunBosluk) bosluklar.add(aralik(imlec, s.bas));
+    if (s.sonu.isAfter(imlec)) imlec = s.sonu;
+  }
+  if (son.difference(imlec).inMinutes > _uzunBosluk) bosluklar.add(aralik(imlec, son));
+  return [...out, if (bosluklar.isNotEmpty) 'Bilinmeyen aralıklar (uydurma, uygun anda sor): ${bosluklar.join(', ')}'].join('\n');
+}

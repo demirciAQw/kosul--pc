@@ -165,7 +165,7 @@ class _KocDosyalarScreenState extends ConsumerState<KocDosyalarScreen> {
           child: Column(children: [
             satir('dosya-bildikleri', Icons.fact_check_outlined, 'Koçun bildikleri', 'Dosyalardan ve sohbetten çıkardıkları', () => context.push(AppRoutes.kocBilgi)),
             satir('dosya-hakkimda', Icons.person_outline_rounded, 'Hakkımda', 'Senin onayladıkların', () => context.push(AppRoutes.kocHakkimda)),
-            satir('dosya-takvim', Icons.event_note_outlined, 'Koçun takvimi', 'Gün gün, ders ders notları', () => context.push(AppRoutes.kocTakvimi)),
+            satir('dosya-takvim', Icons.event_note_outlined, 'Günlük çizelge', 'Gün gün ne yaptığın ve koçun notları', () => context.push(AppRoutes.kocTakvimi)),
             satir('dosya-hedef', Icons.flag_outlined, 'Hedefim', 'Bölüm ve hedef netler', () => context.push(AppRoutes.hedef)),
           ]),
         ),

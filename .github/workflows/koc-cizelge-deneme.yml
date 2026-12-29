@@ -1,11 +1,11 @@
-# Gecici: koc-kitap dalinda hizli denetim. Yayin oncesi silinir.
-name: Koc kitap denetimi
+# Gecici: koc-cizelge dalinda hizli denetim. Yayin oncesi silinir.
+name: Koc cizelge denetimi
 on:
   push:
-    branches: [koc-kitap]
+    branches: [koc-cizelge]
     paths-ignore: ['docs/**', '**.md']
 concurrency:
-  group: koc-kitap-${{ github.ref_name }}
+  group: koc-cizelge-${{ github.ref_name }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         run: |
           set -o pipefail
           case "${{ matrix.parca }}" in
-            duzen) timeout 240 flutter test --reporter expanded test/koc/kitap_okuma_test.dart test/pdf_sayfa_patch_test.dart 2>&1 | tail -200 ;;
+            duzen) timeout 240 flutter test --reporter expanded test/koc/gun_cizelgesi_test.dart test/koc/koc_cizelge_test.dart test/koc/koc_db_test.dart 2>&1 | tail -200 ;;
             cozumleme) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "^ *(error|warning) •|issues found" ;;
             koc*) p="${{ matrix.parca }}"; timeout 420 flutter test --timeout 60s --reporter failures-only --total-shards 3 --shard-index "${p#koc}" test/koc test/claude_api 2>&1 | tail -400 ;;
             kalan*) p="${{ matrix.parca }}"; timeout 420 flutter test --timeout 60s --reporter failures-only --total-shards 3 --shard-index "${p#kalan}" $(ls -d test/*/ test/*_test.dart | grep -v 'test/koc/\|test/olcum/\|test/claude_api/\|test/helpers/\|test/fixtures/') 2>&1 | tail -400 ;;

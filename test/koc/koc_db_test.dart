@@ -45,8 +45,8 @@ Future<void> _v33Dusur(AppDatabase d) async {
 }
 
 void main() {
-  test('şema sürümü 36 ve tek sabit', () async {
-    expect(AppDatabase.kSchemaVersion, 36);
+  test('şema sürümü 37 ve tek sabit', () async {
+    expect(AppDatabase.kSchemaVersion, 37);
     final d = await _open();
     expect(d.schemaVersion, AppDatabase.kSchemaVersion);
     expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);
@@ -357,14 +357,48 @@ void main() {
       expect({for (final r in await d.customSelect('SELECT DISTINCT tablo FROM degisiklikler').get()) r.read<String>('tablo')}, containsAll(['koc_tablolar', 'koc_gorevler', 'koc_tablo_satirlari', 'koc_anlasmalar']));
     });
 
-    test('v14 -> v36', () => migrate(14));
-    test('v22 -> v36', () => migrate(22));
-    test('v23 -> v36', () => migrate(23));
-    test('v24 -> v36', () => migrate(24));
-    test('v26 -> v36', () => migrate(26));
-    test('v27 -> v36', () => migrate(27));
-    test('v28 -> v36', () => migrate(28));
-    test('v29 -> v36', () => migrate(29));
+    for (final eski in [35, 36]) {
+      test('v$eski -> v37: okul kaydı aynen kalır, saati boş gelir ve deftere girer', () async {
+        final dir = await Directory.systemTemp.createTemp('koc_goc37');
+        addTearDown(() => dir.delete(recursive: true));
+        final file = File('${dir.path}/k.sqlite');
+        var d = AppDatabase(NativeDatabase(file));
+        await d.into(d.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(id: 'o', tarih: _t, ders: 'Fizik', konu: 'Optik', yer: const Value('dyk'), createdAt: _t, updatedAt: _t));
+        await d.into(d.kocCizelge).insert(KocCizelgeCompanion.insert(id: 'c', baslangic: 100, tur: 'calisma', createdAt: 1));
+        for (final n in ledgerTriggerNames('okulda_islenen')) {
+          await d.customStatement('DROP TRIGGER IF EXISTS "$n"');
+        }
+        for (final c in ['bas_dk', 'bit_dk']) {
+          await d.customStatement('ALTER TABLE okulda_islenen DROP COLUMN $c');
+        }
+        if (eski == 35) {
+          for (final t in ['kitap_parcalari', 'kitap_notlari']) {
+            await d.customStatement('DROP TABLE $t');
+          }
+        }
+        await d.customStatement('PRAGMA user_version = $eski');
+        await d.close();
+
+        d = AppDatabase(NativeDatabase(file));
+        addTearDown(d.close);
+        final o = await d.select(d.okuldaIslenen).getSingle();
+        expect((o.konu, o.yer, o.basDk, o.bitDk), ('Optik', 'dyk', null, null));
+        expect((await d.select(d.kocCizelge).getSingle()).tur, 'calisma');
+        expect(await _names(d, 'table'), containsAll(['kitap_parcalari', 'kitap_notlari']));
+        await d.customStatement('DELETE FROM degisiklikler');
+        await (d.update(d.okuldaIslenen)..where((x) => x.id.equals('o'))).write(const OkuldaIslenenCompanion(basDk: Value(540)));
+        expect((await d.customSelect("SELECT yeni FROM degisiklikler WHERE tablo = 'okulda_islenen'").getSingle()).read<String>('yeni'), contains('540'));
+      });
+    }
+
+    test('v14 -> v37', () => migrate(14));
+    test('v22 -> v37', () => migrate(22));
+    test('v23 -> v37', () => migrate(23));
+    test('v24 -> v37', () => migrate(24));
+    test('v26 -> v37', () => migrate(26));
+    test('v27 -> v37', () => migrate(27));
+    test('v28 -> v37', () => migrate(28));
+    test('v29 -> v37', () => migrate(29));
   });
 
   test('tetikleyici: senkron koç tablolarında var, yerel tablolarda yok', () async {

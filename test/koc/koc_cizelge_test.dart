@@ -14,6 +14,7 @@ import 'package:kocum/features/koc/data/koc_gizli_deposu.dart';
 import 'package:kocum/features/koc/data/koc_sohbet_deposu.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
 import 'package:kocum/features/koc/domain/koc_ara.dart';
+import 'package:kocum/features/koc/domain/gun_cizelgesi.dart';
 import 'package:kocum/features/koc/domain/koc_cizelge.dart';
 import 'package:kocum/features/koc/domain/koc_istek.dart';
 import 'package:kocum/features/library/data/library_data.dart';
@@ -66,21 +67,17 @@ void main() {
         CizelgeKaydi(id: 'c', baslangic: DateTime(2026, 12, 22, 14), bitis: DateTime(2026, 12, 22, 16), tur: CizelgeTuru.calisma, kaynak: CizelgeKaynagi.ogrenciDedi, ders: 'TYT Matematik', guven: 1),
         CizelgeKaydi(id: 't', baslangic: DateTime(2026, 12, 22, 14, 30), bitis: DateTime(2026, 12, 22, 15), tur: CizelgeTuru.telefon, kaynak: CizelgeKaynagi.ekran),
       ];
-      final s = cizelgeOzeti(k, simdi);
-      expect(s, contains('[d] 08:00–15:00 Okul dersi · takvim planı, güven güçlü · ÇELİŞKİ: c'));
-      expect(s, contains('[c] 14:00–16:00 Çalışma (TYT Matematik) · öğrenci söyledi, güven zayıf · ÇELİŞKİ: d'));
+      final bas = simdi.subtract(const Duration(hours: 24));
+      final s = cizelgeMetni(gunCizelgesi(gun: simdi, simdi: simdi, bloklar: k), bas: bas, son: simdi);
+      expect(s, contains('- 08:00–15:00 Okul dersi: [d] (takvim planı, güven güçlü) · ÇELİŞKİ: 14:00 Çalışma: TYT Matematik'));
+      expect(s, contains('- 14:00–16:00 Çalışma: TYT Matematik: [c] (öğrenci söyledi, güven zayıf) · ÇELİŞKİ: 08:00 Okul dersi'));
       // Telefon başka blokla çelişki sayılmaz.
-      expect(s, contains('[t] 14:30–15:00 Telefon · ekran süresi, güven orta\n'));
-      expect(s, contains('Bilinmeyen aralıklar (uydurma, uygun anda sor): Pzt 21:00–Pzt 23:30, 07:00–08:00, 16:00–şimdi'));
-      expect(cizelgeOzeti(const [], simdi), contains('hiç kayıt yok'));
+      expect(s, contains('- 14:30–15:00 Telefon: [t] (ekran süresi, güven orta)\n'));
+      expect(s, contains('Bilinmeyen aralıklar (uydurma, uygun anda sor): Pzt 21:00–Pzt 23:30, 07:00–08:00, 16:00–21:00'));
+      expect(cizelgeMetni(const [], bas: bas, son: simdi), 'Bilinmeyen aralıklar (uydurma, uygun anda sor): Pzt 21:00–21:00');
     });
 
-    test('okul ve takip özetleri', () {
-      final o = okulOzeti([
-        OkulKaydi(id: 'o1', tarih: DateTime(2026, 12, 22), ders: 'TYT Matematik', konu: 'Türev', notAldi: true),
-        OkulKaydi(id: 'o2', tarih: DateTime(2026, 11, 1), ders: 'AYT Fizik', konu: 'Eski'),
-      ], simdi);
-      expect(o, '- TYT Matematik: 22.12 Türev (not aldı, fotoğraf yok) [o1]');
+    test('takip özeti', () {
       final t = takipOzeti([
         KocTakip(id: 't2', soru: 'Sonra', sorulacak: DateTime(2026, 12, 23, 18)),
         KocTakip(id: 't1', soru: 'Matematik neden düştü?', sorulacak: DateTime(2026, 12, 22, 20), sayac: 1),
@@ -250,7 +247,10 @@ void main() {
       expect((k.first.tur, k.first.kaynak, k.first.guven, k.first.ders), (CizelgeTuru.calisma, CizelgeKaynagi.oturum, 3, 'TYT Matematik'));
       expect(k.last.aciklama, 'etütte 25 dk ön planda (YouTube 20 dk, WhatsApp 5 dk)');
       // Telefon bloğu boşluğu kapatmaz.
-      expect(cizelgeOzeti(k, simdi), contains('17:30–şimdi'));
+      expect(cizelgeMetni(gunCizelgesi(gun: simdi, simdi: simdi, bloklar: k), bas: simdi.subtract(const Duration(hours: 24)), son: simdi), 'Bilinmeyen aralıklar (uydurma, uygun anda sor): Pzt 21:00–21:00');
+      // Çizelge oturumu kendi kaydından okur; kopyası ikinci satır olmaz.
+      final gun = await y.cizelge.gun(simdi);
+      expect([for (final s in gun) (s.baslik, s.girdiler.single.metin, s.oturumId)], [('Oturum: TYT Matematik', '345 TYT Mat', 'o1')]);
     });
 
     test('gizli ders notu aramada çıkmaz, düzenlenemez', () async {

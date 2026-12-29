@@ -31,7 +31,7 @@ class BilgiDeposuScreen extends ConsumerWidget {
         okul: [
           // Gizli ders notunun varlığı dışa da yazılmaz.
           for (final o in await cizelge.okul(bas: bas))
-            o.notId != null && gizli.gizliMi('study_notes', o.notId!) ? OkulKaydi(id: o.id, tarih: o.tarih, ders: o.ders, konu: o.konu) : o,
+            o.notId != null && gizli.gizliMi('study_notes', o.notId!) ? o.notsuz() : o,
         ],
         cizelge: await cizelge.cizelge(bas, simdi),
       );

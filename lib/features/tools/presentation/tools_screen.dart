@@ -360,8 +360,8 @@ class _ToolsScreenState extends ConsumerState<ToolsScreen> {
                     tile(
                       Icons.event_note_outlined,
                       KocumColors.amber,
-                      'Koçun takvimi',
-                      'Koçun ders ders tuttuğu notlar ve eksik konuların',
+                      'Günlük çizelge',
+                      'Okul, DYK, etüt ve çalışmaların saat saat; koçun notları ve konuların',
                       () => context.push(AppRoutes.kocTakvimi),
                     ),
                     const Divider(indent: 72),

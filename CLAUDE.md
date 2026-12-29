@@ -16,7 +16,7 @@ soru düzeyi; `solved_questions`, şema 26); cihazda denenmedi, ayrıntı `docs/
   Domain saf Dart: test edilebilir, Flutter'a bağlı değil.
 - Ortak: `lib/core/` (database, media, export, text, notifications, di).
 - Önemli yerler:
-  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 36)
+  - `core/database/` tablolar ve göçler (`schemaVersion` şu an 37)
   - `solved_questions` (şema 26): tablette çözülen soru kaydı (bölüm I girdisi). GİZLİ KURAL: koç/MCP bu tabloyu
     okursa `questionId` gizli (`koc_gizli`) bir karta aitse satırın metni ve konusu çıkmaz. Şimdilik koç/MCP okumuyor.
   - `core/ledger/` değişiklik defteri: HLC, SQLite tetikleyicileri, uygulama/çakışma/geri alma
@@ -249,6 +249,16 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
 - **İki kez ödenmez:** paket kimliği istek gider gitmez yazılır. Yanıt beklerken kopan istek `gonderiliyor` kalır; Claude'un paket listesine bakılmadan
   yeniden gönderilmez. İlerleme ve notlar yedeğe girer (`kitap_parcalari`, `kitap_notlari`, YEREL).
 - Koç notlara `konu_durumu` ile ulaşır (sorulan konunun kitaptaki yeri, önkoşulu, `eksikTahminleri`); her isteğe girmez.
+
+## Günlük çizelge (v10.10, şema 37)
+
+- Araçlar > Günlük çizelge (`gunluk_cizelge.dart`, `KocTakvimiScreen`in ilk sekmesi): bir günün her şeyi saat sırasıyla tek yerde. Eskiden koçun gizli
+  çizelgesiydi; artık öğrenci görür, ekler, düzeltir, siler.
+- **GÖRÜNÜMDÜR, kopya tutulmaz** (`domain/gun_cizelgesi.dart`, `KocCizelgeDeposu.gun`): dersler takvimden + `okulda_islenen` (şema 37: `bas_dk`, `bit_dk`), etüt ve plan
+  `oturum_planlari`, oturumlar `study_sessions`, geri kalanı `koc_cizelge` blokları; saati bilinmeyenler ve `koc_gunluk` notları altta. `koc_cizelge`deki `oturum:` ve
+  `ekran:` kimlikli satırlar yalnız dışa aktarma içindir, burada süzülür. Yeni bir kayıt türü eklenirse buraya kaynak olarak bağlanır, ikinci kez yazdırılmaz.
+- Ne işlendiği yazılmamış program dersi yalnız son 7 günde görünür (`cizelgeProgramGunu`): eski günlerin programı bugünkünden farklı olabilir.
+- Koça `cizelgeMetni` gider: son 24 saat, etütlerin içeriği hariç (o "Çalışma saatleri"nde). Eski gün `gunluk_oku` (bas = bit) ile.
 
 ## Koçun görevleri, tabloları, telefon nöbeti (v10.7, şema 35)
 

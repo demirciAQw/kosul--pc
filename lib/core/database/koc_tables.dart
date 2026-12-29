@@ -12,7 +12,7 @@ library;
 const kocSyncTables = {'koc_sohbet', 'koc_hakkimda', 'koc_gizli', 'koc_kanallar', 'koc_bilgiler', 'koc_projeler', 'koc_gunluk', 'oturum_planlari', 'soru_ozetleri', 'alarmlar', 'uzun_gorevler', 'koc_gorevler', 'koc_tablolar', 'koc_tablo_satirlari', 'koc_anlasmalar'};
 
 /// `ekran_suresi` (şema 27): telefondan okunan kullanım ölçümü, cihaza özel.
-/// `koc_cizelge`, `koc_takipler` (şema 27): koçun gizli çalışma notları; öğrenciye gösterilmez,
+/// `koc_cizelge` (şema 27): günlük çizelgenin saatli blokları; `koc_takipler`: koçun gizli takip soruları;
 /// değişiklik defterine (ve "Claude'un değişiklikleri" ekranına) girmez.
 /// `koc_dosyalar` (şema 28): sohbet dosyalarının adı ve türü; dosyalar da cihazdadır.
 /// `kitap_parcalari`, `kitap_notlari` (şema 36): MEB kitaplarının okunması; parası bir kez ödenir, bu yüzden

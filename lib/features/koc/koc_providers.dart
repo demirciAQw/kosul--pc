@@ -51,6 +51,7 @@ import 'domain/koc_gunluk.dart';
 import 'domain/koc_kayit.dart';
 import 'domain/konu_durumu.dart';
 import 'domain/koc_bilgi.dart';
+import 'domain/gun_cizelgesi.dart';
 import 'domain/koc_cizelge.dart';
 import 'domain/koc_dosya.dart';
 import 'domain/koc_hedef.dart';
@@ -713,12 +714,16 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       ekranSuresi: ekran,
       saglik: await _saglikBaglami(simdi),
       // Etütteki telefon süresi "Ekran süresi" bölümünde zaten var.
-      cizelge: cizelgeOzeti([for (final k in await cizelgeDeposu.cizelge(simdi.subtract(const Duration(hours: 24)), simdi)) if (!k.id.startsWith('ekran:')) k], simdi),
-      okul: okulOzeti([
-        // Gizli ders notunun varlığı da koça söylenmez.
-        for (final o in await cizelgeDeposu.okul(bas: gun.subtract(const Duration(days: 1))))
-          o.notId != null && gizli.gizliMi('study_notes', o.notId!) ? OkulKaydi(id: o.id, tarih: o.tarih, ders: o.ders, konu: o.konu, dyk: o.dyk) : o,
-      ], simdi, gun: 1),
+      cizelge: cizelgeMetni(
+        [
+          ...await cizelgeDeposu.gun(DateTime(gun.year, gun.month, gun.day - 1), kocIcin: true),
+          // Gece yarısını geçen blok iki günde de görünür; burada bir kez yazılır.
+          for (final s in await cizelgeDeposu.gun(gun, kocIcin: true)) if (s.bas == null || !s.bas!.isBefore(gun)) s,
+        ],
+        bas: simdi.subtract(const Duration(hours: 24)),
+        son: simdi,
+        planAyrintisi: false,
+      ),
       takipler: takipOzeti(await cizelgeDeposu.acikTakipler(), simdi),
       ekrandaki: await _ekrandakiSoru(gizli),
       gorevler: gorevOzeti(await ref.read(kocSoruServisiProvider).gorevHalleriOku()),
