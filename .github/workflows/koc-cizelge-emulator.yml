@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: {name: cizelge-x64, path: apk, run-id: 52472974892, github-token: '${{ github.token }}'}
+        with: {name: cizelge-x64, path: apk, run-id: 52476397230, github-token: '${{ github.token }}'}
       - uses: actions/download-artifact@v4
         with:
           name: emulator-yeni

@@ -8,7 +8,7 @@
 3. derse işlenen yazılır, çalışma eklenir, düzeltilir, silinir
 4. sahte Claude: istekte çizelge var mı, koçun yazdığı çizelgede görünür mü
 """
-import atexit, json, os, subprocess, sys, time
+import atexit, json, os, re, subprocess, sys, time
 import dene as d
 from dene import P, adb, sh, sonuc, resim, bul, ekran, kur, ac
 
@@ -18,6 +18,18 @@ def dokun(desen, sure=15, kaydir=0):
     if bul(desen, sure, kaydir) and kaydir:
         time.sleep(1.5)
     return d.dokun(desen, 5 if kaydir else sure)
+
+
+def alana_yaz(n, metin):
+    """Ekrandaki n. yazı alanına dokunup yazar (Flutter alanlarında ipucu metni ağaçta görünmez)."""
+    sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml')
+    l = [tuple(map(int, m)) for m in re.findall(r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /sdcard/u.xml'))]
+    print('ALANLAR', l)
+    if l:
+        a, b, c, e = l[n]
+        sh(f'input tap {(a + c) // 2} {(b + e) // 2}')
+        time.sleep(1.5)
+    yaz(metin)
 
 
 def araclar():
@@ -142,10 +154,7 @@ def main(eski, yeni):
     sonuc('işlenen derse yazıldı', bul('Optik', 6) is not None and sql("SELECT konu||bas_dk FROM okulda_islenen WHERE ders='Fizik'") == 'Optik540')
     dokun('^Ekle$')
     time.sleep(1)
-    b = bul('^Ne yaptın', 5)
-    alanlar = [(t, p) for t, p in ekran() if t.startswith('Ne yaptın')]
-    sh(f'input tap {alanlar[-1][1][0]} {alanlar[-1][1][1]}')
-    yaz('Paragraf%s30%ssoru')
+    alana_yaz(-1, 'Paragraf%s30%ssoru')
     resim('ekle-formu')
     dokun('^Kaydet$')
     sonuc('dışarıdaki çalışma eklendi', bul('Paragraf 30 soru', 6) is not None)
@@ -158,18 +167,16 @@ def main(eski, yeni):
     open('/tmp/sahte_cevap', 'w').write('Güzel, yarın devam ederiz.\n<kayit>\n{"a":"cizelge_yaz","baslangic":"2026-12-22T16:45","bitis":"2026-12-22T17:00","tur":"yol","aciklama":"Servisle donus","kaynak":"ogrenci_dedi","guven":2}\n{"a":"cizelge_duzelt","id":"c1","aciklama":"Eski blok duzeldi"}\n</kayit>')
     kapat()
     ac()
-    dokun('^Koç')
-    time.sleep(3)
-    print('KOÇ EKRANI', [t[:50] for t, _ in ekran()][:30])
+    dokun('^Koç / Sekme')
+    time.sleep(4)
     resim('koc')
-    dokun('^Anladım$|^Tamam$|^Devam', 3)
-    dokun('^Şimdi değil$', 3)
-    alan = bul('Koça yaz|Mesaj|yaz…', 8)
-    if alan:
-        sh(f'input tap {alan[1][0]} {alan[1][1]}')
-    yaz('bugun%sne%syaptim')
-    dokun('Gönder', 8)
-    time.sleep(10)
+    print('KOÇ EKRANI', [t[:60] for t, _ in ekran()][:30])
+    if bul('^Anladım$|^Tamam$|^Başla$', 3):
+        dokun('^Anladım$|^Tamam$|^Başla$', 3)
+    alana_yaz(-1, 'bugun%sne%syaptim')
+    resim('koc-yazi')
+    dokun('^Gönder', 8)
+    time.sleep(12)
     resim('koc-cevap')
     istek = [json.loads(x)['govde'] for x in open('/tmp/sahte_api.log')] if os.path.exists('/tmp/sahte_api.log') else []
     hepsi = '\n'.join(json.dumps(x, ensure_ascii=False) for x in istek)
