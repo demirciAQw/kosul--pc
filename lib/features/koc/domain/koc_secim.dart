@@ -60,28 +60,34 @@ RegExp _kok(String l) => RegExp('(?:^|[^a-z0-9])(?:$l)');
 
 final _kurallar = <(RegExp, Set<KocRehberi>, Set<KocRaporu>)>[
   (
-    _kok('plan|program|ne yapa|napa|ne calis|nasil calis|hafta ?son|yetis|sirala|bos vak|vaktim|onceli|nereden basla|nerden basla|hangisi'),
+    _kok('plan|program|ne yapa|napa|ne calis|nasil calis|hafta ?son|yetis|sirala|bos vak|vaktim|onceli|nereden basla|nerden basla'),
     {KocRehberi.plan},
     {KocRaporu.yapilacaklar, KocRaporu.calisma, KocRaporu.konular, KocRaporu.olcumler, KocRaporu.takvim},
   ),
-  (_kok('calisa|calisiy|calisma|etut|oturum|basliyorum|basla'), {KocRehberi.plan}, {KocRaporu.calisma}),
-  (_kok('alarm|uyandir|hatirlat'), {KocRehberi.plan}, {KocRaporu.alarmlar}),
-  (_kok('hedef|proje|uzun vade|anlas|soz ver'), {KocRehberi.plan}, {KocRaporu.uzun, KocRaporu.anlasmalar}),
-  (_kok('kitap|yayin'), {KocRehberi.plan}, {KocRaporu.kitaplar}),
-  (_kok('ders program|hangi ders|dersler|takvim|dershane|kurs|dyk'), {KocRehberi.plan}, {KocRaporu.takvim}),
-  (_kok('soru|coz|cevab|sik |anlamad|anlat|yapamad|nasil bul|neden boyle|formul|bunu|bi de bu'), {KocRehberi.soru}, {}),
-  (_kok('yanlis|eksi[kg]|zayif|konu|net|deneme|ilerl|gelis|durumum|basari'), {}, {KocRaporu.konular, KocRaporu.olcumler}),
-  (_kok('odev|yapilacak|gorev|teslim|kald|bitir|bitti|bitmedi|yaptim|yapmadim'), {}, {KocRaporu.yapilacaklar}),
-  (_kok('dun |bugun ne|gunum|gecen|hafta|ne yaptim|gorusme|cizelge|unut'), {}, {KocRaporu.cizelge, KocRaporu.gunluk}),
+  (_kok('calisa[ycl]|calisiyor|calisma saat|calisma plan|etut|oturum'), {KocRehberi.plan}, {KocRaporu.calisma}),
+  (_kok('alarm|uyandir|hatirlat'), {KocRehberi.alarm}, {KocRaporu.alarmlar}),
+  (_kok('hedef|proje|uzun vade|anlas(?:ma|ti)|soz ver'), {KocRehberi.hedef}, {KocRaporu.uzun, KocRaporu.anlasmalar}),
+  (_kok('kitap(?! oku)|yayin'), {KocRehberi.takvim}, {KocRaporu.kitaplar}),
+  (_kok('hangi ders|dersler'), {}, {KocRaporu.takvim}),
+  (_kok('ders program|takvim|dershane|kurs|dyk'), {KocRehberi.takvim}, {KocRaporu.takvim}),
+  (_kok('(?:su|bu|o) soru|soruyu|soruda|sorunun|coz(?!unur)|cevab|sik |anlamad|yapamad|nasil bul|neden boyle|formul|bi de bu|yanlislar'), {KocRehberi.soru}, {}),
+  (_kok('eksi[kg]|zayif|net|deneme|ilerl|gelis|durumum|basari|hangi konu|[0-9]+ (?:yanlis|dogru)'), {}, {KocRaporu.konular, KocRaporu.olcumler}),
+  (_kok('odev|yapilacak|gorev|teslim'), {}, {KocRaporu.yapilacaklar}),
+  // Biten iş bir çalışma saatinin sonucu olabilir: `calisma_yaz` plan rehberindedir.
+  (_kok('bitir|bitti|bitmedi|yaptim|yapmadim|calistim|yarim kald'), {KocRehberi.plan}, {KocRaporu.yapilacaklar}),
+  (_kok('dun |bugun ne|gunum|gecen|gecti|ne yaptim|cizelge|unut'), {}, {KocRaporu.cizelge, KocRaporu.gunluk}),
   (_kok('telefon|ekran|instagram|insta|tiktok|youtube|reels|oyun'), {KocRehberi.uyku}, {KocRaporu.ekran}),
-  (_kok('uyku|uyu|yat|kalk|yorgun|uykusuz|stres|saatim|adim'), {KocRehberi.uyku}, {KocRaporu.uyku}),
+  (_kok('uyku|uyu(?!sma)|yat[ti]|kalk|yorgun|stres|saatim|adim'), {KocRehberi.uyku}, {KocRaporu.uyku}),
   (_kok('tablo|takip et|kaydet|cizelge|listele'), {KocRehberi.tablo}, {KocRaporu.tablolar, KocRaporu.cizelge}),
-  (_kok('dosya|pdf|belge|not al|notum|notlar|defter|sil'), {KocRehberi.dosya}, {KocRaporu.dosyalar}),
+  (_kok('dosya|pdf|belge|not al|notum|notlar|defter|sil(?!g)'), {KocRehberi.dosya}, {KocRaporu.dosyalar}),
   (_kok('oteki sohbet|obur sohbet|diger sohbet|baska sohbet|sen yazmis|bildirim'), {}, {KocRaporu.sohbetler}),
 ];
 
 /// Bir önceki turun rehberi bu süre daha sürer: "uyar" gibi kısa cevaplar neye cevap olduğunu söylemez.
 const rehberSurer = Duration(minutes: 30);
+
+/// Önceki öneriye verilen cevap ya da değişiklik ("uyar", "olmaz", "17 olsun"): kayıt o rehberle yazılır.
+final _surdurur = _kok('uyar|uygun|evet|olur|olmaz|olsun|tamam|tmm|ok |okey|peki|hayir|yok|yarin|bugun|sonra|once|erken|gec |saat|[0-9]{1,2}(?:[ :.][0-9]{2})?(?: |\$)|degis|kaydir|iptal|ekle|cikar');
 
 /// [mesaj] için gerekenler. [sonKoc]: koçun son sözü (soru sorduysa cevabın konusu odur). [onceki]: önceki
 /// turun rehberleri ([rehberSurer] içindeyse). [ekler]: bu mesajla gelen dosyaların yolları.
@@ -94,9 +100,9 @@ KocSecimi gerekenler(String mesaj, {String sonKoc = '', List<String> ekler = con
     rapor.addAll(r);
   }
   if (ekler.isNotEmpty) {
-    final gorsel = ekler.any((e) => RegExp(r'\.(jpe?g|png|webp|gif)$', caseSensitive: false).hasMatch(e));
-    rehber.addAll(gorsel ? {KocRehberi.soru} : {KocRehberi.dosya});
-    if (ekler.any((e) => !RegExp(r'\.(jpe?g|png|webp|gif)$', caseSensitive: false).hasMatch(e))) rehber.add(KocRehberi.dosya);
+    final resim = RegExp(r'\.(jpe?g|png|webp|gif)$', caseSensitive: false);
+    if (ekler.any(resim.hasMatch)) rehber.add(KocRehberi.soru);
+    if (!ekler.every(resim.hasMatch)) rehber.add(KocRehberi.dosya);
   }
   // Kısa cevap: konu koçun sorusundadır. Yalnız rehber (raporu koç zaten okumuştu).
   if (mesaj.trim().length <= 60) {
@@ -105,17 +111,32 @@ KocSecimi gerekenler(String mesaj, {String sonKoc = '', List<String> ekler = con
       for (final (k, h, _) in _kurallar) {
         if (k.hasMatch(s)) rehber.addAll(h);
       }
+      // Soru üzerine konuşuluyorsa öğrencinin cevabı karta yazılır.
+      if (onceki.contains(KocRehberi.soru)) rehber.add(KocRehberi.soru);
     }
-    rehber.addAll(onceki);
+    if (_surdurur.hasMatch(m)) rehber.addAll(onceki);
   }
   return (rehber: rehber, rapor: rapor);
 }
 
-/// Bir raporun tek satırlık başlığı: satır sayısı ve ilk satırı.
-String raporBasligi(KocRaporu r, String metin) {
-  final l = [for (final s in metin.split('\n')) if (s.trim().isNotEmpty) s.trim().replaceFirst(RegExp(r'^[-•]\s*'), '')];
-  final ilk = l.firstWhere((s) => !s.endsWith(':'), orElse: () => l.isEmpty ? '' : l.first);
-  return '- ${r.anahtar} (${l.length} satır): ${ilk.length > 90 ? '${ilk.substring(0, 90)}…' : ilk}';
+/// İlk satırı kendi başına bir şey söyleyen raporlar; öbürlerinin yalnız adı ve satır sayısı gider.
+const _ozlu = {KocRaporu.olcumler, KocRaporu.konular, KocRaporu.ekran, KocRaporu.uyku, KocRaporu.gunluk, KocRaporu.anlasmalar};
+
+/// Tam metni gitmeyen raporların kısa listesi.
+String raporBasliklari(Map<KocRaporu, String> raporlar, {Set<KocRaporu> haric = const {}}) {
+  final ozlu = <String>[], adlar = <String>[];
+  for (final r in KocRaporu.values) {
+    final m = raporlar[r] ?? '';
+    if (haric.contains(r) || m.isEmpty) continue;
+    final l = [for (final s in m.split('\n')) if (s.trim().isNotEmpty) s.trim().replaceFirst(RegExp(r'^[-•]\s*'), '')];
+    if (!_ozlu.contains(r)) {
+      adlar.add('${r.anahtar} (${l.length})');
+      continue;
+    }
+    final ilk = l.firstWhere((s) => !s.endsWith(':'), orElse: () => l.isEmpty ? '' : l.first);
+    ozlu.add('- ${r.anahtar} (${l.length}): ${ilk.length > 70 ? '${ilk.substring(0, 70)}…' : ilk}');
+  }
+  return [...ozlu, if (adlar.isNotEmpty) '- ${adlar.join(', ')}'].join('\n');
 }
 
 /// Önbelleğin ne kadar tutulacağı.

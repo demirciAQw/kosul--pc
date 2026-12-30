@@ -36,6 +36,14 @@ class YerelEkran extends YerelIstek {
   const YerelEkran();
 }
 
+/// "23 30 da yattım 6 45 te kalktım". Dakikalar gün başından.
+class YerelUyku extends YerelIstek {
+  const YerelUyku(this.yatti, this.kalkti);
+  final int yatti;
+  final int kalkti;
+  int get sureDk => (kalkti - yatti + 1440) % 1440;
+}
+
 class YerelSoz extends YerelIstek {
   const YerelSoz(this.cevap);
   final String cevap;
@@ -49,6 +57,21 @@ final _calisma = RegExp(r'^bugun (?:kac saat|ne kadar|kac dakika) calistim$');
 final _ekran = RegExp(r'^bugun (?:(?:kac saat|ne kadar) telefon(?:da|a) (?:kaldim|baktim|gecirdim)|telefonda (?:kac saat|ne kadar)(?: vakit)? (?:kaldim|gecirdim)|ekran surem (?:ne|kac|ne kadar))$');
 final _tesekkur = RegExp(r'^(?:tamam |tmm |ok |cok )?(?:tesekkurler|tesekkur ederim|tesekkur|sagol|sag ol|saol|eyvallah|tsk|tsklr)$');
 final _tamam = RegExp(r'^(?:tamam|tmm|ok|okey|peki|olur|tamamdir)$');
+
+const _saatKalibi = r'(\d{1,2})(?:[ :.](\d{2}))?(?: ?(?:da|de|ta|te))?';
+final _uyku = RegExp('^(gunaydin )?(?:dun (?:gece |aksam )?|gece )?(?:saat )?$_saatKalibi (?:yattim|uyudum) (?:ve )?(?:sabah )?(?:saat )?$_saatKalibi (?:kalktim|uyandim)\$');
+
+/// Akşam 8 ile gece 4 arası yatış ve 5 ile 14 saat arası uyku; gerisini koç konuşur.
+YerelUyku? _uykuCoz(RegExpMatch u) {
+  int? dk(String? s, String? d) => int.parse(s!) > 23 || int.parse(d ?? '0') > 59 ? null : int.parse(s) * 60 + int.parse(d ?? '0');
+  var y = dk(u[2], u[3]);
+  final k = dk(u[4], u[5]);
+  if (y == null || k == null || k < 4 * 60 || k > 14 * 60) return null;
+  if (y >= 8 * 60 && y < 13 * 60) y = (y + 720) % 1440;
+  if (y > 4 * 60 && y < 20 * 60) return null;
+  final r = YerelUyku(y, k);
+  return r.sureDk < 5 * 60 || r.sureDk > 14 * 60 ? null : r;
+}
 
 /// Mesajı telefon cevaplayabiliyorsa ne istendiği; değilse null. [sonKoc]: koçun son sözü.
 YerelIstek? yerelIstek(String mesaj, DateTime simdi, {String sonKoc = ''}) {
@@ -64,6 +87,7 @@ YerelIstek? yerelIstek(String mesaj, DateTime simdi, {String sonKoc = ''}) {
     final fark = ad == 'bugun' ? 0 : ad == 'yarin' ? 1 : (_gunler[ad]! - simdi.weekday + 7) % 7;
     return YerelDersler(DateTime(gun.year, gun.month, gun.day + fark));
   }
+  if (_uyku.firstMatch(m) case final u?) return _uykuCoz(u);
   if (_odevler.hasMatch(m)) return const YerelOdevler();
   if (_calisma.hasMatch(m)) return const YerelCalisma();
   if (_ekran.hasMatch(m)) return const YerelEkran();
@@ -126,6 +150,15 @@ String odevlerCevabi(Iterable<Yapilacak> hepsi, DateTime simdi) {
         final k => ' ($k gün var)',
       };
   return ['${l.length} iş açık:', for (final y in l.take(8)) '- ${y.baslik}${son(y)}', if (l.length > 8) '${l.length - 8} iş daha Bugün sayfasında.'].join('\n');
+}
+
+/// "06:45".
+String dkSaat(int dk) => '${(dk ~/ 60).toString().padLeft(2, '0')}:${(dk % 60).toString().padLeft(2, '0')}';
+
+String uykuCevabi(YerelUyku u, Iterable<Yapilacak> hepsi, DateTime simdi) {
+  final l = [for (final y in yapilacakSirala(hepsi, simdi)) if (y.acik && y.basladi(simdi) && !y.isaretli(simdi)) if (y.kalanGun(simdi) case final k? when k <= 1) y];
+  return '${simdi.hour < 12 ? 'Günaydın, ' : ''}${u.sureDk ~/ 60} saat${u.sureDk % 60 == 0 ? '' : ' ${u.sureDk % 60} dakika'} uyumuşsun (${dkSaat(u.yatti)}–${dkSaat(u.kalkti)}).'
+      '${l.isEmpty ? '' : ' Yakın iş: ${l.take(2).map((y) => '${y.baslik} (${switch (y.kalanGun(simdi)!) { 0 => 'bugün', 1 => 'yarın', _ => 'teslimi geçti' }})').join(', ')}.'}';
 }
 
 String calismaCevabi(Iterable<(DateTime, DateTime)> oturumlar, DateTime simdi) {

@@ -909,6 +909,18 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
           cevap = 'Bugün telefonda ${ekranSureMetni(o.toplamDk)} geçirdin'
               '${o.uygulamalar.isEmpty ? '' : ': ${o.uygulamalar.take(3).map((u) => '${u.ad} ${ekranSureMetni(u.dk)}').join(', ')}'}.';
         }
+      case YerelUyku():
+        final id = ref.read(idGeneratorProvider).next();
+        final c = await ref.read(kocAracYurutucuProvider).calistir(
+              'uyku_stres_yaz',
+              {'gun': gunMetni(simdi), 'uyku': dkSaat(istek.sureDk), 'yatti': dkSaat(istek.yatti), 'kalkti': dkSaat(istek.kalkti)},
+              oturum: kocIslemOturumu(id),
+              mesajId: mesaj.id,
+              kanal: k,
+            );
+        if (c.hata) return false;
+        await _islemYaz(id, k, [?c.ozet]);
+        cevap = uykuCevabi(istek, await ref.read(yapilacakDeposuProvider).hepsi(), simdi);
       case YerelAlarm():
         final id = ref.read(idGeneratorProvider).next();
         final z = istek.zaman;
@@ -1345,7 +1357,10 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
             if (ad == 'rapor') return _raporOku(girdi['ad'], kanal);
             final tanim = kocOkumaTanimi(ad) ?? kocKayitTanimi(ad);
             if (tanim == null) return KocAracCevabi('"$ad" okunamaz. Kurallardaki "Reading" listesinden seç.', hata: true);
-            if (aracGirdiHatasi(tanim.inputSchema, girdi) case final sorun?) return KocAracCevabi('Geçersiz girdi: $sorun. Düzeltip tekrar dene.', hata: true);
+            if (aracGirdiHatasi(tanim.inputSchema, girdi) case final sorun?) {
+              final bicim = okumaSozdizimiSec({ad});
+              return KocAracCevabi('Geçersiz girdi: $sorun. Düzeltip tekrar dene.${bicim.isEmpty ? '' : '\nBiçimi: ${bicim.replaceFirst('- ', '')}'}', hata: true);
+            }
           }
           if (ad == kocWebAraci.name) return _webAra(girdi);
           if (genel && ad != 'dosya_ac') return const KocAracCevabi('Bu sohbette kayıt yok; bunu Ana kanal\'da koç yapar.', hata: true);
@@ -1593,8 +1608,9 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     // sürer (cevap yazılmışsa sürdürülmez).
     final duzeltmeydi = b.devam.duzeltme != null; // saklanan tur düzeltme isteğinden sürdü
     var sorunlar = await _kayitlariIsle(b, duzeltmeydi ? b.devam.metinler.skip(b.devam.duzeltme!).join('\n\n') : yanit.metin, duzeltme: duzeltmeydi);
-    // Koç yazdığını denetler: bir kayıt olmadıysa aynı turda BİR kez düzeltir. Sorun yoksa istek gitmez.
-    if (sorunlar.isNotEmpty && !await _sinirDolu() && b.devam.duzelt(kayitSorunuMetni(sorunlar))) {
+    // Koç yazdığını denetler: öğrencinin göreceği bir kayıt olmadıysa aynı turda BİR kez düzeltir. Sessiz
+    // kayıtlarınki sonraki mesajla gider; ayrı istek harcanmaz.
+    if (sorunlar.any(_hemenDuzelt) && !await _sinirDolu() && b.devam.duzelt(kayitSorunuMetni(sorunlar))) {
       final ilk = yanit;
       state = state.copyWith(adim: () => 'Düzeltiyor…');
       await _sakla(b);
@@ -1641,6 +1657,9 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     unawaited(_bakim(b, govde));
   }
 
+  /// Hata satırı '- ad: neden' biçimindedir.
+  static bool _hemenDuzelt(String hata) => !sessizKayitMi(hata.substring(2).split(':').first);
+
   /// Yanıtın `<kayit>` bölümünü telefonda çalıştırır: Claude'a istek gitmez. Biten kayıt saklanan tura
   /// işlenir; yeniden başlarsa ikinci kez yazılmaz. Çalışmayanı koç bir sonraki mesajda görür.
   /// [yarimda]: öğrenci durdurdu; yalnız tamamlanmış kayıtlar işlenir, sondaki yarım satır hata sayılmaz.
@@ -1661,7 +1680,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
         continue;
       }
       final tanim = kocKayitTanimi(k.ad);
-      final sorun = k.sorun ?? (k.ad.isEmpty ? '"a" alanı yok' : tanim == null ? 'böyle bir kayıt yok' : aracGirdiHatasi(tanim.inputSchema, k.girdi));
+      final girdi = sessizToparla(k.ad, k.girdi);
+      final sorun = k.sorun ?? (k.ad.isEmpty ? '"a" alanı yok' : tanim == null ? 'böyle bir kayıt yok' : aracGirdiHatasi(tanim.inputSchema, girdi));
       if (sorun == null && b.devam.webSorusu > 0 && !webSerbestKayitlar.contains(k.ad)) {
         onay.add(k);
         b.devam.aracSonuclari[no] = {'tamam': true, 'onay': true};
@@ -1672,7 +1692,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       try {
         c = sorun != null
             ? KocAracCevabi(sorun, hata: true)
-            : await b.yurutucu.calistir(k.ad, k.girdi, oturum: kocIslemOturumu(b.islemId), mesajId: b.mesajId, kanal: b.kanal);
+            : await b.yurutucu.calistir(k.ad, girdi, oturum: kocIslemOturumu(b.islemId), mesajId: b.mesajId, kanal: b.kanal);
       } catch (_) {
         c = const KocAracCevabi('beklenmeyen hata', hata: true);
       }

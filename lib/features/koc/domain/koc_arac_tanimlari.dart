@@ -3,7 +3,7 @@
 ///
 /// İki tür vardır:
 /// - [kocOkumaAraclari]: sonucu gereken okumalar (cevabı ikinci istekle döner). Claude'a tek araç gider
-///   ([kocOkuAraci]); okunabileceklerin kısa listesi kurallardadır ([okumaSozdizimi]): on iki ayrı şema
+///   ([kocOkuAraci]); okunabileceklerin kısa listesi kurallardadır ([okumaSozdizimiSec]): on iki ayrı şema
 ///   her istekte üç kat token tutuyordu.
 /// - [kocKayitTanimlari]: yazmalar. Şemaları İSTEĞE GİRMEZ; koç bunları yanıtının sonundaki `<kayit>`
 ///   bölümüne yazar ([kayitSozdizimi]), telefon şemaya göre denetleyip çalıştırır. Kayıt için ikinci
@@ -153,15 +153,27 @@ List<ClaudeToolDef> kocAraclarListesi() => [kocOkuAraci];
 
 ClaudeToolDef? kocOkumaTanimi(String ad) => [...kocOkumaAraclari, kocWebAraci].where((t) => t.name == ad).firstOrNull;
 
-/// Okunabileceklerin kısa sözdizimi: sistem istemine girer, şemadan üretilir.
-String okumaSozdizimi({required bool web}) => [for (final t in [...kocOkumaAraclari, if (web) kocWebAraci]) '- ${t.name} ${_alanlar(t.inputSchema)}: ${t.description}'].join('\n');
+/// Kurallarda her istekte duran okumaların kısa açıklaması; uzunu araç tanımındadır.
+const _kisaOkuma = {
+  'veri_ara': "words in the student's notes, wrong questions, old chats. Search before claiming to remember",
+  'sohbet_oku': 'a chat with times',
+  'gunluk_oku': 'past days: taught, done, not done; bas = bit gives that day hour by hour',
+  'konu_durumu': 'one topic from all records, and with konu what the MEB textbooks say about it',
+  'bilgi_ara': 'facts not shown in the context; empty query = all',
+  'kayit_oku': 'mock exams with nets, finished tasks, tests solved per book',
+};
+
+/// Adı verilen okumaların sözdizimi, şemadan üretilir.
+String okumaSozdizimiSec(Set<String> adlar, {bool kisa = false}) => [
+      for (final t in [...kocOkumaAraclari, kocWebAraci])
+        if (adlar.contains(t.name)) '- ${t.name} ${_alanlar(t.inputSchema)}: ${(kisa ? _kisaOkuma[t.name] : null) ?? t.description}',
+    ].join('\n');
 
 /// `<kayit>` ile yazılanlar.
 final List<ClaudeToolDef> kocKayitTanimlari = [
   ClaudeToolDef(
     name: 'yapilacak_ekle',
-    description: 'task or homework the student mentions; dates only if said. baslangic = first day, son_tarih = due day, her_gun = repeat daily until due. '
-        'Reminders follow the dates by themselves; hatirlat only for an exact time',
+    description: 'task or homework they mention; dates only if said. her_gun = daily until due. Reminders come by themselves; hatirlat only for an exact time',
     inputSchema: _obj({
       'baslik': _str,
       'tur': _e(['odev', 'gorev', 'eksik_bilgi']),
@@ -348,7 +360,7 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   // --- Sessiz kayıtlar ---
   ClaudeToolDef(
     name: 'gunluk_yaz',
-    description: 'SILENT. your calendar: per day and lesson what was done, not done, hard, fixed; tur gun = how the day went. One short line',
+    description: 'SILENT. your calendar, one short line; tur gun = how the day went',
     inputSchema: _obj({
       'gun': _gun,
       'ders': _str,
@@ -360,8 +372,8 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   ),
   ClaudeToolDef(
     name: 'okulda_islenen_yaz',
-    description: 'SILENT. topic taught in a school lesson (dyk true: in DYK or a course); with id it corrects that entry',
-    inputSchema: _obj({'tarih': _gun, 'ders': _str, 'konu': _str, 'dyk': _bool, 'saat': _s('HH:MM-HH:MM, only if not in the timetable'), 'not_aldi': _bool, 'id': _str}),
+    description: 'SILENT. topic taught at school (dyk: in DYK or a course); id corrects that entry',
+    inputSchema: _obj({'tarih': _gun, 'ders': _str, 'konu': _str, 'dyk': _bool, 'saat': _s('HH:MM-HH:MM'), 'not_aldi': _bool, 'id': _str}),
   ),
   ClaudeToolDef(
     name: 'cizelge_yaz',
@@ -383,7 +395,7 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   ),
   ClaudeToolDef(
     name: 'takip_ekle',
-    description: 'SILENT. a question to ask later; it is shown and notified then. Not during lessons, study, meals or sleep',
+    description: 'SILENT. a question to ask later, not during lessons, study, meals or sleep',
     inputSchema: _obj({'soru': _str, 'sorulacak': _an, 'neden': _str}, ['soru', 'sorulacak']),
   ),
   ClaudeToolDef(
@@ -393,8 +405,8 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   ),
   ClaudeToolDef(
     name: 'bilgi_yaz',
-    description: 'SILENT. lasting facts as konu + alan + deger ("Fizik öğretmeni", "sınav tipi", "klasik"); reuse existing konu and alan names, several values in one deger. '
-        'With dosya and dosya_ozeti the file counts as processed. Not for weekly hours, tasks, day events, school topics, health, others\' private life, passwords or ID numbers',
+    description: 'SILENT. lasting facts ("Fizik öğretmeni", "sınav tipi", "klasik"); reuse existing konu and alan names. dosya + dosya_ozeti mark a file as processed. '
+        'Never tasks, day events, school topics, health, others\' private life, passwords or ID numbers',
     inputSchema: _obj({
       'bilgiler': _l(
           _obj({
@@ -403,7 +415,7 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
             'alan': _str,
             'deger': _s('max $bilgiEnUzunDeger chars'),
             'kaynak': _e([for (final k in BilgiKaynagi.values) k.anahtar]),
-            'eskisini_gecersiz_say': _b('true only if they said it changed or was wrong'),
+            'eskisini_gecersiz_say': _b('only if they said it changed'),
             'gecerli_son': _gun,
           }, ['tur', 'konu', 'alan', 'deger', 'kaynak']),
           max: 60),
@@ -413,7 +425,7 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
   ),
   ClaudeToolDef(
     name: 'bilgi_isaretle',
-    description: 'SILENT. mark the value that turned out outdated or wrong',
+    description: 'SILENT.',
     inputSchema: _obj({'konu': _str, 'alan': _str, 'deger': _str, 'durum': _e([for (final d in BilgiDurumu.values) d.anahtar])}, ['konu', 'alan', 'deger', 'durum']),
   ),
   ClaudeToolDef(
@@ -499,6 +511,9 @@ ClaudeToolDef? kocKayitTanimi(String ad) {
   }
   return null;
 }
+
+/// Öğrenciye söylenmeyen kayıt mı.
+bool sessizKayitMi(String ad) => kocKayitTanimi(ad)?.description.startsWith('SILENT') ?? false;
 
 String _tip(Map<String, Object?> s) {
   final d = s['description'];

@@ -58,11 +58,8 @@ String kocSuAn({
     _bolumler([
       for (final r in tam) (r.baslik, raporlar[r]),
       (
-        'Raporlar (başlıkları; tamamı: oku rapor)',
-        [
-          for (final r in KocRaporu.values)
-            if (!tam.contains(r) && (raporlar[r] ?? '').isNotEmpty) raporBasligi(r, raporlar[r]!),
-        ].join('\n')
+        'Raporlar (satır sayısı; tamamı: oku rapor)',
+        raporBasliklari(raporlar, haric: tam.toSet())
       ),
       ('Ekranda (öğrencinin baktığı soru)', ekrandaki),
       ('Yakın işler', tam.contains(KocRaporu.yapilacaklar) ? null : yakinIsler),

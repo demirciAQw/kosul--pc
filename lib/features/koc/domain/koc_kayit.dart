@@ -7,6 +7,9 @@ library;
 
 import 'dart:convert';
 
+import 'koc_bilgi.dart';
+import 'koc_gunluk.dart';
+
 class KocKayit {
   const KocKayit(this.ad, this.girdi, {this.sorun});
 
@@ -27,6 +30,26 @@ final _yarimEtiket = RegExp(r'<(k(a(y(i(t)?)?)?)?|h(a(k(k(i(m(d(a)?)?)?)?)?)?)?|
 /// Yazılamayan kayıtlar için koça aynı turda dönen not (bir kez).
 String kayitSorunuMetni(List<String> sorunlar) => 'Son yanıtındaki şu kayıtlar olmadı ya da beklediğin gibi olmadı, öbürleri yazıldı:\n${sorunlar.join('\n')}\n'
     'Düzeltebildiğini yalnız <kayit> bölümüyle yeniden yaz. Öğrenciye söylediğin bir şey artık doğru değilse tek kısa cümleyle düzelt; değilse yazı yazma.';
+
+/// Sessiz bir kaydın (öğrenciye söylenmeyen) yanlış seçeneğini en yakın genel seçeneğe çevirir: bu
+/// yüzden ne kayıt kaybolur ne de düzeltme için yeni istek gider.
+Map<String, Object?> sessizToparla(String ad, Map<String, Object?> girdi) {
+  Map<String, Object?> sec(Map<String, Object?> g, String alan, Set<String> olan, String yoksa) =>
+      g[alan] == null || olan.contains(g[alan]) ? g : {...g, alan: yoksa};
+  switch (ad) {
+    case 'gunluk_yaz':
+      return sec(sec(girdi, 'tur', {for (final t in GunlukTuru.values) t.anahtar}, GunlukTuru.not.anahtar), 'kaynak', {for (final k in GunlukKaynagi.values) k.anahtar}, GunlukKaynagi.cikarim.anahtar);
+    case 'bilgi_yaz' when girdi['bilgiler'] is List:
+      return {
+        ...girdi,
+        'bilgiler': [
+          for (final b in girdi['bilgiler']! as List)
+            if (b is Map) sec(sec(b.cast<String, Object?>(), 'tur', BilgiTuru.yazilabilir.toSet(), 'diger'), 'kaynak', {for (final k in BilgiKaynagi.values) k.anahtar}, BilgiKaynagi.cikarim.anahtar) else b,
+        ],
+      };
+  }
+  return girdi;
+}
 
 String kayitsizMetin(String yanit) => yanit.replaceAll(_bolum, '').replaceFirst(_yarimEtiket, '');
 

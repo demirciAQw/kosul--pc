@@ -14,6 +14,7 @@ import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
+import 'package:kocum/features/koc/domain/koc_arac_tanimlari.dart';
 import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_rehber.dart';
 import 'package:kocum/features/koc/domain/koc_secim.dart';
@@ -64,7 +65,10 @@ String _aracSonucu(Map<String, dynamic> j) => jsonEncode(mesajlari(j).last['cont
 void main() {
   group('seçim', () {
     test('günlük söz kısa gider; plan, soru, uyku ve telefon kendi rehber ve raporlarını getirir', () {
-      expect(gerekenler('biraz sıkıldım ya'), (rehber: <KocRehberi>{}, rapor: <KocRaporu>{}));
+      for (final m in ['biraz sıkıldım ya', 'geçmedik daha. cumaya 40 soru verdi hoca', 'tamam kimyaya başlıyorum', 'matematikte türev uygulamaları devam etti']) {
+        final g = gerekenler(m);
+        expect((g.rehber, g.rapor), (isEmpty, isEmpty), reason: m);
+      }
       final plan = gerekenler('haftasonu için plan yapar mısın');
       expect(plan.rehber, contains(KocRehberi.plan));
       expect(plan.rapor, containsAll({KocRaporu.yapilacaklar, KocRaporu.calisma, KocRaporu.konular, KocRaporu.olcumler, KocRaporu.takvim}));
@@ -74,19 +78,43 @@ void main() {
       expect(gerekenler('23 30 da yattım').rehber, {KocRehberi.uyku});
       expect(gerekenler('bugün çok telefona baktım').rapor, contains(KocRaporu.ekran));
       expect(gerekenler('kimyada hâlâ zayıfım').rapor, containsAll({KocRaporu.konular, KocRaporu.olcumler}));
-      expect(gerekenler('22 10 a alarm kurar mısın kitap okuycam').rehber, contains(KocRehberi.plan));
+      expect(gerekenler('22 10 a alarm kurar mısın kitap okuycam').rehber, {KocRehberi.alarm});
+      expect(gerekenler('kimya bitti 26 doğru 4 yanlış').rehber, {KocRehberi.plan}, reason: 'çalışma saatinin sonucu');
     });
 
     test('kısa cevap koçun sorusundan ve önceki turdan anlaşılır', () {
       expect(gerekenler('uyar', sonKoc: 'Pazar 14:00 fizik. Bu plan uyar mı?').rehber, contains(KocRehberi.plan));
       expect(gerekenler('uyar', onceki: const {KocRehberi.plan}).rehber, {KocRehberi.plan});
+      expect(gerekenler('17 30 olsun', onceki: const {KocRehberi.plan}).rehber, {KocRehberi.plan});
+      expect(gerekenler('şinasi ziya paşa', onceki: const {KocRehberi.plan}).rehber, isEmpty);
+      expect(gerekenler('üssü almamışım', sonKoc: 'Nerede takıldın?', onceki: const {KocRehberi.soru}).rehber, contains(KocRehberi.soru));
       expect(gerekenler('uyar').rehber, isEmpty);
       expect(gerekenler('uzun uzun başka bir şey anlatıyorum ki altmış harfi geçsin artık', onceki: const {KocRehberi.soru}).rehber, isNot(contains(KocRehberi.uyku)));
     });
 
-    test('rapor başlığı: satır sayısı ve ilk satır; uzun satır kesilir', () {
-      expect(raporBasligi(KocRaporu.ekran, 'Gün toplamı ve uygulamalar:\n- 22.12: 2 sa\n- 21.12: 3 sa'), '- ekran (3 satır): 22.12: 2 sa');
-      expect(raporBasligi(KocRaporu.konular, 'x' * 200).length, lessThan(130));
+    test('rapor başlıkları: söz söyleyenin ilk satırı, öbürlerinin adı ve satır sayısı', () {
+      final m = raporBasliklari({
+        KocRaporu.ekran: 'Gün toplamı ve uygulamalar:\n- 22.12: 2 sa\n- 21.12: 3 sa',
+        KocRaporu.konular: 'x' * 200,
+        KocRaporu.takvim: '- a\n- b',
+        KocRaporu.kitaplar: '- k',
+        KocRaporu.uyku: 'gizlenen',
+        KocRaporu.alarmlar: '',
+      }, haric: {KocRaporu.uyku});
+      expect(m, '- konular (1): ${'x' * 70}…\n- ekran (3): 22.12: 2 sa\n- takvim (2), kitaplar (1)');
+    });
+
+    test('her kaydın ve okumanın biçimi ya çekirdekte ya bir rehberde', () {
+      for (final t in kocKayitTanimlari) {
+        expect('${t.name} {'.allMatches(kocButunKurallar).length, 1, reason: t.name);
+      }
+      for (final t in kocOkumaAraclari) {
+        expect('${t.name} {'.allMatches(kocButunKurallar).length, 1, reason: t.name);
+        expect(kocTeknikKurallar, contains(t.name));
+      }
+      for (final r in KocRehberi.values) {
+        expect(kocTeknikKurallar, contains('- ${r.anahtar} (${r.ne})'));
+      }
     });
 
     test('önbellek: vedadan sonra yazılmaz', () {
@@ -121,6 +149,18 @@ void main() {
       for (final m in ['uyar. yarın hangi dersler var', 'yarın hangi derse çalışayım', 'ödevimi yapamadım', 'bugün ne kadar az çalıştım', 'matematik ödevi var']) {
         expect(i(m), isNull, reason: m);
       }
+    });
+
+    test('uyku: iki saat açıksa yazılır; az uyku ya da başka söz koça gider', () {
+      (String, String, int)? u(String m) => switch (i(m)) { final YerelUyku x => (dkSaat(x.yatti), dkSaat(x.kalkti), x.sureDk), _ => null };
+      expect(u('günaydın 23 30 da yattım 6 45 te kalktım'), ('23:30', '06:45', 435));
+      expect(u('11 de yattım 7 de kalktım'), ('23:00', '07:00', 480));
+      expect(u('gece 12:15 te yattım, 7 de uyandım'), ('00:15', '07:00', 405));
+      for (final m in ['3 te yattım 6 45 te kalktım', '23 te yattım', '23 te yattım 7 de kalktım ama uyuyamadım', '15 te yattım 7 de kalktım', '25 te yattım 7 de kalktım']) {
+        expect(i(m), isNull, reason: m);
+      }
+      final y = YerelUyku(23 * 60 + 30, 6 * 60 + 45);
+      expect(uykuCevabi(y, const [], DateTime(2026, 12, 23, 7)), 'Günaydın, 7 saat 15 dakika uyumuşsun (23:30–06:45).');
     });
 
     test('teşekkür ve tamam: koç soru sorduysa koça gider', () {
@@ -173,7 +213,7 @@ void main() {
     test('günlük mesajda yalnız başlık ve yakın iş gider; planda tamamı ve rehber', () async {
       await yaz('biraz sıkıldım ya');
       final kisa = baglami(tr.istekler.last);
-      expect(kisa, allOf(contains('## Raporlar'), contains('- yapilacaklar (2 satır)'), contains('## Yakın işler\n'), contains('Kimya föyü')));
+      expect(kisa, allOf(contains('## Raporlar'), contains('yapilacaklar (2)'), contains('## Yakın işler\n'), contains('Kimya föyü')));
       expect(kisa, isNot(contains('Edebiyat performansı')));
       expect(kisa, isNot(contains('# Rehber')));
       await yaz('yarın için plan yapalım');
@@ -189,7 +229,7 @@ void main() {
       expect(_aracSonucu(tr.istekler[1]), contains('Edebiyat performansı'));
       expect(_aracSonucu(tr.istekler[2]), contains('- calisma_yaz {'));
       expect(_aracSonucu(tr.istekler[3]), allOf(contains('Böyle bir rapor yok'), contains('konular')));
-      expect(_aracSonucu(tr.istekler[4]), contains('girdi.idler gerekli'));
+      expect(_aracSonucu(tr.istekler[4]), allOf(contains('girdi.idler gerekli'), contains('soru_ac {idler*')));
     });
 
     test('telefonun cevabı Claude\'a gitmez, koç sonra onu görür; ayar kapalıysa koça gider', () async {
