@@ -30,7 +30,7 @@ jobs:
         run: |
           set -o pipefail
           case "${{ matrix.parca }}" in
-            duzen) timeout 300 flutter test --reporter expanded test/koc/cikis_benzetim_test.dart test/ses 2>&1 | tail -200 ;;
+            duzen) timeout 300 flutter test --reporter expanded --timeout 40s test/koc/cikis_benzetim_test.dart test/koc/cikis_test.dart test/ses 2>&1 | tail -200 ;;
             cozumleme) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "^ *(error|warning) •|issues found" ;;
             koc*) p="${{ matrix.parca }}"; timeout 600 flutter test --timeout 60s --reporter failures-only --total-shards 3 --shard-index "${p#koc}" test/koc test/claude_api 2>&1 | tail -500 ;;
             kalan*) p="${{ matrix.parca }}"; timeout 600 flutter test --timeout 60s --reporter failures-only --total-shards 3 --shard-index "${p#kalan}" $(ls -d test/*/ test/*_test.dart | grep -v 'test/koc/\|test/olcum/\|test/claude_api/\|test/helpers/\|test/fixtures/') 2>&1 | tail -500 ;;
