@@ -1,3 +1,4 @@
+import '../claude_api/domain/claude_request.dart' show claudeHaikuModel;
 import 'dart:async';
 import 'dart:convert';
 
@@ -14,6 +15,7 @@ import '../takvim/takvim_providers.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
 import 'data/koc_gun_kayitlari.dart';
 import 'data/koc_mesaj_girdi_okuyucu.dart';
+import 'domain/koc_ayarlar.dart';
 import 'domain/koc_gorev.dart';
 import 'domain/koc_istek.dart';
 import 'domain/koc_kontrol.dart';

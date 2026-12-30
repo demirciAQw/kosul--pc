@@ -15,6 +15,7 @@ import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/data/koc_kanal_deposu.dart' show yeniGenelKanal;
 import 'package:kocum/features/koc/koc_providers.dart';
 
 import 'ornek_ogrenci.dart';

@@ -63,6 +63,7 @@ import 'domain/koc_proje.dart';
 import 'domain/koc_rehber.dart';
 import 'domain/koc_secim.dart';
 import 'domain/koc_sicak.dart';
+import 'domain/koc_sistem_istemi.dart' show kocDarKurallari;
 import 'domain/koc_sohbet_baglami.dart';
 import 'domain/koc_sohbet_ozeti.dart';
 import 'domain/koc_zaman.dart';
