@@ -36,4 +36,5 @@ jobs:
             timeout 200 flutter test --reporter failures-only --dart-define=OLCUM=$o test/olcum/gun_duzen_test.dart 2>&1 | grep -v TELEFON | tail -15
             echo "== ${{ matrix.dal }} $o"
             python3 ../yeni/tool/olcum_hesap.py build/gun.json "${{ matrix.dal }}/$o" || true
+            for k in 2.3 2.0 1.8; do python3 ../yeni/tool/olcum_hesap.py build/gun.json "${{ matrix.dal }}/$o/$k" $k | grep TOPLAM; done
           done

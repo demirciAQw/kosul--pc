@@ -1,6 +1,6 @@
 # Gecici: build/gun.json isteklerinin yaklasik tutari. Karakterden token TAHMINI, onbellek kurallari gercek.
 import json, hashlib, sys, collections, datetime as dt
-KAT = 2.75  # harf/token, Turkce + JSON tahmini
+KAT = float(sys.argv[3]) if len(sys.argv) > 3 else 2.75  # harf/token, Turkce + JSON tahmini
 F = {'haiku': (.10, .50, .01, .125, .20), 'sonnet': (2, 10, .10, 2.5, 4), 'opus': (4, 20, .2, 5, 8)}
 DUSUNME = {'haiku': 0, 'sonnet': 170, 'opus': 170}
 tok = lambda s: len(s) / KAT
