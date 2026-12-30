@@ -1139,8 +1139,11 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     if (ref.read(kocKesifProvider)?.sec != null) secilen.rehber.add(KocRehberi.soru);
     final ayar = await ref.read(kocAyarDeposuProvider).oku();
     // Yeniden yazma ve devredilen mesaj güçlü modele gider.
-    final kucuk = !guclu && kucukModelMi(ayar.duzen, mesaj.metin, ekler: mesaj.ekler);
-    final devredilir = kucuk && ayar.duzen == KocDuzeni.dengeli;
+    final sonSozler = [for (final m in gecmis.reversed.where((m) => m.rol == 'ogrenci' && m.id != mesaj.id).take(5)) if (simdi.difference(m.zaman) < agirSurer) m.metin];
+    final kucuk = !guclu &&
+        kucukModelMi(ayar.duzen, mesaj.metin,
+            ekler: mesaj.ekler, oncekiler: sonSozler, soruda: onceki != null && simdi.difference(onceki.zaman) < rehberSurer && onceki.rehber.contains(KocRehberi.soru));
+    final devredilir = kucuk;
     // Güçlü model her mesajda çalışmıyorsa ona dar istek gider: tam çekirdek küçük modeldedir.
     final dar = !kucuk && !genel && ayar.duzen != KocDuzeni.guclu;
     final bilgisiz = dar && bilgisizMi(secilen);
@@ -1205,7 +1208,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       proje: ham.proje,
       yavas: yavas,
       birSaat: ham.birSaat,
-      degisken: kimlikleriKisalt([if (guncel != null && guncel.isNotEmpty) guncel, ham.degisken, if (devredilir) genel ? genelDevretKurali : kocDevretKurali].join('\n\n')),
+      degisken: kimlikleriKisalt([if (guncel != null && guncel.isNotEmpty) guncel, ham.degisken, if (devredilir) devretKurali(ayar.duzen, genel: genel)].join('\n\n')),
       mesajlar: ham.mesajlar,
       pencereIlk: ham.pencereIlk,
       onbelleksiz: ham.onbelleksiz,

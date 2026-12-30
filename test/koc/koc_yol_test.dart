@@ -83,6 +83,18 @@ void main() {
   test('üzgün ya da zor durumdaki öğrenci her düzende güçlü modele gider', () {
     for (final m in ['moralim çok bozuk', 'ölmek istiyorum', 'artık dayanamıyorum', 'babamla kavga ettik', 'ağlıyorum', 'kendime zarar vermek istiyorum']) {
       expect((kucuk(m), kucuk(m, d: KocDuzeni.ucuz)), (false, false), reason: m);
+      // Ardından gelen kısa söz de aynı konuşmadır.
+      expect(kucukModelMi(KocDuzeni.ucuz, 'bilmiyorum ki', oncekiler: ['tamam', m]), isFalse, reason: m);
+    }
+    expect(kucukModelMi(KocDuzeni.ucuz, 'bilmiyorum ki', oncekiler: const ['tamam', 'bitti 26 doğru']), isTrue);
+  });
+
+  test('çözülen sorunun devamı güçlü modelde kalır, konu değişince döner', () {
+    for (final m in ['anlamadım', 'b', 'emin misin', 'bi daha anlatsana', 'bulamadım ben onu']) {
+      expect(kucukModelMi(KocDuzeni.dengeli, m, soruda: true), isFalse, reason: m);
+    }
+    for (final m in ['eve geldim', 'yatıyorum ben', 'bugün badminton vardı']) {
+      expect(kucukModelMi(KocDuzeni.dengeli, m, soruda: true), isTrue, reason: m);
     }
   });
 
@@ -123,14 +135,16 @@ void main() {
     late AppDatabase db;
     late _Tasiyici tr;
     late ProviderContainer c;
+    late DateTime simdi;
     setUp(() {
+      simdi = DateTime(2026, 12, 23, 17);
       db = AppDatabase(NativeDatabase.memory());
       tr = _Tasiyici();
       c = ProviderContainer(overrides: [
         appDatabaseProvider.overrideWithValue(db),
         apiKeyStoreProvider.overrideWithValue(FakeApiKeyStore(_key)),
         claudeClientProvider.overrideWithValue(ClaudeClient(transport: tr)),
-        clockProvider.overrideWithValue(() => DateTime(2026, 12, 23, 17)),
+        clockProvider.overrideWithValue(() => simdi),
       ]);
       c.listen(kocSohbetDenetleyiciProvider, (_, __) {});
       c.listen(kocAyarlarProvider, (_, __) {});
@@ -157,6 +171,15 @@ void main() {
       expect((await c.read(kocSohbetDeposuProvider).hepsi()).map((m) => m.model).whereType<String>(), [claudeHaikuModel, claudeSonnetModel]);
     });
 
+    test('zor sözden sonra konuşma güçlü modelde sürer; ertesi gün küçük modele döner', () async {
+      await ctl().gonder('moralim çok bozuk');
+      simdi = simdi.add(const Duration(minutes: 3));
+      await ctl().gonder('bilmiyorum ki');
+      simdi = simdi.add(const Duration(hours: 15));
+      await ctl().gonder('günaydın geldim');
+      expect(modeller(), [claudeSonnetModel, claudeSonnetModel, claudeHaikuModel]);
+    });
+
     test('küçük model devrederse yazdığı atılır, cevabı güçlü model yazar, ikisi de sayılır', () async {
       tr.kuyruk.addAll([(m) => _arac(m, 'oku', {'ad': 'devret'}), (m) => _metin(m, 'Güçlü cevap.')]);
       await ctl().gonder('biraz sıkıldım ya');
@@ -169,7 +192,7 @@ void main() {
       expect(c.read(kocSohbetDenetleyiciProvider).gonderiyor, isFalse);
     });
 
-    test('küçük model reddederse güçlü model dener; en ucuz düzende devir yok', () async {
+    test('küçük model reddederse güçlü model dener; en ucuz düzende yalnız zor durum devredilir', () async {
       tr.kuyruk.addAll([(m) => _metin(m, '', neden: 'refusal'), (m) => _metin(m, 'Oldu.')]);
       await ctl().gonder('selam');
       expect(modeller(), [claudeHaikuModel, claudeSonnetModel]);
@@ -177,7 +200,7 @@ void main() {
       await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(duzen: KocDuzeni.ucuz));
       await ctl().gonder('haftalık plan yap');
       expect(modeller(), [claudeHaikuModel]);
-      expect(baglami(tr.istekler.single), isNot(contains('## Handing over')));
+      expect(baglami(tr.istekler.single), allOf(contains('in distress or in danger'), isNot(contains('solving a question'))));
       await ctl().yenidenYaz();
       expect(modeller(), [claudeHaikuModel, claudeSonnetModel], reason: 'yeniden yaz güçlü modele gider');
     });

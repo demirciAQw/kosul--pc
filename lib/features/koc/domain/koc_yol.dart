@@ -30,26 +30,40 @@ final _agir = kokler(
 final _zor = kokler(
     r'plan|program (?:yap|hazirla|cikar)|duzen kur|strateji|yetis|onceli|nasil calis|hafta ?son|haftalik|anlat(?!t)|acikla|ozetle|neden|niye|nasil(?!s| gid| gec)|ne demek|farki|ornek ver|ispat|kanit|hesapla|yorumla|analiz|degerlendir|karsilastir|durumum|gidisat|kod |kodu|kodla|makale|kompozisyon|hikaye yaz|siir yaz|mektup|python|arastir');
 
+/// Çözülen sorunun ardından gelen söz: soruyu çözen model sürdürür.
+final _soruDevami = kokler(r'anla(?:m|yam)|tekrar|bir daha|emin mi|yanlis|olmadi|cikmad|bulam|peki|adim|cevap|[abcde](?: |$)|[abcde] (?:sikki|mi )');
+
+/// Zor bir şey yazıldıktan sonra konuşma bu kadar süre güçlü modelde kalır.
+const agirSurer = Duration(hours: 12);
+
 /// Bundan uzun mesajda birden çok istek ya da ayrıntı vardır.
 const kolayEnUzun = 280;
 
-/// true: küçük model. [ekler]: mesajla gelen dosyalar.
-bool kucukModelMi(KocDuzeni duzen, String mesaj, {List<String> ekler = const []}) {
+/// true: küçük model. [ekler]: mesajla gelen dosyalar. [oncekiler]: öğrencinin [agirSurer] içindeki son mesajları.
+/// [soruda]: az önce soru çözülüyordu.
+bool kucukModelMi(KocDuzeni duzen, String mesaj, {List<String> ekler = const [], Iterable<String> oncekiler = const [], bool soruda = false}) {
   if (duzen == KocDuzeni.guclu) return false;
   final m = sadeHarf(mesaj);
-  if (_agir.hasMatch(m)) return false;
+  if (_agir.hasMatch(m) || oncekiler.any((o) => _agir.hasMatch(sadeHarf(o)))) return false;
   if (duzen == KocDuzeni.ucuz) return true;
+  if (soruda && _soruDevami.hasMatch(m)) return false;
   return ekler.isEmpty && mesaj.length <= kolayEnUzun && !_zor.hasMatch(m) && !gerekenler(mesaj).rehber.contains(KocRehberi.soru);
 }
 
 const kocDevretAdi = 'devret';
 
-/// Küçük modelin isteğinin sonuna eklenir ([KocDuzeni.dengeli]).
-const kocDevretKurali = '## Handing over\n'
+/// Küçük modelin isteğinin sonuna eklenen kural. "En ucuz" düzende yalnız zor durumdaki öğrenci devredilir.
+String devretKurali(KocDuzeni duzen, {required bool genel}) {
+  if (duzen != KocDuzeni.ucuz) return genel ? _genelDevretKurali : _kocDevretKurali;
+  return '## Handing over\n'
+      'If the student seems to be in distress or in danger, write nothing and call ${genel ? 'devret' : 'oku {"ad":"devret"}'} at once: a stronger model takes the message. Otherwise answer yourself and do not mention this.';
+}
+
+const _kocDevretKurali = '## Handing over\n'
     'A stronger model can take this message. If answering it well needs solving a question, explaining a hard topic, a plan over several days or weighing many records, '
     'or if the student seems to be in distress, write nothing and call oku {"ad":"devret"} at once. Otherwise answer yourself and do not mention this.';
 
-const genelDevretKurali = '## Handing over\n'
+const _genelDevretKurali = '## Handing over\n'
     'A stronger model can take this message. If answering it well needs careful reasoning, code, maths, a long piece of writing, facts you are not sure of that the web will not settle, '
     'or if the student seems to be in distress, write nothing and call devret at once. Otherwise answer yourself and do not mention this.';
 
