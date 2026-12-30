@@ -1628,6 +1628,15 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       await ref.read(kocBekleyenDeposuProvider)?.sil();
       rethrow;
     }
+    if (yanit.devret) {
+      // Küçük model mesajı bıraktı: aynı mesaj baştan güçlü modele gider.
+      await ref.read(kocKullanimDeposuProvider).ekle(yanit.token, model: yanit.model, birSaat: b.istek.birSaat, isi: b.genel ? KocIsi.genel : KocIsi.sohbet);
+      _bekleyen = null;
+      final m = await sohbet.bul(b.mesajId);
+      state = state.copyWith(akan: '');
+      if (m != null) await _cevapla(b.kanal, m, adlanacak: b.adlanacak, silinecek: b.silinecek, guclu: true);
+      return;
+    }
     // Kayıtlar cevap yazılmadan ÖNCE işlenir: uygulama burada kapanırsa saklanan tur kaldığı kayıttan
     // sürer (cevap yazılmışsa sürdürülmez).
     final duzeltmeydi = b.devam.duzeltme != null; // saklanan tur düzeltme isteğinden sürdü

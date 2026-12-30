@@ -180,18 +180,24 @@ void main() {
       expect(await c.read(kocWebDeposuProvider).onaylar(), isEmpty);
     });
 
-    test('koç genel sohbeti görmez: listede, aramada ve sohbet_oku\'da yok', () async {
+    test('koç genel sohbeti kendiliğinden görmez, gerekince listeden bulup okur', () async {
       await ctl().gonder('GIZLIKONU nedir', kanal: yeniGenelKanal);
       final k = (await c.read(kocKanalDeposuProvider).hepsi()).single;
-      tr.kuyruk.addAll([('veri_ara', {'sorgu': 'GIZLIKONU'}), ('sohbet_oku', {'kanal': k.id}), 'Yok.']);
+      tr.kuyruk.addAll([('veri_ara', {'sorgu': 'GIZLIKONU'}), ('sohbet_oku', {'kanal': k.id}), 'Tamam.']);
       await ctl().gonder('selam', kanal: anaKanal);
       final son = tr.istekler.last;
       expect(jsonEncode(son['system']), isNot(contains('GIZLIKONU')));
+      expect(baglami(son), isNot(contains('GIZLIKONU')), reason: 'her mesajda gitmez');
       final sonuclar = [for (final m in mesajlari(son)) if (m['content'] is List) for (final b in m['content'] as List) if ((b as Map)['type'] == 'tool_result') '${b['content']}'];
-      expect(sonuclar, ['Sonuç yok.', startsWith('Böyle bir sohbet yok')]);
-      expect(baglami(son), isNot(contains('GIZLIKONU')));
-      // Öğrencinin kendi araması bulur.
-      expect(await c.read(kocSohbetDeposuProvider).ara('GIZLIKONU'), isNotEmpty);
+      expect(sonuclar.first, allOf(contains('GIZLIKONU'), contains('genel sohbet')));
+      expect(sonuclar.last, allOf(contains('Öğrenci: GIZLIKONU nedir'), contains(genelOkumaNotu)));
+      // Söz edilince listesi gider; içeriği yine gitmez.
+      await ctl().gonder('genel sohbette ne konuşmuştuk', kanal: anaKanal);
+      expect(baglami(tr.istekler.last), contains('Genel: '));
+      // Koçtan gizlenen mesaj burada da okunmaz.
+      await c.read(kocGizliDeposuProvider).ekle('koc_sohbet', (await c.read(kocSohbetDeposuProvider).hepsi(kanal: k.id)).first.id);
+      final y = await c.read(kocAracYurutucuProvider).calistir('sohbet_oku', {'kanal': k.id}, oturum: 'koc:t');
+      expect(y.metin, isNot(contains('GIZLIKONU')));
     });
 
     test('tutar sınıra işler: dolunca genel sohbet de durur; ikinci görüş genelde yok', () async {
