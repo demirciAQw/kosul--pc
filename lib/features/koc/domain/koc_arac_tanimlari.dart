@@ -2,7 +2,9 @@
 /// geçersiz olur); yenisi yeni sürümle gelir.
 ///
 /// İki tür vardır:
-/// - [kocOkumaAraclari]: sonucu gereken okumalar; Claude aracı olarak gider (cevabı ikinci istekle döner).
+/// - [kocOkumaAraclari]: sonucu gereken okumalar (cevabı ikinci istekle döner). Claude'a tek araç gider
+///   ([kocOkuAraci]); okunabileceklerin kısa listesi kurallardadır ([okumaSozdizimi]): on iki ayrı şema
+///   her istekte üç kat token tutuyordu.
 /// - [kocKayitTanimlari]: yazmalar. Şemaları İSTEĞE GİRMEZ; koç bunları yanıtının sonundaki `<kayit>`
 ///   bölümüne yazar ([kayitSozdizimi]), telefon şemaya göre denetleyip çalıştırır. Kayıt için ikinci
 ///   istek gitmez.
@@ -57,7 +59,7 @@ final List<ClaudeToolDef> kocOkumaAraclari = [
     description: 'Read a chat with times: one day (gun) or the newest messages.',
     inputSchema: _obj({
       'kanal': _s('"ana" or an id from "Öbür sohbetler"; default this chat'),
-      'gun': _s('YYYY-MM-DD'),
+      'gun': _gun,
       'son': _i(1, 40, 'max messages, default 20'),
     }),
   ),
@@ -69,8 +71,8 @@ final List<ClaudeToolDef> kocOkumaAraclari = [
       'ara': _str,
       'ders': _str,
       'durum': _e(['yanlis', 'bos', 'dogru']),
-      'bas_tarih': _s('YYYY-MM-DD'),
-      'bit_tarih': _s('YYYY-MM-DD'),
+      'bas_tarih': _gun,
+      'bit_tarih': _gun,
       'kaynak': _e(['kitap', 'bagimsiz', 'deneme']),
       'deneme_id': _str,
       'sinir': _i(1, 60),
@@ -84,7 +86,7 @@ final List<ClaudeToolDef> kocOkumaAraclari = [
   ClaudeToolDef(
     name: 'gunluk_oku',
     description: 'Past days: per day and lesson what was taught, done, not done. bas = bit gives that whole day as the hour-by-hour timeline. Default the last 7 days.',
-    inputSchema: _obj({'bas': _s('YYYY-MM-DD'), 'bit': _s('YYYY-MM-DD, max 31 days'), 'ders': _str}),
+    inputSchema: _obj({'bas': _gun, 'bit': _s('DATE, max 31 days'), 'ders': _str}),
   ),
   ClaudeToolDef(
     name: 'konu_durumu',
@@ -110,7 +112,7 @@ final List<ClaudeToolDef> kocOkumaAraclari = [
   ClaudeToolDef(
     name: 'tablo_oku',
     description: 'Rows of one table, newest first, with averages: uyku, okul, dyk_etut, bos_zaman (with the phone\'s own measurement) or one from "Tabloların". Default the last 30 days.',
-    inputSchema: _obj({'tablo': _str, 'bas': _s('YYYY-MM-DD'), 'bit': _s('YYYY-MM-DD'), 'etiket': _str}, ['tablo']),
+    inputSchema: _obj({'tablo': _str, 'bas': _gun, 'bit': _gun, 'etiket': _str}, ['tablo']),
   ),
   ClaudeToolDef(
     name: 'bilgi_ara',
@@ -134,8 +136,25 @@ final kocWebAraci = ClaudeToolDef(
   inputSchema: _obj({'soru': _str}, ['soru']),
 );
 
-/// Koçun isteğe giren araçları.
-List<ClaudeToolDef> kocAraclarListesi({required bool web}) => [...kocOkumaAraclari, if (web) kocWebAraci];
+/// Koçun isteğe giren tek aracı: adını ve alanlarını kurallardaki listeden alır. Girdiyi telefon asıl
+/// şemayla denetler ([kocOkumaTanimi]).
+final kocOkuAraci = ClaudeToolDef(
+  name: 'oku',
+  description: 'Read one thing from the phone. ad and the fields of girdi are in the "Reading" list of the rules.',
+  inputSchema: _obj({'ad': _str, 'girdi': {'type': 'object'}}, ['ad']),
+);
+
+List<ClaudeToolDef> kocAraclarListesi() => [kocOkuAraci];
+
+/// `oku` çağrısının asıl adı ve girdisi; başka araçta olduğu gibi döner.
+({String ad, Map<String, Object?> girdi}) okumaCoz(String ad, Map<String, Object?> girdi) => ad != kocOkuAraci.name
+    ? (ad: ad, girdi: girdi)
+    : (ad: '${girdi['ad'] ?? ''}'.trim(), girdi: girdi['girdi'] is Map ? (girdi['girdi'] as Map).cast<String, Object?>() : const {});
+
+ClaudeToolDef? kocOkumaTanimi(String ad) => [...kocOkumaAraclari, kocWebAraci].where((t) => t.name == ad).firstOrNull;
+
+/// Okunabileceklerin kısa sözdizimi: sistem istemine girer, şemadan üretilir.
+String okumaSozdizimi({required bool web}) => [for (final t in [...kocOkumaAraclari, if (web) kocWebAraci]) '- ${t.name} ${_alanlar(t.inputSchema)}: ${t.description}'].join('\n');
 
 /// `<kayit>` ile yazılanlar.
 final List<ClaudeToolDef> kocKayitTanimlari = [
@@ -506,8 +525,11 @@ String _alanlar(Map<String, Object?> s) {
   ].join(', ')}}';
 }
 
-/// Kayıtların kısa sözdizimi: sistem istemine girer. Şemadan ÜRETİLİR ki ikisi ayrışmasın.
-final String kayitSozdizimi = [for (final t in kocKayitTanimlari) '- ${t.name} ${_alanlar(t.inputSchema)}: ${t.description}'].join('\n');
+/// Adı verilen kayıtların kısa sözdizimi: kurallara girer. Şemadan ÜRETİLİR ki ikisi ayrışmasın.
+String kayitSozdizimiSec(Set<String> adlar) => [
+      for (final t in kocKayitTanimlari)
+        if (adlar.contains(t.name)) '- ${t.name} ${_alanlar(t.inputSchema)}: ${t.description}',
+    ].join('\n');
 
 /// "YYYY-AA-GG" → yerel gece yarısı. Geçersizse null.
 DateTime? tarihCoz(String? s) {

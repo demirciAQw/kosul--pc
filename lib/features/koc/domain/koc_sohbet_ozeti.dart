@@ -12,14 +12,14 @@ import 'koc_zaman.dart';
 /// Pencerenin kayma adımı ve bir özetin kapsadığı mesaj sayısı.
 const pencereAdimi = 10;
 
-/// En az bu kadar mesaj olduğu gibi gider (varsa).
-const pencereEnAz = 20;
+/// En az bu kadar mesaj olduğu gibi gider (varsa); en çok on fazlası.
+const pencereEnAz = 12;
 
 /// Pencerenin yaklaşık üst sınırı; aşılırsa bir öbek daha özete iner.
 const pencereEnCokKarakter = 24000;
 
 /// İsteğe giren en çok özet; daha eskisi için koç `sohbet_oku` ve `veri_ara` kullanır.
-const enCokOzet = 8;
+const enCokOzet = 4;
 
 /// Olduğu gibi giden ilk mesajın sırası. [adet]: sohbetteki uygun mesaj sayısı.
 int pencereBasi(List<KocMesaj> uygun, {int? adet}) {

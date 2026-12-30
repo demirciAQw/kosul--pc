@@ -248,7 +248,7 @@ void main() {
 
     test('kapalıyken araç listesinde yok; özel bilgi, cevap başına ve günlük sınırda istek gitmez', () async {
       await c.read(kocHakkimdaDeposuProvider).ekle('Adım Deniz Örnek', tur: 'olgu');
-      bool varMi() => (tr.istekler.last['tools'] as List).any((t) => (t as Map)['name'] == 'web_ara');
+      bool varMi() => jsonEncode(tr.istekler.last['system']).contains('- web_ara {');
       tr.kuyruk.addAll([_webSor('Deniz Örnek sınav sonucu'), _metin('olmadı')]);
       await ctl().gonder('bak');
       expect(varMi(), isTrue);

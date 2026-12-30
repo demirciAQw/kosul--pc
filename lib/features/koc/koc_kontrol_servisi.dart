@@ -182,6 +182,8 @@ Future<({String metin, bool koc})> _yazdir(Ref ref, KontrolGirdisi g, Bulgu b, K
     final onceki = [for (final r in kural.gecmis) if (r.kontrolMu && !r.iptal) r]..sort((x, y) => y.zaman.compareTo(x.zaman));
     if (onceki.length >= okunmayanSinir && onceki.take(okunmayanSinir).every((r) => r.acildi == null && r.cevaplandi == null)) return hazir;
     final ayar = await ref.read(kocAyarDeposuProvider).oku();
+    // Düz hatırlatmayı telefon yazar; koç karşılamayı ve telefon süresi mesajını yazar.
+    if (ayar.yerel && (b.tur == BulguTuru.calisma || b.tur == BulguTuru.odev)) return hazir;
     if (sinirDoldu(await ref.read(kocKullanimDeposuProvider).bugun(), ayar.gunlukSent)) return hazir;
     final c = b.saat;
     final kaynak = ref.read(ekranSuresiKaynagiProvider);

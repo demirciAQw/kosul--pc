@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../domain/koc_yerel_cevap.dart' show kocTelefonKaynagi;
 import '../domain/gun_raporu.dart' show kocRaporKaynagi;
 import '../domain/koc_hakkimda_oneri.dart';
 import '../domain/koc_istek.dart';
@@ -184,6 +185,7 @@ class KocMesajGorunumu extends StatelessWidget {
             : switch (m.kaynak) {
                 'bildirim' => 'Koç kendiliğinden yazdı',
                 'yerel' => 'Uygulama',
+                kocTelefonKaynagi => 'Telefon cevapladı',
                 kocRaporKaynagi => 'Günün raporu',
                 _ => 'Koç',
               },

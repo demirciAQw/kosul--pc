@@ -3,6 +3,7 @@ import 'package:kocum/features/koc/domain/koc_gizli.dart';
 import 'package:kocum/features/koc/domain/koc_hakkimda_oneri.dart';
 import 'package:kocum/features/koc/domain/koc_istek.dart';
 import 'package:kocum/features/koc/domain/koc_sohbet_baglami.dart';
+import 'package:kocum/features/koc/domain/koc_secim.dart';
 import 'package:kocum/features/koc/domain/koc_sohbet_ozeti.dart';
 import 'package:kocum/features/koc/domain/koc_zaman.dart';
 
@@ -126,10 +127,11 @@ void main() {
         return [t, for (final d in dk) t = t.add(Duration(minutes: d))];
       }
 
-      expect(birSaatOnbellek(l([20, 30])), isTrue); // az veri: bir saat
-      expect(birSaatOnbellek(l([1, 2, 1, 3, 2, 1])), isFalse); // hep peş peşe
-      expect(birSaatOnbellek(l([20, 2, 35, 15, 200, 40, 3])), isTrue);
-      expect(birSaatOnbellek(l([300, 600, 400, 700, 200, 90])), isFalse); // hep çok seyrek
+      expect(onbellekSec(l([20, 30])), KocOnbellek.bes, reason: 'az veri');
+      expect(onbellekSec(l([1, 2, 1, 3, 2, 1])), KocOnbellek.bes, reason: 'hep peş peşe');
+      expect(onbellekSec(l([20, 2, 35, 15, 200, 40, 3])), KocOnbellek.saat);
+      expect(onbellekSec(l([300, 600, 400, 700, 200, 90])), KocOnbellek.yok, reason: 'yazma ücreti hiç geri dönmüyor');
+      expect(onbellekSec(l([1, 2, 1, 3, 2, 1]), mesaj: 'iyi geceler koç'), KocOnbellek.yok, reason: 'ardından mesaj beklenmez');
     });
   });
 
@@ -137,8 +139,8 @@ void main() {
     List<KocMesaj> uzun(int n, {int boy = 0}) =>
         [for (var i = 0; i < n; i++) m('$i', i.isEven ? 'ogrenci' : 'koc', utc(1, 6).add(Duration(minutes: 20 * i)), metin: 'metin $i ${'x' * boy}')];
 
-    test('pencere öbek öbek kayar, en az 20 mesaj olduğu gibi gider', () {
-      expect([for (final n in [5, 20, 29, 30, 39, 40, 101]) pencereBasi(uzun(n))], [0, 0, 0, 10, 10, 20, 80]);
+    test('pencere öbek öbek kayar, en az 12 mesaj olduğu gibi gider', () {
+      expect([for (final n in [5, 12, 21, 22, 31, 32, 101]) pencereBasi(uzun(n))], [0, 0, 0, 10, 10, 20, 80]);
       expect(pencereBasi(uzun(20, boy: 3000)), greaterThan(0)); // karakter sınırı
       expect(uzun(20, boy: 90000).length - pencereBasi(uzun(20, boy: 90000)), greaterThanOrEqualTo(pencereAdimi)); // son öbek hep gider
     });
@@ -147,12 +149,12 @@ void main() {
       final g = uzun(45);
       final bas = pencereBasi(g);
       final o = ozetlenecekler(g, bas);
-      expect([for (final x in o) x.mesajlar.length], [10, 10]);
+      expect([for (final x in o) x.mesajlar.length], [10, 10, 10]);
       final r = kocIstekKur(gecmis: g, ozet: 'Ö', ozetler: {o.first.anahtar: '- Türev konuşuldu'}, yerel: istanbul);
       expect(r.yavas, contains('## Bu sohbetin eskisi'));
       expect(r.yavas, contains('### 2026-12-01 Salı 09:00–12:00\n- Türev konuşuldu'));
       expect(r.yavas, contains('(özeti yok; gerekirse sohbet_oku ile bak)'));
-      expect(r.mesajlar.first.metin, contains('metin 20'));
+      expect(r.mesajlar.first.metin, contains('metin 30'));
       // Pencerenin ilk mesajı da öncekiyle arasını bilir.
       expect(r.mesajlar.first.metin, contains('öğrencinin önceki mesajından 40 dk sonra'));
     });
@@ -169,7 +171,7 @@ void main() {
       final g = uzun(200);
       final o = ozetlenecekler(g, pencereBasi(g));
       expect(o, hasLength(enCokOzet));
-      expect(kocIstekKur(gecmis: g, ozet: 'Ö', yerel: istanbul).yavas, contains('(Bundan önce 100 mesaj daha var.)'));
+      expect(kocIstekKur(gecmis: g, ozet: 'Ö', yerel: istanbul).yavas, contains('(Bundan önce 140 mesaj daha var.)'));
     });
 
     test('özet girdisi saatlidir; sohbet adı ilk mesajdan çıkar', () {

@@ -60,7 +60,7 @@ class ClaudeCoachModel implements CoachModel {
   /// Fotoğraflı mesaj bir sonraki turda fotoğrafsız gider: kendisi yalnız araç adımları için beş dakika
   /// tutulur, uzun süreli işaret ondan önceki mesajdadır.
   ClaudeRequest istekKur(ApiKey key, KocIstek istek, {List<ClaudeChatMessage> ekMesajlar = const [], bool aracsiz = false}) {
-    final onbellekli = !istek.tekSefer;
+    final onbellekli = !istek.tekSefer && !istek.onbelleksiz;
     final ortada = !_eskiDuzen && istek.mesajlar.isNotEmpty && istek.mesajlar.last.rol == 'user';
     final son = istek.mesajlar.length - 1;
     final gorselli = son >= 0 && istek.mesajlar[son].gorseller.isNotEmpty;
@@ -124,9 +124,9 @@ class ClaudeCoachModel implements CoachModel {
 
   List<ClaudeSystemBlock> _sistem(KocIstek istek) => [
         // Proje varsa işaret onun sonunda: kurallar yine önbellekten okunur (geriye bakış).
-        ClaudeSystemBlock(istek.kurallar, cache: istek.proje == null, birSaat: istek.birSaat),
-        if (istek.proje != null) ClaudeSystemBlock(istek.proje!, cache: true, birSaat: istek.birSaat),
-        if (istek.yavas.isNotEmpty) ClaudeSystemBlock(istek.yavas, cache: !istek.tekSefer, birSaat: istek.birSaat),
+        ClaudeSystemBlock(istek.kurallar, cache: istek.proje == null && !istek.onbelleksiz, birSaat: istek.birSaat),
+        if (istek.proje != null) ClaudeSystemBlock(istek.proje!, cache: !istek.onbelleksiz, birSaat: istek.birSaat),
+        if (istek.yavas.isNotEmpty) ClaudeSystemBlock(istek.yavas, cache: !istek.tekSefer && !istek.onbelleksiz, birSaat: istek.birSaat),
       ];
 
   /// Son bloğa önbellek işareti koyar.
@@ -236,7 +236,7 @@ class ClaudeCoachModel implements CoachModel {
       for (final t in d.bekleyenAraclar) {
         if (d.aracSonuclari.containsKey(t.id)) continue; // kapanmadan önce çalışmıştı
         if (iptal?.istendi ?? false) throw KocDurduruldu(d);
-        onAdim?.call(kocAdimEtiketi(t.name));
+        onAdim?.call(kocAdimEtiketi(okumaCoz(t.name, t.input).ad));
         final c = await _aracCalistir(istek, t);
         if (!c.hata && c.ozet != null) d.islemler.add(c.ozet!);
         d.aracSonuclari[t.id] = {

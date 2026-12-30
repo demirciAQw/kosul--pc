@@ -91,6 +91,7 @@ List<KocMesaj> _uygun(List<KocMesaj> gecmis, GizliKume gizli) {
 /// ([pencereBasi]), öncesi [ozetler] ile gider; [yavas] seyrek değişen, [ozet] her istekte değişen bağlamdır; ardışık aynı roller birleşir; ilk ve son tur `user`
 /// olur (sondaki koç mesajları, ilk öğrenci mesajından öncekiler atılır). Her öğrenci mesajı ne zaman
 /// yazıldığını taşır. [kurallar] verilirse koçun kuralları yerine o gider (genel sohbet).
+/// [web]: kurallardaki okuma listesinde web araması var. [onbelleksiz]: [KocIstek.onbelleksiz].
 /// [pencereIlk]: önbellek sıcakken son isteğin ilk mesajı; pencere kaymaz ([sicakPencere]).
 /// [sohbetAraci]: istekte `sohbet_oku` var; eski özetler ona yönlendirebilir.
 KocIstek kocIstekKur({
@@ -107,6 +108,8 @@ KocIstek kocIstekKur({
   String? yonerge,
   String? kurallar,
   bool sohbetAraci = true,
+  bool web = true,
+  bool onbelleksiz = false,
   String? pencereIlk,
   YerelSaat yerel = cihazSaati,
 }) {
@@ -165,7 +168,7 @@ KocIstek kocIstekKur({
   final ogeler = ozetlenecekler(uygun, bas);
   final eski = ozetBolumu(ogeler, ozetler, dahaEski: bas - ogeler.length * pencereAdimi, arac: sohbetAraci, yerel: yerel);
   return KocIstek(
-    kurallar: kurallar ?? (yonerge == null ? kocSistemIstemi : kocKurallari(yonerge)),
+    kurallar: kurallar ?? (yonerge == null && web ? kocSistemIstemi : kocKurallari(yonerge, web)),
     proje: proje,
     birSaat: birSaat,
     yavas: [
@@ -179,6 +182,7 @@ KocIstek kocIstekKur({
     ].join('\n\n'),
     mesajlar: turlar,
     pencereIlk: ilkId,
+    onbelleksiz: onbelleksiz,
   );
 }
 

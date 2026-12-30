@@ -2,12 +2,16 @@
 ///
 /// Claude bir isteğin başını (araçlar, kurallar, seyrek bağlam, konuşma) en çok bir saat saklar ve
 /// saklanan kısmı yirmide bir ücretle okur. Öğrenci gün içinde seyrek yazınca bu süre doluyor, her
-/// oturumun ilk mesajı aynı 15 bin token'ı baştan yüklüyordu: günün harcamasının üçte ikisi buydu.
+/// oturumun ilk mesajı aynı başı yeniden yükletir.
 /// Bunun yerine son isteğin başı süre dolmadan, cevap istemeden (`max_tokens: 0`) yeniden gönderilir:
-/// okuma ücretiyle süre tazelenir (yaklaşık 0,2 sent; baştan yüklemek 4-6 sent).
+/// okuma ücretiyle süre tazelenir (baştan yüklemenin yaklaşık yirmide biri).
 ///
 /// Son sohbetten [sicakSonSohbet] sonra bırakılır. Telefon tazelemeyi [sicakKacanSinir] kez üst üste
-/// kaçırırsa ya da Claude isteği kabul etmezse denenmez; o zaman eski düzen ([birSaatOnbellek]) sürer.
+/// kaçırırsa ya da Claude isteği kabul etmezse denenmez; o zaman yalnız
+/// [onbellekSec]'in seçtiği kısa ömürlü önbellek kullanılır.
+///
+/// Varsayılan KAPALI: öğrenci açarsa çalışır. Kısa kurallarla kazancı küçüldü ama gün içinde dağınık
+/// yazan öğrencide hâlâ ucuzlatır.
 library;
 
 import 'coach_model.dart';

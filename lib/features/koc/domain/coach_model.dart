@@ -30,7 +30,7 @@ KocModelSecimi ikinciGorusKademesi(KocModelSecimi ana) => ana == KocModelSecimi.
 
 /// Bir modele giden istek: sabit kurallar (önbelleğe girer) + her istekte değişen blok + mesajlar.
 class KocIstek {
-  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar, this.yavas = '', this.birSaat = false, this.araclar = const [], this.aracCalistir, this.proje, this.tekSefer = false, this.pencereIlk});
+  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar, this.yavas = '', this.birSaat = false, this.araclar = const [], this.aracCalistir, this.proje, this.tekSefer = false, this.pencereIlk, this.onbelleksiz = false});
 
   /// Değişmeyen sistem istemi (cache_control buraya konur).
   final String kurallar;
@@ -55,6 +55,9 @@ class KocIstek {
 
   /// Olduğu gibi giden ilk mesajın kimliği (istek gövdesine girmez).
   final String? pencereIlk;
+
+  /// Bu istek önbelleğe yazmaz: ardından yakında mesaj beklenmiyor (yazma ücreti geri dönmez).
+  final bool onbelleksiz;
 
   /// Koçun araçları (boşsa araçsız istek, örn. ikinci görüş).
   final List<ClaudeToolDef> araclar;

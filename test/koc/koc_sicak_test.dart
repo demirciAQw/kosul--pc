@@ -14,13 +14,13 @@ import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/koc/data/claude_coach_model.dart';
+import 'package:kocum/features/koc/data/koc_ayar_deposu.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
 import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_istek.dart';
 import 'package:kocum/features/koc/domain/koc_kullanim.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_ayarlari.dart';
 import 'package:kocum/features/koc/domain/koc_sicak.dart';
-import 'package:kocum/features/koc/domain/koc_v10_baglam.dart';
 import 'package:kocum/features/koc/koc_kontrol_koprusu.dart';
 import 'package:kocum/features/koc/koc_kontrol_servisi.dart';
 import 'package:kocum/features/koc/koc_providers.dart';
@@ -149,17 +149,6 @@ void main() {
       expect(sicakPencere(l(45), null, adim: 10), isNull);
     });
 
-    test('değişen bölüm güncel hâliyle söylenir; bilgi silinirse baştan yazılır', () {
-      const e = '## Hedef\n- a\n\n## Yapılacaklar\n- kimya\n- fizik\n\n## Konu durumu\n- x';
-      expect(yavasGuncelle(e, e), '');
-      final g = yavasGuncelle(e, '## Hedef\n- a\n- b\n\n## Yapılacaklar\n- fizik\n\n## Konu durumu\n- x\n\n## Uzun vadeli görevler\n- kitap')!;
-      expect(g, 'Yeni, Hedef\n- b\n\n(GÜNCEL yazan bölümün yukarıdaki eski hâli geçersizdir.)\n\n## Yapılacaklar · GÜNCEL\n- fizik\n\n## Uzun vadeli görevler\n- kitap');
-      expect(yavasGuncelle(e, '## Hedef\n- a\n\n## Konu durumu\n- x'), contains('## Yapılacaklar · GÜNCEL\n(artık boş)'));
-      expect(yavasGuncelle(e, e.replaceFirst('- a', '- c')), isNull);
-      expect(yavasGuncelle(e, '$e\n- ${'z' * 7000}'), isNull);
-      expect(yavasGuncelle('## Bu sohbetin eskisi\n(özeti yok; bak)', '## Bu sohbetin eskisi\n- olgu'), contains('- olgu'));
-    });
-
     test('tutar: bir saatlik ve beş dakikalık yazma ayrı; işlerin adı', () {
       const t = KocToken(cacheCreation: 1000, cacheSaat: 600);
       expect(kocTutar(t, model: claudeSonnetModel, birSaat: true), 600 * 4 + 400 * 2.5);
@@ -239,6 +228,7 @@ void main() {
       final d = Directory.systemTemp.createTempSync('sicak');
       dosya = File('${d.path}/koc_sicak.json');
       await KocMesajAyarYaz(db).kapat();
+      await KocAyarDeposu(db).yaz(const KocAyarlari(hazir: true));
       addTearDown(() async {
         await db.close();
         d.deleteSync(recursive: true);
@@ -260,14 +250,14 @@ void main() {
       final d = await b.read(kocHarcamaDokumuProvider.future);
       expect({for (final x in d) x.isi: x.bugun}, {KocIsi.sohbet: 100 * 2 + 10 * 10 + 600 * 4 + 1000, KocIsi.hazir: 1500});
 
-      // Arada yapılacak bitti: seyrek bağlam aynı kalır, güncel hâli sonda söylenir.
+      // Arada yapılacak bitti: isteğin başı aynı kalır, güncel hâli sondaki bölümdedir.
       final y = (await YapilacakDeposu(db).hepsi()).single;
       await YapilacakDeposu(db, clock: () => simdi).isaretle(y, true);
       simdi = _t(11, 30);
       await yaz(ac(), 'yeniden geldim');
       final iki = claude.sohbetler.last;
       expect(iki['system'], claude.sohbetler.first['system']);
-      expect(jsonEncode((iki['messages'] as List).last), contains('Yapılacaklar · GÜNCEL'));
+      expect(jsonEncode((iki['messages'] as List).last), isNot(contains('Kimya testi')));
     });
 
     test('ders saatinde yalnız tazeleme; öğrenciye bir şey gitmez', () async {
@@ -300,11 +290,11 @@ void main() {
       expect(await dene((_) async {}, an: _t(11, 5)), contains('geç kaldı'));
       expect(await dene((c) async => c.read(kocGizliDeposuProvider).ekle('koc_hakkimda', 'x')), contains('gizlenenler'));
       expect(await dene((c) async => c.read(kocSohbetDeposuProvider).hepsiniSil({(await c.read(kocSohbetDeposuProvider).hepsi()).lastWhere((m) => m.rol == 'ogrenci').id})), contains('sohbet değişti'));
-      expect(await dene((c) => c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(model: KocModelSecimi.opus))), contains('ayar değişti'));
+      expect(await dene((c) => c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(hazir: true, model: KocModelSecimi.opus))), contains('ayar değişti'));
       expect(await dene((c) => c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(hazir: false))), contains('kapalı'));
       expect(
           await dene((c) async {
-            await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari());
+            await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(hazir: true));
             await c.read(kocKullanimDeposuProvider).ekle(const KocToken(output: 60000), model: claudeSonnetModel);
           }),
           contains('sınır'));
@@ -351,6 +341,14 @@ void main() {
       }
       expect((await c.read(kocSicakDeposuProvider).durum()).kacan, 3);
       expect(await c.read(kocTazelemeAniProvider)(), isNull);
+    });
+
+    test('varsayılan kapalı: tazeleme kurulmaz, önbellek beş dakikalıktır', () async {
+      await KocAyarDeposu(db).yaz(const KocAyarlari());
+      final c = ac();
+      await yaz(c, 'selam');
+      expect(await c.read(kocTazelemeAniProvider)(), isNull);
+      expect(jsonEncode(claude.sohbetler.single), isNot(contains('"ttl"')));
     });
 
     test('Android dışında hazır tutulmaz', () async {

@@ -441,11 +441,11 @@ void main() {
       expect((await db.select(db.kocGunluk).get()).single.metin, 'föy bitti');
       expect((await db.select(db.kocTakipler).get()).single.soru, 'Biyoloji bitti mi?');
       expect(await db.select(db.yapilacaklar).get(), hasLength(1), reason: 'yazılmış kayıt ikinci kez yazılmaz');
-      await yaz('tamam');
+      await yaz('tamam o zaman');
       final b = baglami(tr.istekler.last);
-      expect(b, isNot(contains('- takip_ekle')));
+      expect(b.split('\n'), isNot(contains(startsWith('- takip_ekle: '))));
       expect(b, contains('- olmayan: böyle bir kayıt yok'));
-      await yaz('peki');
+      await yaz('peki o zaman');
       expect(baglami(tr.istekler.last), isNot(contains('Kaydedilemeyenler')));
       // Yalnız kayıt yazan yanıt öğrenciyi cevapsız bırakmaz.
       tr.kuyruk.add('<kayit>\n{"a":"gunluk_yaz","gun":"2026-12-22","tur":"gun","metin":"yorgun","kaynak":"ogrenci_dedi"}\n</kayit>');
@@ -454,19 +454,19 @@ void main() {
     });
 
     test('yeni bilgi önbellekteki bağlamı bozmaz: eklenen ayrıca gider; silinince baştan yazılır', () async {
-      final takvim = TakvimDeposu(db);
-      final id = await takvim.ekle(tur: TakvimTuru.ders, baslik: 'Fizik', gunler: 1, baslangicDk: 540, bitisDk: 580);
+      final hakkimda = c.read(kocHakkimdaDeposuProvider);
+      final id = await hakkimda.ekle('Sabahları zor uyanır');
       await yaz('a');
-      await takvim.ekle(tur: TakvimTuru.ders, baslik: 'Kimya', gunler: 2, baslangicDk: 540, bitisDk: 580);
+      await hakkimda.ekle('Badminton oynar');
       await yaz('b');
       expect(jsonEncode(tr.istekler[1]['system']), jsonEncode(tr.istekler[0]['system']));
-      expect(baglami(tr.istekler[1]), contains('- Ders: Kimya, Sal 09:00–09:40'));
-      await db.customStatement('DELETE FROM takvim_kalemleri WHERE id = ?', [id]);
+      expect(baglami(tr.istekler[1]), contains('Yeni, Hakkımda\n- Badminton oynar'));
+      await db.customStatement('DELETE FROM koc_hakkimda WHERE id = ?', [id]);
       await yaz('c');
       final sistem = jsonEncode(tr.istekler[2]['system']);
-      expect(sistem, contains('Kimya'));
-      expect(sistem, isNot(contains('Ders: Fizik')));
-      expect(baglami(tr.istekler[2]), isNot(contains('Yeni, Takvim')));
+      expect(sistem, contains('Badminton'));
+      expect(sistem, isNot(contains('zor uyanır')));
+      expect(baglami(tr.istekler[2]), isNot(contains('Yeni, Hakkımda')));
     });
 
     test('koçun alarmı ve gösterdiği sorular: alarm onay bekler, cevap Claude\'a mesaj göndermez; keşif açılır', () async {
@@ -486,7 +486,7 @@ void main() {
       await yaz('bu soru');
       final b = baglami(tr.istekler.last);
       expect(b, contains('## Ekranda (öğrencinin baktığı soru)\n[s1] 22.12 yanlış · AYT Kimya · Gazlar'));
-      expect(b, matches(RegExp(r'## Alarmlar\n\[\w+\] Hafta içi 06:45')));
+      expect(b, matches(RegExp(r'- alarmlar \(1 satır\): \[\w+\] Hafta içi 06:45')));
     });
   });
 }

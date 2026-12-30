@@ -85,7 +85,7 @@ void main() {
     expect(await mesajlar(), [('ogrenci', 'ben', 'Selam koç'), ('koc', 'claude', 'Merhaba öğrenci.')]);
     final k = await c.read(kocKullanimDeposuProvider).bugun();
     expect((k.istek, k.input, k.output, k.cacheCreation, k.cacheRead), (1, 100, 20, 10, 5));
-    expect(k.mikro, 441, reason: '100*2 + 20*10 + 10*4 (bir saatlik yazma) + 5*0,10');
+    expect(k.mikro, 426, reason: '100*2 + 20*10 + 10*2,5 (beş dakikalık yazma) + 5*0,10');
     await ctl().gonder('Bir daha');
     final k2 = await c.read(kocKullanimDeposuProvider).bugun();
     expect((k2.istek, k2.input, k2.output), (2, 200, 40));
@@ -94,10 +94,9 @@ void main() {
     expect(komutlar.where((e) => e == 'uygulama:ozet'), hasLength(2));
     // İstek: değişmeyen kurallar üstte ve önbellekli, değişen bağlam son sorudan sonra, geçmiş var.
     final j = tr.istekler.last;
-    expect((j['system'] as List).first['cache_control'], {'type': 'ephemeral', 'ttl': '1h'});
+    expect((j['system'] as List).first['cache_control'], {'type': 'ephemeral'});
     final araclar = [for (final a in j['tools'] as List) (a as Map)['name']];
-    expect(araclar, contains('veri_ara'));
-    expect(araclar, isNot(contains('yapilacak_ekle')), reason: 'yazan işler yanıttaki kayıtla gelir');
+    expect(araclar, ['oku'], reason: 'okunabilecekler kuralların kısa listesinde; yazan işler yanıttaki kayıtla gelir');
     expect(sonSoru(j), 'Bir daha');
     expect([for (final m in mesajlari(j)) m['role']], ['user', 'assistant', 'user', 'system']);
     expect(c.read(kocSohbetDenetleyiciProvider).gonderiyor, isFalse);

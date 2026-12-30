@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/utils/alt_bosluk.dart';
+import '../domain/koc_rehber.dart' show kocButunKurallar;
 import '../domain/koc_sistem_istemi.dart';
 import '../koc_providers.dart';
 
@@ -130,9 +131,9 @@ class _KocYonergeScreenState extends ConsumerState<KocYonergeScreen> {
               child: ExpansionTile(
                 key: const Key('yonerge-teknik'),
                 title: const Text('Teknik kurallar'),
-                subtitle: const Text('Yalnız okunur. Kayıt, alarm, araçlar ve güvenlik bunlara bağlı.'),
+                subtitle: const Text('Yalnız okunur. Rehberler koça yalnız gereken mesajda gider, gerisi her mesajda.'),
                 childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                children: [SelectableText(kocTeknikKurallar, style: theme.textTheme.bodySmall)],
+                children: [SelectableText(kocButunKurallar, style: theme.textTheme.bodySmall)],
               ),
             ),
           ],

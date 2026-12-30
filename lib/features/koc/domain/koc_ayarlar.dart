@@ -28,7 +28,8 @@ class KocAyarlari {
     this.hizli = false,
     this.web = true,
     this.webSinir = webGunlukSinir,
-    this.hazir = true,
+    this.hazir = false,
+    this.yerel = true,
   });
 
   final KocModelSecimi model;
@@ -48,13 +49,16 @@ class KocAyarlari {
   final bool web;
   final int webSinir;
 
-  /// Aralarda hazır tut: önbellek sen yazmadığın saatlerde tazelenir (koc_sicak.dart). Varsayılan açık.
+  /// Aralarda hazır tut: önbellek sen yazmadığın saatlerde tazelenir (koc_sicak.dart). Varsayılan kapalı.
   final bool hazir;
+
+  /// Basit işleri telefon yapar: alarm, ders ve ödev listesi, düz hatırlatmalar Claude'a gitmez. Varsayılan açık.
+  final bool yerel;
 
   /// Claude'a giden düşünme düzeyi.
   String get effort => hizli ? 'low' : 'medium';
 
-  KocAyarlari copyWith({KocModelSecimi? model, int? gunlukSent, IkinciGorusKaynagi? ikinciGorus, String? ollamaAdres, String? ollamaModel, bool? hizli, bool? web, int? webSinir, bool? hazir}) =>
+  KocAyarlari copyWith({KocModelSecimi? model, int? gunlukSent, IkinciGorusKaynagi? ikinciGorus, String? ollamaAdres, String? ollamaModel, bool? hizli, bool? web, int? webSinir, bool? hazir, bool? yerel}) =>
       KocAyarlari(
         model: model ?? this.model,
         gunlukSent: gunlukSent ?? this.gunlukSent,
@@ -65,6 +69,7 @@ class KocAyarlari {
         web: web ?? this.web,
         webSinir: webSinir ?? this.webSinir,
         hazir: hazir ?? this.hazir,
+        yerel: yerel ?? this.yerel,
       );
 
   String toJson() => jsonEncode({
@@ -77,6 +82,7 @@ class KocAyarlari {
         'web': web,
         'web_sinir': webSinir,
         'hazir': hazir,
+        'yerel': yerel,
       });
 
   /// Bozuk/eksik JSON varsayılana düşer (hata fırlatmaz).
@@ -96,7 +102,8 @@ class KocAyarlari {
         hizli: j['hizli'] == true,
         web: j['web'] != false,
         webSinir: webSinir is int && webSinir > 0 ? webSinir : webGunlukSinir,
-        hazir: j['hazir'] != false,
+        hazir: j['hazir'] == true,
+        yerel: j['yerel'] != false,
       );
     } on FormatException {
       return const KocAyarlari();
