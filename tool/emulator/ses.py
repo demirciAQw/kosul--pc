@@ -9,7 +9,10 @@ sql = lambda q: sh(f'sqlite3 {DB} "{q}"').strip()
 
 
 def tarih(saat, dk, sn=0, gun=28):  # 2026-12-28 pazartesi
-    sh(f'date 12{gun:02}{saat:02}{dk:02}2026.{sn:02}')
+    for _ in range(5):
+        sh('settings put global auto_time 0'); sh(f'date 12{gun:02}{saat:02}{dk:02}2026.{sn:02}'); time.sleep(1)
+        if sh('date +%m%d%H%M').strip() == f'12{gun:02}{saat:02}{dk:02}': return
+    print('SAAT AYARLANAMADI', sh('date'))
 
 
 def bekle(f, sn):
@@ -25,6 +28,10 @@ def koc_bildirimi():
     """Ekrandaki koç bildirimlerinin metni."""
     _, x = bildirimler()
     return [m for m in re.findall(r'NotificationRecord\([^)]*pkg=' + re.escape(P) + r'[^\n]*id=5[23]\d\d.*?android\.text=\S* \((.*?)\)\n', x, re.S)]
+
+
+def soru(parca):
+    return [m for m in koc_bildirimi() if parca in m]
 
 
 def ekle(bolum, bas):
@@ -60,20 +67,22 @@ def cikis():
     sonuc('mikrofon izni henüz istenmedi', 'RECORD_AUDIO: granted=true' not in sh(f'dumpsys package {P}'))
     evde()
     print('PLAN', sql("SELECT datetime(zaman,'unixepoch','localtime'), sablon, metin FROM koc_bildirimler WHERE durum='planli' ORDER BY zaman LIMIT 8"))
-    sh('service call notification 1 > /dev/null')
+    tarih(7, 41); time.sleep(20)
+    sonuc('uyku sorusu okuldan önce', bool(soru('uykun')), koc_bildirimi())
+    sh('service call notification 1 > /dev/null'); time.sleep(2)
     # Okul içinde, DYK başında ve sonunda susar.
     for sa, dk in [(9, 59), (12, 14), (15, 59), (16, 29), (17, 28)]:
         tarih(sa, dk, 50); time.sleep(25)
         sonuc(f'{sa}:{dk + 1} sessiz', not koc_bildirimi(), koc_bildirimi())
     tarih(17, 32, 50)
-    m = bekle(koc_bildirimi, 150)
+    m = bekle(lambda: soru('nasıl geçti'), 150)
     sonuc('DYK çıkışında soru geldi', bool(m) and 'nasıl geçti' in m[0], f'{m} {sh("date +%H:%M:%S").strip()}')
     sh('cmd statusbar expand-notifications'); time.sleep(2); resim('cikis-bildirimi')
-    dokun('nasıl geçti', 8); time.sleep(6)
+    dokun('Günün nasıl geçti', 8); time.sleep(6)
     sonuc('dokununca form açıldı', bul('Sesle anlat', 10) is not None)
     resim('cikis-formu')
     print('EKRAN', ' ~ '.join(t[:80] for t, _ in ekran()))
-    dokun('Günün nasıl geçti\\?$|DYK nasıl geçti\\?$', 5)
+    dokun('^Günün nasıl geçti\\?$|^DYK nasıl geçti\\?$', 5)
     sh('input text yorucuydu'); time.sleep(1); sh('input keyevent KEYCODE_BACK'); time.sleep(1)
     dokun('^Kaydet$'); time.sleep(4)
     print('GÜNLÜK', sql('SELECT gun, tur, metin, kaynak FROM koc_gunluk'), sql("SELECT anahtar, durum FROM koc_takipler"))
@@ -82,7 +91,7 @@ def cikis():
     tarih(19, 58); time.sleep(25)
     sonuc('etütte sessiz', not koc_bildirimi(), koc_bildirimi())
     tarih(21, 2, 30)
-    m = bekle(koc_bildirimi, 200)
+    m = bekle(lambda: soru('bitti'), 200)
     sonuc('etüt çıkışında soru geldi', bool(m) and 'bitti' in m[0], f'{m} {sh("date +%H:%M:%S").strip()}')
     # Bildirime dokunmadan uygulama açılınca pencere kendiliğinden gelir.
     ac()
@@ -104,6 +113,7 @@ def mikrofon():
 def ses():
     print('TANIMA', sh('cmd package query-services --brief -a android.speech.RecognitionService'))
     print('OKUMA', sh('cmd package query-services --brief -a android.intent.action.TTS_SERVICE'))
+    if bul('Sesle anlat', 3): dokun('^Kapat$')
     dokun('^Koç / Sekme'); time.sleep(3)
     if bul('^Anladım$|^Tamam$', 3): dokun('^Anladım$|^Tamam$', 3)
     resim('koc')
