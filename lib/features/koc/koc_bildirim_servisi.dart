@@ -64,7 +64,9 @@ class KocBildirimServisi {
     final takvim = await _takvimOku?.call() ?? const <TakvimKalemi>[];
     final sonuc = [for (final m in plan) if (m.sablon == MesajSablonu.yatma) m];
     bool cikis(PlanlananMesaj m) => cikisSablonlari.contains(m.sablon);
-    for (final m in [...plan.where(cikis), ...plan.where((m) => !cikis(m) && m.sablon != MesajSablonu.yatma)]) {
+    // Taze çıkış, akşamki ikinci soruştan önce yer alır.
+    bool ikinci(PlanlananMesaj m) => m.neden.endsWith(':2');
+    for (final m in [...plan.where((m) => cikis(m) && !ikinci(m)), ...plan.where((m) => cikis(m) && ikinci(m)), ...plan.where((m) => !cikis(m) && m.sablon != MesajSablonu.yatma)]) {
       DateTime? zaman = m.zaman;
       for (var i = 0; zaman != null; i++) {
         final t = zaman;

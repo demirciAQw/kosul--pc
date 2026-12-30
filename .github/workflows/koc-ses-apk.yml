@@ -1,0 +1,48 @@
+# Gecici: koc-ses dalinda Kotlin derlemesi. Yayin oncesi silinir.
+name: Koc ses APK
+on:
+  push:
+    branches: [koc-ses]
+    paths: ['tool/**', '.github/workflows/koc-ses-apk.yml', 'pubspec.yaml']
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-3.50.0-${{ github.run_id }}
+          restore-keys: gradle-3.50.0-
+      - name: Kotlin ve manifest derleniyor mu
+        run: |
+          flutter create --org com.kocum --project-name kocum --platforms android "$RUNNER_TEMP/scaffold" > /dev/null
+          cp -r "$RUNNER_TEMP/scaffold/android" ./android
+          flutter pub get > /dev/null
+          dart tool/patch_android.dart
+          dart run build_runner build --delete-conflicting-outputs > /dev/null
+          set -o pipefail
+          # Depo sunucusu ara sira "cok istek" der (429): beklenip yeniden denenir.
+          for i in 1 2 3; do
+            flutter build apk --release --target-platform android-arm64 2>&1 | tail -60 && break
+            rm -rf build/app/outputs; [ $i = 3 ] || sleep 60
+          done
+          test -f build/app/outputs/flutter-apk/app-release.apk
+          ls -l build/app/outputs/flutter-apk/app-release.apk
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$AAPT2" dump permissions build/app/outputs/flutter-apk/app-release.apk
+          unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -i "\.ogg\|\.so\|assets/" | sort -k1 -n -r | head -40

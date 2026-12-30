@@ -74,6 +74,21 @@ class KocSoruServisi {
       .watch()
       .map((l) => l.isEmpty || _clock().difference(_t(l.first.sorulacak)) > kartOmru ? null : _soru(l.first));
 
+  static const _acilanAnahtari = 'koc.acilan_soru';
+
+  /// Penceresi kendiliğinden açılacak çıkış sorusu: taze, cevap bekleyen ve daha önce açılmamış; ders, DYK
+  /// ya da etüt sürerken null.
+  Future<KocSoru?> acilacakSoru() async {
+    final s = await izle().first;
+    final simdi = _clock();
+    if (s == null || !s.olay.cikis || simdi.difference(s.zaman!) > const Duration(hours: 6)) return null;
+    final son = await (_db.select(_db.appMeta)..where((m) => m.metaKey.equals(_acilanAnahtari))).getSingleOrNull();
+    if (son?.metaValue == s.id) return null;
+    return mesgulBitisi(await _takvim.hepsi(), simdi, varsayilanOkul: false) == null ? s : null;
+  }
+
+  Future<void> acildiYaz(KocSoru s) => _db.into(_db.appMeta).insertOnConflictUpdate(AppMetaCompanion.insert(metaKey: _acilanAnahtari, metaValue: s.id));
+
   /// Uygulama açılınca ve veri değişince: sorulacak bir şey varsa tek soru sorulur.
   Future<KocSoru?> guncelle() async {
     final simdi = _clock();

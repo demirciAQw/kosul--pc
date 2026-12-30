@@ -16,6 +16,7 @@ import '../koc/presentation/koc_soruyor.dart';
 import '../takvim/domain/calisma_saatleri.dart';
 import '../takvim/domain/takvim.dart';
 import '../takvim/presentation/calisma_duzenle.dart';
+import '../takvim/presentation/saat_eksik_karti.dart';
 import '../takvim/takvim_providers.dart';
 import '../uzun/presentation/uzun_gorevler_karti.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
@@ -123,6 +124,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 const _BildirimKapaliKarti(),
                 const GunRaporuKarti(),
                 const KocSoruyorKarti(),
+                const SaatEksikKarti(),
                 const AlarmOnayCubugu(),
                 if (running != null) _RunningCard(session: running) else const _StartCard(),
                 if (pending.isNotEmpty) ...[

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +8,10 @@ import '../data/koc_kanal_deposu.dart';
 import '../domain/coach_model.dart';
 import '../domain/koc_ayarlar.dart';
 import '../domain/koc_istek.dart';
+import '../../ses/dikte.dart';
+import '../../ses/presentation/dikte_dugmesi.dart';
+import '../../ses/presentation/sesli_sohbet_screen.dart';
+import '../../ses/ses_motoru.dart';
 import '../koc_providers.dart';
 import 'koc_ek_secici.dart';
 
@@ -82,6 +88,8 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
     final t = _field.text.trim();
     if (t.isEmpty && _ekler.isEmpty) return;
     if (ref.read(kocSohbetDenetleyiciProvider).gonderiyor) return;
+    // Süren dikte gönderilmiş yazıyı geri getirmesin.
+    unawaited(ref.read(dikteProvider.notifier).birak());
     final ekler = [..._ekler];
     final duzenlenen = ref.read(kocDuzenlenenProvider);
     ref.read(kocDuzenlenenProvider.notifier).sec(null);
@@ -156,6 +164,7 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
     final duzenlenen = ref.watch(kocDuzenlenenProvider);
     final burada = durum.gonderiyor && durum.kanal == _kanal;
     final genel = _kanal == yeniGenelKanal || (ref.watch(kocKanallarProvider).value ?? const <KocKanal>[]).any((k) => k.id == _kanal && k.genel);
+    final ses = ref.watch(sesAktifProvider);
     const cizgisiz = InputBorder.none;
 
     return SafeArea(
@@ -249,6 +258,7 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
                     ),
                   ),
                 ),
+                if (!burada) DikteDugmesi(key: const Key('koc-dikte'), alan: _field),
                 if (burada)
                   IconButton.filled(
                     key: const Key('koc-durdur'),
@@ -261,6 +271,15 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
                     listenable: _field,
                     builder: (_, _) {
                       final bos = _field.text.trim().isEmpty && _ekler.isEmpty;
+                      // Yazacak bir şey yokken aynı yer sesli sohbeti açar.
+                      if (bos && ses && !durum.gonderiyor && duzenlenen == null) {
+                        return IconButton.filled(
+                          key: const Key('koc-sesli'),
+                          tooltip: 'Sesli sohbet',
+                          onPressed: _yukleniyor ? null : () => sesliSohbetAc(context, ref),
+                          icon: const Icon(Icons.graphic_eq_rounded),
+                        );
+                      }
                       return IconButton.filled(
                         key: const Key('koc-gonder'),
                         tooltip: durum.gonderiyor ? 'Öbür sohbette cevap yazılıyor' : 'Gönder',

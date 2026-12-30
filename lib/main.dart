@@ -46,8 +46,9 @@ Future<void> main() async {
   await KontrolKoprusu.arayuzBasliyor();
 
   // Yedekten geri yükleme bekliyorsa veritabanı AÇILMADAN uygulanır (eskisi taşınır, silinmez).
+  var geriYuklendi = false;
   try {
-    await bekleyenGeriYuklemeyiUygula(await getApplicationDocumentsDirectory());
+    geriYuklendi = await bekleyenGeriYuklemeyiUygula(await getApplicationDocumentsDirectory());
   } catch (_) {}
 
   // Veritabanı tembel açılır; açılışı burada başlatıp medya klasörüyle paralel bekletiriz.
@@ -56,6 +57,11 @@ Future<void> main() async {
   final media = await LocalMediaStorage.open();
   final onbellek = await getApplicationCacheDirectory();
   await dbReady;
+  if (geriYuklendi) {
+    try {
+      await geriYuklemeSonrasi(database);
+    } catch (_) {}
+  }
   // Eski sürümün "haftalık sabit program" metni (ya da eski yedek) takvime taşınır; yoksa bir okuma.
   try {
     await sabitProgramiTasi(database, TakvimDeposu(database));

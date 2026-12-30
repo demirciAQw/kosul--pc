@@ -158,13 +158,14 @@ class _EskiProgramKarti extends ConsumerWidget {
 }
 
 /// Ekle / düzenle penceresi. [kalem] verilirse düzenler ve silme düğmesi çıkar.
-Future<void> kalemDuzenle(BuildContext context, WidgetRef ref, {TakvimKalemi? kalem, int? gun, TakvimTuru? yeniTur, String yeniBaslik = ''}) async {
+Future<void> kalemDuzenle(BuildContext context, WidgetRef ref, {TakvimKalemi? kalem, int? gun, TakvimTuru? yeniTur, String yeniBaslik = '', int yeniBas = 8 * 60, int yeniBit = 9 * 60}) async {
   final baslik = TextEditingController(text: kalem?.baslik ?? yeniBaslik);
   final yer = TextEditingController(text: kalem?.yer ?? '');
   var tur = kalem?.tur ?? yeniTur ?? TakvimTuru.ders;
   var gunler = kalem?.gunler ?? (gun == null ? haftaIci : gunMaskesi([gun]));
-  var bas = TimeOfDay(hour: (kalem?.baslangicDk ?? 8 * 60) ~/ 60, minute: (kalem?.baslangicDk ?? 8 * 60) % 60);
-  var bit = TimeOfDay(hour: (kalem?.bitisDk ?? 9 * 60) ~/ 60, minute: (kalem?.bitisDk ?? 9 * 60) % 60);
+  final ilkBas = kalem?.baslangicDk ?? yeniBas, ilkBit = kalem?.bitisDk ?? yeniBit;
+  var bas = TimeOfDay(hour: ilkBas ~/ 60, minute: ilkBas % 60);
+  var bit = TimeOfDay(hour: ilkBit ~/ 60, minute: ilkBit % 60);
   final messenger = ScaffoldMessenger.of(context);
   final sonuc = await showDialog<String>(
     context: context,

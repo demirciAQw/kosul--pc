@@ -43,6 +43,14 @@ class _KocSoruyorState extends ConsumerState<KocSoruyor> {
     router.go(AppRoutes.koc);
   }
 
+  /// Yanlış sorusuna cevap: soru kapanır, istenen sayfa açılır.
+  Future<void> _yanlis(void Function(GoRouter router)? sonra) async {
+    final router = sonra == null ? null : GoRouter.of(context);
+    await ref.read(kocSoruServisiProvider).cevapla(widget.soru.id);
+    widget.kapat?.call();
+    if (router != null) sonra!(router);
+  }
+
   Future<void> _gec() async {
     await ref.read(kocSoruServisiProvider).gec(widget.soru.id);
     widget.kapat?.call();
@@ -66,7 +74,25 @@ class _KocSoruyorState extends ConsumerState<KocSoruyor> {
           child: Wrap(spacing: 8, children: [for (final h in hizli) ActionChip(label: Text(h), onPressed: gonderiyor ? null : () => _gonder(h))]),
         ),
       const SizedBox(height: 8),
-      if (form)
+      if (widget.soru.olay == SoruOlayi.yanlis)
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          FilledButton.icon(
+            key: const Key('yanlis-foto'),
+            onPressed: () => _yanlis((r) => r.push(AppRoutes.newQuestion)),
+            icon: const Icon(Icons.add_a_photo_outlined),
+            label: const Text('Fotoğraf çek'),
+          ),
+          OutlinedButton(
+            key: const Key('yanlis-koc'),
+            onPressed: () {
+              ref.read(kocAktifKanalProvider.notifier).sec(anaKanal);
+              _yanlis((r) => r.go(AppRoutes.koc));
+            },
+            child: const Text('Koça sor'),
+          ),
+          TextButton(key: const Key('yanlis-yok'), onPressed: () => _yanlis(null), child: const Text('Çıkmadı')),
+        ])
+      else if (form)
         Align(
           alignment: Alignment.centerRight,
           child: FilledButton(
@@ -126,7 +152,7 @@ class KocSoruSeridi extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(kocBekleyenSoruProvider).value;
-    if (s == null || !s.olay.form) return const SizedBox.shrink();
+    if (s == null || !(s.olay.form || s.olay == SoruOlayi.yanlis)) return const SizedBox.shrink();
     return Card(
       key: const Key('koc-soru-seridi'),
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -134,7 +160,7 @@ class KocSoruSeridi extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
         child: Row(children: [
           Expanded(child: Text(s.metin, maxLines: 3, overflow: TextOverflow.ellipsis)),
-          TextButton(key: const Key('koc-serit-cevapla'), onPressed: () => kocFormuAc(context, s), child: const Text('Cevapla')),
+          TextButton(key: const Key('koc-serit-cevapla'), onPressed: () => kocSorusuPenceresi(context, s), child: const Text('Cevapla')),
           IconButton(tooltip: 'Şimdi değil', onPressed: () => ref.read(kocSoruServisiProvider).gec(s.id), icon: const Icon(Icons.close_rounded, size: 20)),
         ]),
       ),
@@ -146,14 +172,17 @@ class KocSoruSeridi extends ConsumerWidget {
 Future<void> kocSoruyuAc(BuildContext context, KocSoru soru) async {
   final s = await ProviderScope.containerOf(context, listen: false).read(kocSoruServisiProvider).sor(soru);
   if (s == null || !context.mounted) return;
-  await showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    useSafeArea: true,
-    builder: (c) => Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 12, 16 + altBosluk(c)),
-      child: KocSoruyor(soru: s, kapat: () => sayfayiKapat(c)),
-    ),
-  );
+  await _soruPenceresi(context, s);
 }
+
+Future<void> _soruPenceresi(BuildContext context, KocSoru s) => kocPenceresi(
+      context,
+      s,
+      (c) => Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 12, 16 + altBosluk(c)),
+        child: KocSoruyor(soru: s, kapat: () => sayfayiKapat(c)),
+      ),
+    );
+
+/// Sorulmuş bir sorunun penceresi: formu varsa formu, yoksa kartı.
+Future<void> kocSorusuPenceresi(BuildContext context, KocSoru s) => s.olay.form ? kocFormuAc(context, s) : _soruPenceresi(context, s);

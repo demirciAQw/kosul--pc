@@ -25,6 +25,10 @@ int _sn(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
 const calismaGecikmesi = Duration(minutes: 3);
 const cevapsizGecikmesi = Duration(minutes: 10);
 
+/// Vakti geçmiş ama gidememiş soru, meşguliyet bittikten sonra en geç bu kadar içinde gider.
+const cikisOmru = Duration(hours: 3);
+const tutulanOmru = Duration(hours: 1);
+
 MesajSablonu olayinSablonu(SoruOlayi o) => switch (o) {
       SoruOlayi.oturum => MesajSablonu.oturumSonrasi,
       SoruOlayi.calisma => MesajSablonu.calismaSonrasi,
@@ -82,7 +86,19 @@ class KocMesajGirdiOkuyucu {
     final takvim = await _takvim.hepsi();
     final gun = DateTime(simdi.year, simdi.month, simdi.day);
     final olaylar = <KocOlay>[];
-    void ekle(DateTime t, KocSoru s) => olaylar.add(KocOlay(t, olayinSablonu(s.olay), s.metin, s.anahtar));
+    // Meşgulken (ya da başka bir sorunun hemen ardından) vakti geçen soru plan yenilenince kaybolmaz:
+    // meşguliyet bitince gider. Gitmiş olanı kurallar ikinci kez göndermez.
+    void ekle(DateTime t, KocSoru s) {
+      final sablon = olayinSablonu(s.olay);
+      var z = t;
+      if (!t.isAfter(simdi)) {
+        final bos = mesgulBitisi(takvim, t)?.add(const Duration(minutes: 5)) ?? t;
+        final pay = cikisSablonlari.contains(sablon) ? cikisOmru : bos.isAfter(t) ? tutulanOmru : Duration.zero;
+        if (gunAnahtariYaz(t) != gunAnahtariYaz(simdi) || simdi.difference(bos) >= pay) return;
+        z = bos.isAfter(simdi) ? bos : simdi.add(const Duration(minutes: 2));
+      }
+      olaylar.add(KocOlay(z, sablon, s.metin, s.anahtar));
+    }
 
     final gorevler = await _gorevler.hepsi();
     final adlar = await tabloAdlari(_db);
@@ -116,11 +132,11 @@ class KocMesajGirdiOkuyucu {
     final etut = gorevler.where((g) => g.id == gorevEtut).firstOrNull;
     for (final c in etutCikislari(calismaSaatleri(takvim, await _planlar.hepsi(bas: gunAnahtariYaz(dun)), dun, gunSayisi: 4))) {
       // O saatte oturum varsa oturumun sorusu yeter.
-      if ((etut?.gunde(c.bas) ?? false) && c.bit.isAfter(gun) && c.durum == PlanDurumu.planli && !calisilan.any((o) => o.$1.isBefore(c.bit) && c.bas.isBefore(o.$2))) ekle(c.bit.add(calismaGecikmesi), calismaSorusu(c, okulda: c.gun == gunAnahtariYaz(gun) ? bugunIslenen : const []));
+      if ((etut?.gunde(c.bas) ?? false) && !bugunSorulan.containsKey(calismaSorusu(c).anahtar) && c.bit.isAfter(gun) && c.durum == PlanDurumu.planli && !calisilan.any((o) => o.$1.isBefore(c.bit) && c.bas.isBefore(o.$2))) ekle(c.bit.add(calismaGecikmesi), calismaSorusu(c, okulda: c.gun == gunAnahtariYaz(gun) ? bugunIslenen : const []));
     }
     for (final r in await _q(
       "SELECT id, soru, sorulacak, durum, olay, anahtar, sayac FROM koc_takipler WHERE (durum = 'acik' AND sorulacak > ?) OR (durum = 'soruldu' AND sorulacak > ?) ORDER BY sorulacak LIMIT 20",
-      [Variable.withInt(_sn(simdi)), Variable.withInt(_sn(simdi.subtract(cevapsizGecikmesi)))],
+      [Variable.withInt(_sn(gun)), Variable.withInt(_sn(simdi.subtract(cevapsizGecikmesi)))],
     )) {
       final olay = SoruOlayi.coz(r.data['olay'] as String?);
       final bekliyor = r.data['durum'] == 'soruldu';

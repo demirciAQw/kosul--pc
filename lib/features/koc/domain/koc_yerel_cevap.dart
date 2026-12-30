@@ -6,6 +6,7 @@ import '../../takvim/domain/calisma_saatleri.dart';
 import '../../takvim/domain/takvim.dart';
 import '../../yapilacaklar/domain/yapilacak.dart';
 import 'koc_secim.dart' show sadeHarf;
+import 'koc_sorular.dart' show SoruOlayi;
 
 /// Telefonun cevabının kaynağı (`koc_sohbet.kaynak`): koç bunu kendi sözü gibi görür.
 const kocTelefonKaynagi = 'telefon';
@@ -44,6 +45,12 @@ class YerelUyku extends YerelIstek {
   int get sureDk => (kalkti - yatti + 1440) % 1440;
 }
 
+/// "Okulum bitti", "DYK'dan çıktım", "etütten çıktım": telefon o çıkışın sorusunu hemen sorar.
+class YerelCikis extends YerelIstek {
+  const YerelCikis(this.olay);
+  final SoruOlayi olay;
+}
+
 class YerelSoz extends YerelIstek {
   const YerelSoz(this.cevap);
   final String cevap;
@@ -57,6 +64,8 @@ final _calisma = RegExp(r'^bugun (?:kac saat|ne kadar|kac dakika) calistim$');
 final _ekran = RegExp(r'^bugun (?:(?:kac saat|ne kadar) telefon(?:da|a) (?:kaldim|baktim|gecirdim)|telefonda (?:kac saat|ne kadar)(?: vakit)? (?:kaldim|gecirdim)|ekran surem (?:ne|kac|ne kadar))$');
 final _tesekkur = RegExp(r'^(?:tamam |tmm |ok |cok )?(?:tesekkurler|tesekkur ederim|tesekkur|sagol|sag ol|saol|eyvallah|tsk|tsklr)$');
 final _tamam = RegExp(r'^(?:tamam|tmm|ok|okey|peki|olur|tamamdir)$');
+
+final _cikis = RegExp(r'^(?:(?:ben|bugun|simdi|yeni|koc|hocam|az once) )*(?:(okul)(?:um|dan|umdan)?|(dyk|kurs)(?: ?(?:m|im|um|den|dan|tan|umdan|mden|imden))?|(etut|etud)(?:um|ten|umden)?) (?:bitti|ciktim|geldim|dondum)(?: koc| hocam)?$');
 
 const _saatKalibi = r'(\d{1,2})(?:[ :.](\d{2}))?(?: ?(?:da|de|ta|te))?';
 final _uyku = RegExp('^(gunaydin )?(?:dun (?:gece |aksam )?|gece )?(?:saat )?$_saatKalibi (?:yattim|uyudum) (?:ve )?(?:sabah )?(?:saat )?$_saatKalibi (?:kalktim|uyandim)\$');
@@ -88,6 +97,7 @@ YerelIstek? yerelIstek(String mesaj, DateTime simdi, {String sonKoc = ''}) {
     return YerelDersler(DateTime(gun.year, gun.month, gun.day + fark));
   }
   if (_uyku.firstMatch(m) case final u?) return _uykuCoz(u);
+  if (_cikis.firstMatch(m) case final c?) return YerelCikis(c[1] != null ? SoruOlayi.okul : c[2] != null ? SoruOlayi.kurs : SoruOlayi.calisma);
   if (_odevler.hasMatch(m)) return const YerelOdevler();
   if (_calisma.hasMatch(m)) return const YerelCalisma();
   if (_ekran.hasMatch(m)) return const YerelEkran();

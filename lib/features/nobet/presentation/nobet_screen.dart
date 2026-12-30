@@ -11,7 +11,7 @@ import '../../ekran/ekran_providers.dart';
 import '../../koc/domain/koc_mesaj_ayarlari.dart';
 import '../../koc/koc_providers.dart' show kocMesajAyarlariProvider;
 import '../../takvim/domain/takvim.dart';
-import '../../takvim/presentation/takvim_screen.dart' show kalemDuzenle;
+import '../../takvim/presentation/saat_eksik_karti.dart' show saatEkle;
 import '../../takvim/takvim_providers.dart';
 import '../domain/nobet.dart';
 import '../nobet_providers.dart';
@@ -156,7 +156,7 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
                 trailing: TextButton(
                   onPressed: () => n > 0
                       ? context.push(AppRoutes.takvim)
-                      : kalemDuzenle(context, ref, yeniTur: b == OdakBolumu.etut ? TakvimTuru.etut : TakvimTuru.ders, yeniBaslik: b == OdakBolumu.dyk ? 'DYK ' : ''),
+                      : saatEkle(context, ref, b),
                   child: Text(n > 0 ? 'Gör' : 'Ekle'),
                 ),
               ),

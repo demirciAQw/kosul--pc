@@ -81,6 +81,11 @@ class Dikte extends Notifier<DikteDurumu> {
     });
   }
 
+  /// Yalnız [sahip] dinliyorsa bırakır (alanı ekrandan kalktı).
+  Future<void> birakirsa(Object sahip) async {
+    if (ref.mounted && identical(state.sahip, sahip)) await birak();
+  }
+
   /// Hemen kapanır (yazılan kalır).
   Future<void> birak({SesHatasi? hata}) async {
     final acikti = state.sahip != null;

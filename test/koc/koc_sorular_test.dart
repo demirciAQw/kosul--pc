@@ -57,13 +57,21 @@ void main() {
     });
 
     test('olaylar üst üste yağmaz: bekleyen ya da az önceki sorunun ardından beklenir, biten oturum hariç', () {
-      final o = [s('calisma:1', SoruOlayi.calisma)];
+      final o = [s('yapilacak:1', SoruOlayi.yapilacak)];
       KocSoru? m(List<SorulmusSoru> g, [List<KocSoru>? l]) => siradakiSoru(simdi: _simdi, olaylar: l ?? o, meraklar: const [], gecmis: g);
       expect(m([e('x', _simdi.subtract(const Duration(minutes: 1)))]), isNull);
       expect(m([e('x', _simdi.subtract(const Duration(hours: 1)), bekliyor: true)]), isNull);
       expect(m([e('x', _simdi.subtract(const Duration(minutes: 1)), bekliyor: true)], [s('oturum:1', SoruOlayi.oturum)])!.anahtar, 'oturum:1');
-      expect(m([e('x', _simdi.subtract(const Duration(minutes: 21)))])!.anahtar, 'calisma:1');
-      expect(m([e('x', _simdi.subtract(const Duration(hours: 3)), bekliyor: true)])!.anahtar, 'calisma:1');
+      expect(m([e('x', _simdi.subtract(const Duration(minutes: 21)))])!.anahtar, 'yapilacak:1');
+      expect(m([e('x', _simdi.subtract(const Duration(hours: 3)), bekliyor: true)])!.anahtar, 'yapilacak:1');
+    });
+
+    test('çıkış sorusu merak sorusunun ardında beklemez, yalnız cevapsız başka bir çıkış sorusunu bekler', () {
+      KocSoru? m(List<SorulmusSoru> g) => siradakiSoru(simdi: _simdi, olaylar: [s('okul:1', SoruOlayi.okul)], meraklar: const [], gecmis: g);
+      final az = _simdi.subtract(const Duration(minutes: 1));
+      expect(m([e('m', az, bekliyor: true, o: SoruOlayi.merak)])!.anahtar, 'okul:1');
+      expect(m([e('calisma:1', az, bekliyor: true, o: SoruOlayi.calisma, form: true)]), isNull);
+      expect(m([e('okul:1', az, o: SoruOlayi.okul)]), isNull, reason: 'aynı soru iki kez sorulmaz');
     });
 
     test('merak: bekleyen soru varken, 3 saat dolmadan ve günde ikiden çok sorulmaz', () {
@@ -76,9 +84,9 @@ void main() {
     });
 
     test('formla cevaplanan sorunun ardından sıradaki hemen gelir; koçun görevleri günde üçü geçmez', () {
-      final o = [s('okul:x', SoruOlayi.okul)];
+      final o = [s('bos:x', SoruOlayi.bosZaman)];
       KocSoru? m(List<SorulmusSoru> g, [List<KocSoru>? l]) => siradakiSoru(simdi: _simdi, olaylar: l ?? o, meraklar: const [], gecmis: g);
-      expect(m([e('uyku:x', _simdi, o: SoruOlayi.uyku, cevaplandi: true, form: true)])!.anahtar, 'okul:x');
+      expect(m([e('uyku:x', _simdi, o: SoruOlayi.uyku, cevaplandi: true, form: true)])!.anahtar, 'bos:x');
       expect(m([e('uyku:x', _simdi, o: SoruOlayi.uyku, form: true)]), isNull);
       final g = [for (var i = 0; i < 3; i++) e('g$i', _simdi.subtract(Duration(hours: 3 + i)), o: SoruOlayi.gorev)];
       expect(m(g, [s('g9', SoruOlayi.gorev)]), isNull);
@@ -186,9 +194,9 @@ void main() {
       final k = await _kur(acik: {gorevOkul})..simdi = DateTime(2026, 11, 30, 16);
       await k.kalem('d', 'ders', 'Fizik', 8 * 60, 15 * 60);
       expect((await k.servis.guncelle())!.metin, contains('Fizik'));
-      final b = await _kur(acik: {gorevOkul})..simdi = DateTime(2026, 11, 30, 15, 5);
+      final b = await _kur(acik: {gorevOkul})..simdi = DateTime(2026, 11, 30, 15, 2);
       await b.kalem('d', 'ders', 'Fizik', 8 * 60, 15 * 60);
-      expect((await b.servis.guncelle())?.olay, isNot(SoruOlayi.okul), reason: 'daha yolda');
+      expect((await b.servis.guncelle())?.olay, isNot(SoruOlayi.okul), reason: 'ders yeni bitti');
     });
 
     test('okul saati bilinmiyorsa bir kez merak eder; aynı anda ikinci soru açmaz', () async {

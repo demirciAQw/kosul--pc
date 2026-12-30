@@ -7,29 +7,45 @@ import '../../../app/routes.dart';
 import '../../../core/di/core_providers.dart';
 import '../../../core/utils/alt_bosluk.dart';
 import '../../../core/utils/sayfayi_kapat.dart';
+import '../../ses/presentation/dikte_dugmesi.dart';
 import '../../saglik/domain/saglik.dart' show enAzUykuDk, enCokUykuDk, sureMetni;
+import '../../ses/ses_motoru.dart' show sesAktifProvider;
 import '../../takvim/domain/calisma_saatleri.dart';
 import '../../takvim/takvim_providers.dart';
 import '../../yapilacaklar/presentation/yapilacak_duzenle.dart';
 import '../data/koc_bildirim_deposu.dart' show kocCevapIsle;
 import '../data/koc_form_kaydi.dart';
+import '../domain/ders_ayikla.dart';
+import '../domain/koc_gunluk.dart';
 import '../domain/koc_gunluk_sorular.dart' show kursOkullaBirlikte;
 import '../domain/koc_istek.dart' show anaKanal;
 import '../domain/koc_sorular.dart';
 import '../domain/koc_tablo.dart';
+import '../domain/konu_durumu.dart' show dersKoku;
 import '../koc_providers.dart';
 
 /// Koçun günlük sorusunun formu, alttan açılır. Kaydedilen cevap telefonda kalır; Claude'a istek gitmez.
-Future<void> kocFormuAc(BuildContext context, KocSoru soru) => showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (c) => Padding(
+/// Bir soru iki kez üst üste açılmaz (bildirime dokunma ve kendiliğinden açılma aynı ana denk gelebilir).
+Future<void> kocFormuAc(BuildContext context, KocSoru soru) => kocPenceresi(
+      context,
+      soru,
+      (c) => Padding(
         padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + altBosluk(c)),
         child: KocFormu(soru: soru, kapat: () => sayfayiKapat(c)),
       ),
     );
+
+final _acikSorular = <String>{};
+
+/// [soru]nun alttan açılan penceresi; zaten açıksa bir şey yapmaz.
+Future<void> kocPenceresi(BuildContext context, KocSoru soru, WidgetBuilder kur) async {
+  if (!_acikSorular.add(soru.anahtar)) return;
+  try {
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true, showDragHandle: true, useSafeArea: true, builder: kur);
+  } finally {
+    _acikSorular.remove(soru.anahtar);
+  }
+}
 
 /// Sorunun ait olduğu gün (anahtarındaki tarih; yoksa bugün).
 DateTime soruGunu(KocSoru s, DateTime simdi) {
@@ -48,6 +64,12 @@ class _DersSatiri {
   /// Programdan gelen ders: adı değişmez.
   final bool sabit;
   bool bos = false;
+
+  /// Bu derste en son işlenen konu: aynı konuya devam ettilerse tek dokunuş.
+  String? sonKonu;
+
+  /// Alanı sesle anlatım doldurduysa yazdığı: öğrencinin elle yazdığına dokunulmaz.
+  String sesten = '';
 
   void dispose() {
     ders.dispose();
@@ -68,8 +90,14 @@ class _KocFormuState extends ConsumerState<KocFormu> {
   final _yazi = TextEditingController();
   var _dersler = <_DersSatiri>[];
   int? _dk;
-  PlanDurumu? _durum;
-  CalismaSaati? _saat;
+
+  /// "Günün nasıl geçti?"; [_gunSesten]: sesle anlatımın yazdığı.
+  final _gunNotu = TextEditingController();
+  String _gunSesten = '';
+
+  /// Çıkılan etüt ve ona bitişik olanlar; [_durumlar] her birinin cevabı.
+  var _blok = <CalismaSaati>[];
+  var _durumlar = <PlanDurumu?>[null];
   KocTablo? _tablo;
   final _alanlar = <String, String>{};
   bool _hazir = false, _mesgul = false, _kapaniyor = false;
@@ -87,6 +115,7 @@ class _KocFormuState extends ConsumerState<KocFormu> {
   @override
   void dispose() {
     _yazi.dispose();
+    _gunNotu.dispose();
     for (final d in _dersler) {
       d.dispose();
     }
@@ -106,10 +135,16 @@ class _KocFormuState extends ConsumerState<KocFormu> {
             if (s.olay == SoruOlayi.kurs ? d.kurs : (!d.kurs || birlikte)) _DersSatiri(ders: d.ders, saatler: d.saatler, dyk: d.kurs, sabit: true),
         ];
         if (_dersler.isEmpty) _dersler = [for (var i = 0; i < 3; i++) _DersSatiri(dyk: s.olay == SoruOlayi.kurs)];
+        final eski = await ref.read(kocCizelgeDeposuProvider).okul(bas: DateTime(_gun.year, _gun.month, _gun.day - 30));
+        for (final d in _dersler.where((d) => d.sabit)) {
+          d.sonKonu = eski.where((o) => o.dyk == d.dyk && o.konu.length <= 40 && dersKoku(o.ders) == dersKoku(d.ders.text)).lastOrNull?.konu;
+        }
       case SoruOlayi.calisma:
         final gun = _gun;
         final saatler = calismaSaatleri(await ref.read(takvimDeposuProvider).hepsi(), await ref.read(oturumPlaniDeposuProvider).hepsi(bas: gunAnahtariYaz(gun)), gun);
-        _saat = saatler.where((c) => 'calisma:${c.anahtar}' == s.anahtar).firstOrNull;
+        final saat = saatler.where((c) => 'calisma:${c.anahtar}' == s.anahtar).firstOrNull;
+        if (saat != null) _blok = [for (final c in etutBlogu(saatler, saat)) if (identical(c, saat) || c.durum == PlanDurumu.planli) c];
+        _durumlar = List.filled(_ayri ? _blok.length : 1, null);
       case SoruOlayi.tablo:
         final g = await ref.read(kocGorevDeposuProvider).bul(s.anahtar.split(':').elementAtOrNull(1) ?? '');
         _tablo = g?.tabloId == null ? null : await ref.read(kocTabloDeposuProvider).bul(g!.tabloId!);
@@ -119,10 +154,27 @@ class _KocFormuState extends ConsumerState<KocFormu> {
     if (mounted) setState(() => _hazir = true);
   }
 
+  /// Etütlerin planı yazılıysa her biri ayrı sorulur; değilse hepsine tek cevap yeter.
+  bool get _ayri => _blok.length > 1 && _blok.any((c) => c.ne.isNotEmpty);
+
+  /// Sesle anlatılan derslere dağıtılır; söz uzadıkça yeniden. Elle yazılan alan olduğu gibi kalır.
+  void _anlatti(String soz) {
+    final r = dersleriAyikla(soz, [for (final d in _dersler) d.ders.text]);
+    setState(() {
+      for (final (i, d) in _dersler.indexed) {
+        if (d.konu.text != d.sesten) continue;
+        final x = r.dersler[i];
+        if (x?.bos ?? false) d.bos = true;
+        d.konu.text = d.sesten = x?.konu ?? '';
+      }
+      if (_gunNotu.text == _gunSesten) _gunNotu.text = _gunSesten = r.gun;
+    });
+  }
+
   bool get _dolu => switch (widget.soru.olay) {
         SoruOlayi.uyku => _dk != null,
-        SoruOlayi.okul || SoruOlayi.kurs => _dersler.any((d) => d.ders.text.trim().isNotEmpty && (d.bos || d.konu.text.trim().isNotEmpty)),
-        SoruOlayi.calisma => _durum != null,
+        SoruOlayi.okul || SoruOlayi.kurs => _gunNotu.text.trim().isNotEmpty || _dersler.any((d) => d.ders.text.trim().isNotEmpty && (d.bos || d.konu.text.trim().isNotEmpty)),
+        SoruOlayi.calisma => _durumlar.every((d) => d != null),
         SoruOlayi.tablo => _alanlar.values.any((v) => v.trim().isNotEmpty),
         _ => _yazi.text.trim().isNotEmpty,
       };
@@ -143,8 +195,21 @@ class _KocFormuState extends ConsumerState<KocFormu> {
             for (final d in _dersler)
               if (d.ders.text.trim().isNotEmpty) DersCevabi(ders: d.ders.text.trim(), dyk: d.dyk, konu: d.konu.text, bosGecti: d.bos),
           ]);
+          if (_gunNotu.text.trim().isNotEmpty) {
+            await ref.read(kocGunlukDeposuProvider).yaz(
+                  gun: gunAnahtariYaz(gun),
+                  konu: widget.soru.olay == SoruOlayi.kurs ? 'DYK' : null,
+                  tur: GunlukTuru.gun,
+                  metin: _gunNotu.text,
+                  kaynak: GunlukKaynagi.ogrenciDedi,
+                );
+          }
         case SoruOlayi.calisma:
-          await _kayit.calisma(widget.soru.anahtar, _durum!, _yazi.text, saat: _saat);
+          if (_blok.isEmpty) await _kayit.calisma(widget.soru.anahtar, _durumlar.first!, _yazi.text);
+          for (final (i, c) in _blok.indexed) {
+            // Plansız etütlerde anlattığı hepsinindir; planlı olanlarda yalnız sonuncunun notudur.
+            await _kayit.calisma('calisma:${c.anahtar}', _durumlar[_ayri ? i : 0]!, _ayri && i < _blok.length - 1 ? '' : _yazi.text, saat: c);
+          }
         case SoruOlayi.tablo:
           final t = _tablo;
           if (t != null) await _kayit.tablo(t, gun, {for (final e in _alanlar.entries) if (e.value.trim().isNotEmpty) e.key: e.value});
@@ -186,14 +251,19 @@ class _KocFormuState extends ConsumerState<KocFormu> {
         for (final (v, ad) in l) ChoiceChip(label: Text(ad), selected: secili == v, onSelected: (s) => setState(() => sec(s ? v : null))),
       ]);
 
-  Widget _metin(TextEditingController c, String ipucu, {Key? key}) => TextField(
+  Widget _metin(TextEditingController c, String ipucu, {Key? key, bool sesle = false}) => TextField(
         key: key,
         controller: c,
         minLines: 1,
         maxLines: 4,
         textCapitalization: TextCapitalization.sentences,
         onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(hintText: ipucu, isDense: true, border: const OutlineInputBorder()),
+        decoration: InputDecoration(
+          hintText: ipucu,
+          isDense: true,
+          border: const OutlineInputBorder(),
+          suffixIcon: sesle && ref.watch(sesAktifProvider) ? DikteDugmesi(alan: c, soz: (_) => setState(() {})) : null,
+        ),
       );
 
   Widget _govde(ThemeData theme) {
@@ -212,6 +282,12 @@ class _KocFormuState extends ConsumerState<KocFormu> {
         ]);
       case SoruOlayi.okul || SoruOlayi.kurs:
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (ref.watch(sesAktifProvider)) ...[
+            DikteDugmesi(key: const Key('form-sesle'), etiket: 'Sesle anlat', soz: _anlatti),
+            const SizedBox(height: 10),
+          ],
+          _metin(_gunNotu, widget.soru.olay == SoruOlayi.kurs ? 'DYK nasıl geçti?' : 'Günün nasıl geçti?', key: const Key('form-gun')),
+          const SizedBox(height: 12),
           for (final (i, d) in _dersler.indexed)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -227,6 +303,13 @@ class _KocFormuState extends ConsumerState<KocFormu> {
                 ]),
                 const SizedBox(height: 4),
                 _metin(d.konu, d.bos ? 'Boş derste ne yaptın?' : 'Ne işlediniz?', key: Key('form-konu-$i')),
+                if (d.sonKonu != null && !d.bos && d.konu.text.trim().isEmpty)
+                  ActionChip(
+                    key: Key('form-devam-$i'),
+                    visualDensity: VisualDensity.compact,
+                    label: Text('Yine ${d.sonKonu}'),
+                    onPressed: () => setState(() => d.konu.text = d.sonKonu!),
+                  ),
               ]),
             ),
           Wrap(spacing: 8, children: [
@@ -241,9 +324,12 @@ class _KocFormuState extends ConsumerState<KocFormu> {
         ]);
       case SoruOlayi.calisma:
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _secenekler(const [(PlanDurumu.tamam, 'Bitirdim'), (PlanDurumu.yarim, 'Yarım kaldı'), (PlanDurumu.yapilmadi, 'Yapamadım')], _durum, (v) => _durum = v),
-          const SizedBox(height: 8),
-          _metin(_yazi, 'Ne yaptın, ne kaldı?', key: const Key('form-metin')),
+          for (final (i, d) in _durumlar.indexed) ...[
+            if (_ayri) Text('${_blok[i].baslik}${_blok[i].ne.isEmpty ? '' : ': ${_blok[i].ne}'}', style: theme.textTheme.labelLarge),
+            _secenekler(const [(PlanDurumu.tamam, 'Bitirdim'), (PlanDurumu.yarim, 'Yarım kaldı'), (PlanDurumu.yapilmadi, 'Yapamadım')], d, (v) => _durumlar[i] = v),
+            const SizedBox(height: 8),
+          ],
+          _metin(_yazi, 'Ne yaptın, ne kaldı?', key: const Key('form-metin'), sesle: true),
         ]);
       case SoruOlayi.tablo:
         final t = _tablo;

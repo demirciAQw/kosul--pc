@@ -100,7 +100,7 @@ List<GunlukSoru> gunlukSorular({
   }
 
   if (acik.containsKey(gorevOkul) && okulSonu != null && !kayit.okul) {
-    cikis(gorevOkul, 'okul:$g', okulSonu, (a) => okulSorusu(a, [for (final d in dersler) if (!d.kurs || birlikte) d.ders], sinavlar: sinavlar), bilinen: okulCikisi(takvim, gun) != null);
+    cikis(gorevOkul, 'okul:$g', okulSonu, (a) => okulSorusu(a, {for (final d in dersler) if (!d.kurs || birlikte) d.ders}.toList(), sinavlar: sinavlar), bilinen: okulCikisi(takvim, gun) != null);
   }
   if (acik.containsKey(gorevKurs) && kursSonu != null && !kayit.kurs && !(birlikte && acik.containsKey(gorevOkul))) {
     cikis(gorevKurs, 'kurs:$g', kursSonu, (a) => kursSorusu(a, [for (final d in dersler) if (d.kurs) d.ders]));

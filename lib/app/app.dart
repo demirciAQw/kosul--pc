@@ -14,6 +14,7 @@ import '../features/koc/koc_kontrol_koprusu.dart';
 import '../features/koc/koc_kontrol_servisi.dart';
 import '../features/koc/kitap_okuma_servisi.dart';
 import '../features/koc/koc_providers.dart';
+import '../features/koc/presentation/koc_soruyor.dart' show kocSorusuPenceresi;
 import '../features/nobet/nobet_providers.dart';
 import 'routes.dart';
 import '../features/question_bank/question_bank_providers.dart';
@@ -61,6 +62,7 @@ class _KocumAppState extends ConsumerState<KocumApp> {
       onResume: () {
         ref.invalidate(bugunProvider);
         _kocYenidenPlanla();
+        unawaited(_cikisPenceresi());
         unawaited(ref.read(kocSohbetDenetleyiciProvider.notifier).oneGeldi());
         unawaited(ref.read(ekranSuresiniOlcProvider)());
         unawaited(ref.read(saglikEsitleProvider)());
@@ -139,6 +141,9 @@ class _KocumAppState extends ConsumerState<KocumApp> {
       // Ödev işaretlenince uyarı beklemeden durur.
       unawaited(ref.read(nobetiKurProvider)().catchError((_) {}));
     });
+    ref.listenManual(kocBekleyenSoruProvider, (_, next) {
+      if (next.value?.olay.cikis ?? false) unawaited(_cikisPenceresi());
+    }, fireImmediately: true);
     // Ayar değişimi `kocMesajAyarlariProvider.guncelle` içinde zaten yeniden planlar.
     final servis = ref.read(kocBildirimServisiProvider);
     _kocDokunma = servis.dokunmalar.listen(_kocYuku);
@@ -157,6 +162,28 @@ class _KocumAppState extends ConsumerState<KocumApp> {
     ref.listenManual(welcomeSeenProvider, (_, next) {
       if (next.value == true) unawaited(ref.read(bildirimIzniniIsteProvider)());
     }, fireImmediately: true);
+  }
+
+  /// Okuldan, DYK'dan ya da etütten çıkınca sorulan soru: uygulama öndeyken penceresi bir kez kendiliğinden
+  /// açılır. Öğrenci yazarken, çalışırken ya da başka sayfadayken açılmaz; soru kartta bekler.
+  Future<void> _cikisPenceresi() async {
+    try {
+      if (!mounted || WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) return;
+      final s = await ref.read(kocSoruServisiProvider).acilacakSoru();
+      if (s == null || !mounted || ref.read(runningSessionProvider).value != null) return;
+      final c = ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
+      final yol = ref.read(routerProvider).routerDelegate.currentConfiguration.uri.path;
+      if (c == null || !c.mounted || (yol != AppRoutes.home && yol != AppRoutes.koc) || View.of(c).viewInsets.bottom > 0) return;
+      // Üstte başka bir pencere varsa beklenir.
+      var bos = true;
+      Navigator.of(c, rootNavigator: true).popUntil((r) {
+        bos = r is! PopupRoute && r is! MaterialPageRoute;
+        return true;
+      });
+      if (!bos) return;
+      await ref.read(kocSoruServisiProvider).acildiYaz(s);
+      if (c.mounted) await kocSorusuPenceresi(c, s);
+    } catch (_) {}
   }
 
   void _kocYenidenPlanla({bool hemen = false}) {

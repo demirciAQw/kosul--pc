@@ -30,7 +30,6 @@ import 'koc_gizle.dart';
 import 'koc_logo.dart';
 import 'koc_mesaj_gorunumu.dart';
 import 'koc_sohbet_listesi.dart';
-import 'koc_form.dart';
 import 'koc_soruyor.dart';
 import 'koc_yazma_alani.dart';
 
@@ -106,7 +105,7 @@ class _KocScreenState extends ConsumerState<KocScreen> {
         // Günlük sorunun bildirimi: formu hemen açılır. Koçun kendi mesajında açılmaz: mesajı örter.
         if (!await ref.read(kocBildirimServisiProvider).dokunuldu(id)) return;
         final s = await ref.read(kocSoruServisiProvider).izle().first;
-        if (s != null && s.olay.form && mounted) await kocFormuAc(context, s);
+        if (s != null && (s.olay.form || s.olay.cikis) && mounted) await kocSorusuPenceresi(context, s);
       } catch (_) {}
     });
   }

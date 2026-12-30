@@ -115,10 +115,10 @@ void main() {
   });
 
   group('yeniden planlama', () {
-    test('önce 5200–5209 iptal, sonra inexactAllowWhileIdle ve koc:<id> yükü ile kurulur', () async {
+    test('önce eskiler iptal, sonra inexactAllowWhileIdle ve koc:<id> yükü ile kurulur', () async {
       final k = await _kur();
       final plan = await k.servis.yenidenPlanla();
-      expect(plan.map((m) => m.zaman), [DateTime(2026, 11, 30, 16), DateTime(2026, 12, 1, 13)]);
+      expect(plan.map((m) => m.zaman), [DateTime(2026, 11, 30, 16), DateTime(2026, 12, 1, 16, 5)]);
       final olaylar = k.plugin.olaylar.where((o) => o != 'init').toList();
       expect(olaylar, ['zoned:5200', 'zoned:5201']); // bekleyen yok: iptal yok
       final satirlar = await k.bildirimler.sonGunler();
@@ -204,7 +204,7 @@ void main() {
       final satirlar = await k.bildirimler.sonGunler();
       expect(satirlar.where((s) => s.durum == 'gonderildi' && s.zaman == DateTime(2026, 11, 30, 16)), hasLength(1));
       // Aynı soru ikinci kez planlanmaz; yarınki takip durur.
-      expect(plan.first.zaman, DateTime(2026, 12, 1, 13));
+      expect(plan.first.zaman, DateTime(2026, 12, 1, 16, 5), reason: 'takip okul saatine denk geliyor: okul bitince');
       expect(plan.where((m) => m.zaman.day == 30), isEmpty);
     });
 
@@ -254,13 +254,13 @@ void main() {
       expect(yeni, isNot(contains(5201)));
     });
 
-    test('numaralar 5200–5209 içinde sarar', () async {
+    test('numaralar 5200–5239 içinde sarar', () async {
       final k = await _kur();
-      for (var i = 0; i < 6; i++) {
+      for (var i = 0; i < 25; i++) {
         await k.servis.yenidenPlanla();
       }
       final nolar = (await k.bildirimler.sonGunler()).map((s) => s.no);
-      expect(nolar.every((n) => n >= 5200 && n <= 5209), isTrue);
+      expect(nolar.every((n) => n >= 5200 && n <= 5239), isTrue);
       expect(nolar.toSet().length, greaterThan(2));
     });
 
@@ -329,7 +329,7 @@ void main() {
       await k.servis.cevapIsle(k.simdi);
       final bugun = (await k.bildirimler.sonGunler()).where((s) => s.zaman == DateTime(2026, 11, 30, 16)).single;
       expect((bugun.durum, bugun.cevaplandi), ('gonderildi', DateTime(2026, 11, 30, 17)));
-      final yarin = (await k.bildirimler.sonGunler()).where((s) => s.zaman == DateTime(2026, 12, 1, 13)).single;
+      final yarin = (await k.bildirimler.sonGunler()).where((s) => s.neden == 'koc:t0:0').single;
       expect(yarin.durum, 'planli');
       expect(yarin.cevaplandi, isNull);
     });
@@ -385,13 +385,13 @@ void main() {
       await kalem(d, 'e', 'etut', 'Akşam etüdü', 19 * 60, 20 * 60);
       await kalem(d, 'k', 'ders', 'Kimya', 10 * 60, 12 * 60 + 30);
       final l = await olaylar(d, _simdi);
-      expect([for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first.difference(DateTime(2026, 11, 30, 15)).inMinutes, inInclusiveRange(0, 9));
+      expect([for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first.difference(DateTime(2026, 11, 30, 14, 40)).inMinutes, inInclusiveRange(3, 6));
       expect([for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.metin].first, allOf(contains('Matematik'), contains('Fizik'), contains('Kimya')));
-      expect([for (final o in l) if (o.sablon == MesajSablonu.calismaSonrasi) (o.zaman, o.anahtar)].first, (DateTime(2026, 11, 30, 20, 2), 'calisma:etut:e:2026-11-30'));
-      // Kontrol açıkken o anı koç yazar; hazır bildirim yedek olarak on dakika arkadadır.
+      expect([for (final o in l) if (o.sablon == MesajSablonu.calismaSonrasi) (o.zaman, o.anahtar)].first, (DateTime(2026, 11, 30, 20, 3), 'calisma:etut:e:2026-11-30'));
+      // Kontrolün açık olması soruyu geciktirmez.
       final y = await olaylar(d, _simdi, kontrol: true);
-      expect([for (final o in y) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first, DateTime(2026, 11, 30, 15, 20));
-      expect([for (final o in y) if (o.sablon == MesajSablonu.calismaSonrasi) o.zaman].first, DateTime(2026, 11, 30, 20, 12));
+      expect([for (final o in y) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first, [for (final o in l) if (o.sablon == MesajSablonu.okulDonusu) o.zaman].first);
+      expect([for (final o in y) if (o.sablon == MesajSablonu.calismaSonrasi) o.zaman].first, DateTime(2026, 11, 30, 20, 3));
       await d.into(d.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(id: 'o', tarih: DateTime(2026, 11, 30, 12), ders: 'Fizik', konu: 'Optik', createdAt: _simdi, updatedAt: _simdi));
       expect([for (final o in await olaylar(d, _simdi)) if (o.sablon == MesajSablonu.okulDonusu) o.zaman.day].first, 1, reason: 'yazıldı, bugün sorulmaz');
     });

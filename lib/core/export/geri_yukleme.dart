@@ -108,4 +108,11 @@ Future<bool> bekleyenGeriYuklemeyiUygula(Directory belgeler, {DateTime Function(
   return true;
 }
 
+/// Geri yüklenen veritabanındaki, ESKİ kuruluma ait izler silinir: bildirim izni bu kurulumda daha
+/// sorulmadı, eski kurulumun beklettiği bildirimler de bu telefonda kurulu değil.
+Future<void> geriYuklemeSonrasi(AppDatabase db) async {
+  await db.customStatement("DELETE FROM app_meta WHERE meta_key = 'bildirim.izin_soruldu'");
+  await db.customStatement("UPDATE koc_bildirimler SET durum = 'iptal' WHERE durum = 'planli'");
+}
+
 String _iki(int n) => n.toString().padLeft(2, '0');

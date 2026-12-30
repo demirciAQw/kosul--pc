@@ -903,6 +903,9 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
         cevap = istek.cevap;
       case YerelDersler():
         cevap = derslerCevabi(await ref.read(takvimDeposuProvider).hepsi(), istek.gun, simdi);
+      case YerelCikis():
+        // Ana kanalda sorulur: cevabı formla ya da buraya yazarak verir.
+        if (k == anaKanal) cevap = (await ref.read(kocSoruServisiProvider).ciktim(istek.olay))?.metin;
       case YerelOdevler():
         cevap = odevlerCevabi(await ref.read(yapilacakDeposuProvider).hepsi(), simdi);
       case YerelCalisma():

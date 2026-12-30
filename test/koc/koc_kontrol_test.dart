@@ -142,6 +142,10 @@ class _Kurulum {
     return ne;
   }
 
+  /// Çıkış sorusu cevaplanmış: [gun]de işlenen yazıldı.
+  Future<void> okulYaz([DateTime? gun]) => db.into(db.okuldaIslenen).insert(OkuldaIslenenCompanion.insert(
+      id: 'o${(gun ?? simdi).day}', tarih: gun ?? simdi, ders: 'Fizik', konu: 'Optik', createdAt: simdi, updatedAt: simdi));
+
   Future<List<KocBildirimSatiri>> giden() async => [for (final b in await bildirimler.sonGunler()) if (b.sablon == 'kontrol') b];
 }
 
@@ -166,8 +170,8 @@ Future<_Kurulum> _kur({ApiKey? anahtar = _key, bool etut = false}) async {
 
 void main() {
   const ayar = KocMesajAyarlari();
-  KontrolGirdisi g(DateTime t, {List<Yapilacak> y = const [], List<CalismaSaati> s = const [], TelefonKullanimi? son, TelefonKullanimi? bugun, int? ort, bool nobette = false, List<(DateTime, DateTime)> o = const []}) =>
-      KontrolGirdisi(simdi: t, ayar: ayar, takvim: _okul, saatler: s, yapilacaklar: y, sonSaat: son, bugunTelefon: bugun, ortalamaDk: ort, nobette: nobette, oturumlar: o);
+  KontrolGirdisi g(DateTime t, {List<Yapilacak> y = const [], List<CalismaSaati> s = const [], TelefonKullanimi? son, TelefonKullanimi? bugun, int? ort, bool nobette = false, bool yazildi = true, List<(DateTime, DateTime)> o = const []}) =>
+      KontrolGirdisi(simdi: t, ayar: ayar, takvim: _okul, saatler: s, yapilacaklar: y, sonSaat: son, bugunTelefon: bugun, ortalamaDk: ort, nobette: nobette, oturumlar: o, okulYazildi: yazildi);
   final yarin = DateTime(2026, 12, 1);
 
   group('kurallar', () {
@@ -177,6 +181,7 @@ void main() {
         expect(bulgular(g(t, y: [_odev('1', 'Fizik testi', yarin)], son: (dk: 55, uygulamalar: const []))), isEmpty, reason: '$t');
       }
       expect(bulgular(g(_t(16))).single.anahtar, 'donus:2026-11-30');
+      expect(bulgular(g(_t(16), yazildi: false)), isEmpty, reason: 'önce çıkış sorusu: koçun mesajı onun yerini almaz');
       expect(bulgular(g(_t(19))).map((b) => b.tur), contains(BulguTuru.donus));
       expect(bulgular(g(_t(19, 1))).map((b) => b.tur), isNot(contains(BulguTuru.donus)));
     });
@@ -188,16 +193,16 @@ void main() {
       expect(donusAni([..._okul, kurs], _t(0), ayar), _t(16));
       expect(donusAni(_okul, DateTime(2026, 12, 5), ayar), isNull); // cumartesi
       // Program girilmemiş hafta içi: okul 16:00'da biter sayılır, öncesi sessiz.
-      expect(donusAni(const [], _t(0), ayar), _t(16, 30));
+      expect(donusAni(const [], _t(0), ayar), _t(18), reason: 'okulun ardında DYK olabilir');
       expect(kontrolSessiz(_t(10), const [], ayar), isTrue);
     });
 
-    test('çalışma saati: oturum ya da "tamamladım" varsa bulgu yok', () {
-      final c = calismaSaatleri(const [_etut], const [], _t(0)).single; // 18:00–19:30
-      expect(bulgular(g(_t(19, 32), s: [c])).map((b) => b.anahtar), contains('calisma:etut:e:2026-11-30'));
-      expect(bulgular(g(_t(19, 32), s: [c], o: [(_t(18, 10), _t(19))])).map((b) => b.tur), isNot(contains(BulguTuru.calisma)));
-      const p = OturumPlani(id: 'p', gun: '2026-11-30', baslangicDk: 1080, bitisDk: 1170, takvimId: 'e', durum: PlanDurumu.tamam);
-      expect(bulgular(g(_t(19, 32), s: calismaSaatleri(const [_etut], const [p], _t(0)))).map((b) => b.tur), isNot(contains(BulguTuru.calisma)));
+    test('etüt sürerken hiçbir bulgu yok; etüdü soran hazır sorudur, kontrol değil', () {
+      final y = [_odev('1', 'Fizik testi', yarin)];
+      KontrolGirdisi e(DateTime t) => KontrolGirdisi(simdi: t, ayar: ayar, takvim: const [..._okul, _etut], yapilacaklar: y, sonSaat: (dk: 55, uygulamalar: const []));
+      expect(bulgular(e(_t(18, 30))), isEmpty);
+      expect(bulgular(e(_t(19, 32))).map((b) => b.tur), isNot(contains(BulguTuru.odev)));
+      expect(bulgular(e(_t(19, 32))).map((b) => b.tur), contains(BulguTuru.telefon));
     });
 
     test('akşam ödevi yatmadan iki buçuk saat önce; biten ve uzak ödev sayılmaz; nöbet sürerken susar', () {
@@ -219,10 +224,9 @@ void main() {
     });
 
     test('hazır metinlerde suçlama dili yok ve kısa', () {
-      final c = calismaSaatleri(const [_etut], const [], _t(0));
       final y = [_odev('1', 'Fizik testi', yarin), _odev('2', 'Kimya föyü', yarin)];
       const t = (dk: 200, uygulamalar: [(ad: 'Instagram', dk: 90)]);
-      final l = [...bulgular(g(_t(16), y: y, bugun: t)), ...bulgular(g(_t(16))), ...bulgular(g(_t(19, 32), s: c)), ...bulgular(g(_t(21), y: y, son: t, bugun: t, ort: 90))];
+      final l = [...bulgular(g(_t(16), y: y, bugun: t)), ...bulgular(g(_t(16))), ...bulgular(g(_t(21), y: y, son: t, bugun: t, ort: 90))];
       expect(l.map((b) => b.tur).toSet(), BulguTuru.values.toSet());
       for (final b in l) {
         for (final x in yasakSozcukler) {
@@ -234,17 +238,17 @@ void main() {
 
     test('sıradaki kontrol: okulda yok, dönüşte tam vaktinde, sonra yarım saatte bir, gece yok', () {
       DateTime? s(DateTime t, {bool acele = false, Set<String> y = const {}, KocMesajAyarlari a = ayar}) =>
-          sonrakiKontrol(simdi: t, ayar: a, takvim: _okul, saatler: calismaSaatleri(const [_etut], const [], _t(0), gunSayisi: 2), acele: acele, yazilan: y);
+          sonrakiKontrol(simdi: t, ayar: a, takvim: _okul, acele: acele, yazilan: y);
       expect(s(_t(8)), _t(16));
       expect(s(_t(16)), _t(16, 30));
       expect(s(DateTime(2026, 11, 30, 15, 59, 57)), _t(16), reason: 'saniyeler kala bakıldıysa dönüş anı atlanmaz');
       expect(s(_t(16), a: ayar.copyWith(evVarisDk: 45)), _t(16, 15));
       expect(s(_t(19)), _t(19, 30));
-      expect(s(_t(19, 30)), _t(19, 32)); // etüt 19:30'da bitti
+      expect(s(_t(19, 30)), _t(20));
+      expect(sonrakiKontrol(simdi: _t(17, 30), ayar: ayar, takvim: const [..._okul, _etut]), _t(19, 30), reason: 'etüt 18:00–19:30');
       expect(s(_t(23)), DateTime(2026, 12, 1, 7));
       expect(s(_t(16, 5), acele: true), _t(16, 8));
       expect(s(_t(16, 5), acele: true, y: {'donus:2026-11-30'}), _t(16, 30));
-      expect(s(_t(16, 5), acele: true, y: {'okul:2026-11-30'}), _t(16, 30), reason: 'okul bildirimi gittiyse dönüş mesajı da gitmiş sayılır');
       expect(s(_t(12), acele: true), _t(16));
       expect(s(_t(8), a: ayar.copyWith(kontrol: false)), isNull);
       expect(s(_t(8), a: ayar.copyWith(susBitis: () => DateTime(2026, 12, 2, 8))), DateTime(2026, 12, 2, 16));
@@ -265,15 +269,18 @@ void main() {
   });
 
   group('servis', () {
-    test('eve gelince koç yazar: tek istek, sohbette ve bildirimde aynı metin, okul bildirimi iptal', () async {
+    test('okul yazılınca koç günün kalanına döner: tek istek, sohbette ve bildirimde aynı metin', () async {
       final k = await _kur();
       await YapilacakDeposu(k.db, clock: () => k.simdi).ekle(baslik: 'Fizik testi', tur: YapilacakTuru.odev, sonTarih: yarin);
       await k.kap.read(kocYenidenPlanlaProvider)(sor: false);
       expect(k.kopru.sonraki, _t(16));
-      // Yedek okul bildirimi kontrolden on dakika sonraya kuruldu.
+      // Çıkış sorusu son dersten hemen sonradır; cevaplanmadan koç yazmaz.
       final okul = (await k.bildirimler.sonGunler()).where((b) => b.neden == 'okul:2026-11-30' && b.durum == 'planli').single;
-      expect(okul.zaman, _t(16, 10));
+      expect(okul.zaman.difference(_t(15, 30)).inMinutes, inInclusiveRange(3, 6));
+      expect(await k.kontrol(_t(16)), 'söylenecek bir şey yok');
+      expect(k.claude.istekler, isEmpty);
 
+      await k.okulYaz();
       expect(await k.kontrol(_t(16)), 'donus mesajı gitti');
       expect(k.claude.istekler, hasLength(1));
       expect(k.plugin.olaylar, contains('show:${KocBildirimServisi.kontrolNo}'));
@@ -318,15 +325,15 @@ void main() {
       final h = k.kap.read(kocHakkimdaDeposuProvider);
       await h.ekle('ACIK-SATIR');
       await k.kap.read(kocGizliDeposuProvider).ekle('koc_hakkimda', await h.ekle('GIZLI-SATIR'));
+      await k.okulYaz();
       await k.kontrol(_t(16));
       expect(k.claude.istekler.single, contains('ACIK-SATIR'));
       expect(k.claude.istekler.single.contains('GIZLI-SATIR'), isFalse);
     });
 
-    test('aynı olay iki kez sorulmaz: yedek okul bildirimi gittiyse ya da uygulamada sorulduysa', () async {
+    test('çıkış sorusu cevaplanmadıkça koç dönüş mesajı yazmaz; uygulamada sorulan etüt ikinci kez yazılmaz', () async {
       final k = await _kur(etut: true);
       await k.kap.read(kocYenidenPlanlaProvider)(sor: false);
-      // Kontrol gecikti, 16:10'daki yedek bildirim gitti.
       expect(await k.kontrol(_t(17)), isNot(contains('donus')));
       await k.db.into(k.db.kocTakipler).insert(KocTakiplerCompanion.insert(
           id: 't', soru: 'Etüt nasıldı?', sorulacak: _t(19, 31).millisecondsSinceEpoch ~/ 1000, createdAt: 0, durum: const Value('soruldu'), anahtar: Value(calismaSorusu(calismaSaatleri([(await k.kap.read(takvimDeposuProvider).hepsi()).firstWhere((x) => x.tur == TakvimTuru.etut)], const [], _t(0)).single).anahtar)));
@@ -336,14 +343,17 @@ void main() {
     test('ağ yok, anahtar yok, harcama sınırı dolu: hazır metin gider, çökmez', () async {
       final agsiz = await _kur();
       agsiz.claude.ag = false;
+      await agsiz.okulYaz();
       expect(await agsiz.kontrol(_t(16)), 'donus mesajı gitti (hazır metin)');
-      expect((await agsiz.giden()).single.metin, startsWith('Okuldan gelmişsindir.'));
+      expect((await agsiz.giden()).single.metin, startsWith('Derslerini yazdın'));
 
       final anahtarsiz = await _kur(anahtar: null);
+      await anahtarsiz.okulYaz();
       expect(await anahtarsiz.kontrol(_t(16)), 'donus mesajı gitti (hazır metin)');
       expect(anahtarsiz.claude.istekler, isEmpty);
 
       final dolu = await _kur();
+      await dolu.okulYaz();
       await KocKullanimDeposu(dolu.db, clock: () => _t(9)).ekle(const KocToken(output: 100000), model: claudeSonnetModel); // 1 dolar
       expect(await dolu.kontrol(_t(16)), 'donus mesajı gitti (hazır metin)');
       expect(dolu.claude.istekler, isEmpty);
@@ -376,6 +386,7 @@ void main() {
       final k = await _kur();
       for (var i = 0; i < 4; i++) {
         final t = DateTime(2026, 11, 30 + i, 16);
+        await k.okulYaz(t);
         expect(await k.kontrol(t), i < 3 ? 'donus mesajı gitti' : 'donus mesajı gitti (hazır metin)');
       }
       expect(k.claude.istekler, hasLength(3));
@@ -404,6 +415,8 @@ void main() {
           if (o.acik) await y.isaretle(o, true);
         }
       }
+      // Hafta içi çıkış sorusunu cevaplar.
+      if (g < 5 && t.hour == 16 && t.minute == 0) await k.okulYaz(t);
       final ne = await k.kontrol(t);
       gunluk[g].kontrol.add('${t.hour}:${t.minute.toString().padLeft(2, '0')}');
       if (ne.contains('mesajı gitti')) {
