@@ -35,8 +35,9 @@ final _zor = kokler(
 final _gunAnlatimi = kokler(
     r'isledi|islemis|gorduk|okulda|dersinde|derste |dyk ?(?:da|de)|etutte|(?:matematik|geometri|fizik|kimya|biyoloji|turkce|edebiyat|tarih|cografya|felsefe|ingilizce|almanca|inkilap|din)(?:te|ta|de|da)(?: |$)');
 
-/// "edebiyatta ne yapayım", "yarın okulda ne var": anlatmıyor, soruyor.
-final _gunSoran = kokler(r'ne (?:yapa|calisa|var|oku|coz)|hangi|kac |yarin|m[iu]y[iu]m|kim ');
+/// "edebiyatta ne yapayım", "yarın okulda ne var": anlatmıyor, soruyor. "itme bitti, ne yapayım" ikisidir, kayıt önce gelir.
+final _gunSoran = kokler(r'ne (?:yapa|calisa|var|oku|coz)');
+final _gecmis = RegExp(r'[dt][iu]k?(?:[^a-z]|$)');
 final _gunSorusu = kokler(r'ne (?:isledi|yaptiniz)|hangi derste|dyk\w* nasil gecti|ne calistin');
 
 /// Çözülen sorunun ardından gelen söz: soruyu çözen model sürdürür.
@@ -56,7 +57,7 @@ bool kucukModelMi(KocDuzeni duzen, String mesaj, {List<String> ekler = const [],
   if (_agir.hasMatch(m) || oncekiler.any((o) => _agir.hasMatch(sadeHarf(o)))) return false;
   if (duzen == KocDuzeni.ucuz) return true;
   if (soruda && _soruDevami.hasMatch(m)) return false;
-  if (_gunAnlatimi.hasMatch(m) && !_gunSoran.hasMatch(m) || _gunSorusu.hasMatch(sadeHarf(sonKoc))) return false;
+  if (_gunAnlatimi.hasMatch(m) && (!_gunSoran.hasMatch(m) || _gecmis.hasMatch(m)) || _gunSorusu.hasMatch(sadeHarf(sonKoc))) return false;
   return ekler.isEmpty && mesaj.length <= kolayEnUzun && !_zor.hasMatch(m) && !gerekenler(mesaj).rehber.contains(KocRehberi.soru);
 }
 

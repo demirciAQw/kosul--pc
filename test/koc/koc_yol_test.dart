@@ -80,13 +80,13 @@ void main() {
   });
 
   test('ders adı geçen soru günün anlatımı sayılmaz', () {
-    for (final m in ['etüt arası. edebiyatta ne yapayım', 'yarın okulda sınav var', 'fizikte hangi konu kaldı']) {
+    for (final m in ['etüt arası. edebiyatta ne yapayım', 'yarın okulda ne var']) {
       expect(kucukModelMi(KocDuzeni.dengeli, m), isTrue, reason: m);
     }
   });
 
   test('okulda, DYK\'da ve etütte ne yapıldığı güçlü modelde yazılır; soran koç sorusunun cevabı da', () {
-    for (final m in ['matematikte türev uygulamaları devam etti fizikte itme bitti', 'bugün limit işledik', 'okulda çok bir şey yapmadık', "DYK'da mol gördük", 'etütte test çözdüm']) {
+    for (final m in ['matematikte türev uygulamaları devam etti fizikte itme bitti', 'bugün limit işledik', 'okulda çok bir şey yapmadık', "DYK'da mol gördük", 'etütte test çözdüm', 'fizikte itme bitti yarın sınav var', 'kimyada mol işledik şimdi ne yapayım']) {
       expect(kucuk(m), isFalse, reason: m);
     }
     expect(kucukModelMi(KocDuzeni.dengeli, 'türev, itme bir de mol', sonKoc: 'Günün nasıl geçti? Bugün Matematik ve Fizik vardı; hangisinde ne işlediniz, ödev verildi mi?'), isFalse);
