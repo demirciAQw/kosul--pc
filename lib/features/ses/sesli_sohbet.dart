@@ -49,6 +49,9 @@ class SesliSohbet extends Notifier<SesliDurum> {
   int _bos = 0;
   final _cumleler = <String, String>{};
 
+  /// Cevabın en son görülen cümleleri.
+  var _liste = const <String>[];
+
   @override
   SesliDurum build() {
     ref.onDispose(() {
@@ -145,6 +148,7 @@ class SesliSohbet extends Notifier<SesliDurum> {
     _verilen = 0;
     _okunan = 0;
     _cumleler.clear();
+    _liste = const [];
     _cevapBitti = false;
     state = state.copyWith(adim: SesliAdim.dusunuyor, duyulan: metin, okunan: '', seviye: 0);
     final denetleyici = ref.read(kocSohbetDenetleyiciProvider.notifier);
@@ -177,12 +181,21 @@ class SesliSohbet extends Notifier<SesliDurum> {
   }
 
   void _okut(List<String> l) {
-    for (; _verilen < l.length; _verilen++) {
-      final id = '$_tur-$_verilen';
-      _cumleler[id] = l[_verilen];
-      if (state.adim != SesliAdim.konusuyor) state = state.copyWith(adim: SesliAdim.konusuyor, okunan: l[_verilen]);
-      unawaited(_motor.oku(l[_verilen], id));
+    var ortak = 0;
+    while (ortak < l.length && ortak < _liste.length && l[ortak] == _liste[ortak]) {
+      ortak++;
     }
+    // Cevap baştan yazıldıysa (başka model devraldı) okunmuş cümleler yinelenmez.
+    final bastan = ortak < _liste.length;
+    final soylenen = _cumleler.values.toSet();
+    for (final c in l.skip(ortak)) {
+      if (bastan && soylenen.contains(c)) continue;
+      final id = '$_tur-${_verilen++}';
+      _cumleler[id] = c;
+      if (state.adim != SesliAdim.konusuyor) state = state.copyWith(adim: SesliAdim.konusuyor, okunan: c);
+      unawaited(_motor.oku(c, id));
+    }
+    _liste = l;
   }
 
   void _parcaBitti(SesOkundu o) {
