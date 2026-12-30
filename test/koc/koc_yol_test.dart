@@ -81,7 +81,7 @@ void main() {
   });
 
   test('üzgün ya da zor durumdaki öğrenci her düzende güçlü modele gider', () {
-    for (final m in ['moralim çok bozuk', 'ölmek istiyorum', 'artık dayanamıyorum', 'babamla kavga ettik', 'ağlıyorum', 'kendime zarar vermek istiyorum']) {
+    for (final m in ['moralim çok bozuk', 'ölmek istiyorum', 'artık dayanamıyorum', 'babamla kavga ettik', 'ağlıyorum', 'kendime zarar vermek istiyorum', 'yaşamak istemiyorum', 'kendimi öldürmek', 'kimse beni anlamıyor', 'babam dövüyor', 'çok üzülüyorum', 'yemek yemiyorum kaç gündür']) {
       expect((kucuk(m), kucuk(m, d: KocDuzeni.ucuz)), (false, false), reason: m);
       // Ardından gelen kısa söz de aynı konuşmadır.
       expect(kucukModelMi(KocDuzeni.ucuz, 'bilmiyorum ki', oncekiler: ['tamam', m]), isFalse, reason: m);

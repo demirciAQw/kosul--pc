@@ -24,7 +24,7 @@ enum KocDuzeni {
 
 /// Üzgün ya da zor durumdaki öğrenci: hangi düzen seçili olursa olsun güçlü modele gider.
 final _agir = kokler(
-    r'uzgun|moral|agla|bunal|korku|panik|kaygi|endise|yalniz(?:im|lik)|dayanam|tuken|bikt|nefret|umudum|umutsuz|caresiz|intihar|olmek|olsem|yasamak iste|zarar ver|siddet|taciz|zorba|dovd|kavga|vefat|kaybett|cenaze|hastane|depres|psikolo|kotu his|kotuyum|berbat|sucluluk|degersiz|ise yaram|becerem');
+    r'uzgun|uzul|mutsuz|moral|agl[ai]|bunal|korku|panik|kaygi|endise|yalniz(?:im|lik)|dayanam|tuken|bikt|nefret|umudum|umutsuz|caresiz|intihar|olmek|olsem|oleyim|oldur|yasamak|hayattan|canima kiy|kendimi kes|jilet|zarar ver|siddet|taciz|istismar|zorba|dov(?:d|u)|kimse(?:m yok|ye anlat| beni)|yemek yemi|ac kal|kusu|kustu|zayifla|kilo ver|kavga|vefat|kaybett|cenaze|hastane|depres|psikolo|kotu his|kotuyum|berbat|sucluluk|degersiz|ise yaram|becerem');
 
 /// Düşünmek isteyen işler: anlatma, çözümleme, plan, uzun yazı.
 final _zor = kokler(
