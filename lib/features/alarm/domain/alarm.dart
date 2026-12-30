@@ -270,7 +270,8 @@ List<AlarmCalisi> alarmCalislari({
       for (final c in saatler) {
         if (alarmAnahtari(c) != anahtar || c.durum != PlanDurumu.planli) continue;
         ekle(AlarmCalisi(
-          zaman: c.bas.subtract(Duration(minutes: ayar.onceDk)),
+          // Ders ya da DYK sürerken çalmaz: ders bitince çalar.
+          zaman: _dersSonrasi(takvim, c.bas.subtract(Duration(minutes: ayar.onceDk)), c.bas),
           alarmId: a.id,
           baslik: ayar.onceDk == 0 ? '${c.baslik} başlıyor' : '${ayar.onceDk} dakika sonra: ${c.baslik}',
           metin: c.ne.isEmpty ? 'Ne çalışacağına karar ver ve otur.' : c.ne,
@@ -308,15 +309,24 @@ List<AlarmCalisi> alarmCalislari({
   return tek;
 }
 
+/// [t] ders ya da DYK içindeyse o dersin bitişi (en geç [enGec]).
+DateTime _dersSonrasi(Iterable<TakvimKalemi> takvim, DateTime t, DateTime enGec) {
+  var z = t;
+  while (z.isBefore(enGec) && dersteMi(takvim, z)) {
+    z = z.add(const Duration(minutes: 1));
+  }
+  return z;
+}
+
 /// Çalışma saatinden önceki bildirimler: (zaman, başlık, metin). Alarmı açık olan saat hariç
 /// (alarm zaten bildirim gösterir).
-List<(DateTime, String, String)> calismaHatirlatmalari({required Iterable<CalismaSaati> saatler, required Iterable<Alarm> alarmlar, required DateTime simdi, required AlarmAyarlari ayar}) {
+List<(DateTime, String, String)> calismaHatirlatmalari({required Iterable<CalismaSaati> saatler, required Iterable<Alarm> alarmlar, required DateTime simdi, required AlarmAyarlari ayar, Iterable<TakvimKalemi> takvim = const []}) {
   if (!ayar.hatirlat) return const [];
   final alarmli = {if (ayar.dersAcik) for (final a in alarmlar) if (a.durum == AlarmDurumu.acik && a.anahtar != null) a.anahtar!};
   return [
     for (final c in saatler)
       if (c.durum == PlanDurumu.planli && (ayar.susuyor(c.bas) || !alarmli.contains(alarmAnahtari(c))))
-        if (c.bas.subtract(Duration(minutes: ayar.onceDk)) case final t when t.isAfter(simdi))
+        if (_dersSonrasi(takvim, c.bas.subtract(Duration(minutes: ayar.onceDk)), c.bas) case final t when t.isAfter(simdi) && !dersteMi(takvim, t))
           (t, ayar.onceDk == 0 ? '${c.baslik} başlıyor' : '${ayar.onceDk} dakika sonra: ${c.baslik}', c.ne.isEmpty ? 'Bu saatte ne çalışacağın yazılı değil. Koça söyle ya da takvimden yaz.' : c.ne),
   ];
 }

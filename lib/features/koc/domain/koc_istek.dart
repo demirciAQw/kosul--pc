@@ -41,6 +41,9 @@ String eklerMetni(List<String> ekler, [Map<String, KocDosya> dosyalar = const {}
 /// Ana kanalın kimliği (satırı yok; `koc_sohbet.kanal` varsayılanı).
 const anaKanal = 'ana';
 
+/// Sesli sohbetteki mesajın değişen bölümüne girer (duran kısma dokunmaz).
+const sesliBaglam = 'Sesli konuşuyorsunuz: mesaj konuşmadan yazıya çevrildi, cevabın okunacak. Bir iki kısa cümle; liste, tablo, formül yok.';
+
 class HakkimdaSatiri {
   const HakkimdaSatiri({required this.id, required this.metin, this.tur = 'olgu', this.sira = 0});
   final String id;

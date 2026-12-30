@@ -29,13 +29,20 @@ enum SoruOlayi {
   bosZaman('bos_zaman'),
   ekran('ekran'),
   gorev('gorev'),
-  tablo('tablo');
+  tablo('tablo'),
+
+  /// Etütten sonra: yanlış ya da takıldığı soru çıktı mı.
+  yanlis('yanlis');
 
   const SoruOlayi(this.anahtar);
   final String anahtar;
 
   /// Cevabı küçük bir formla telefonda kaydedilir: Claude'a istek gitmez, sohbete mesaj düşmez.
   bool get form => const {uyku, okul, kurs, calisma, bosZaman, tablo}.contains(this);
+
+  /// Okuldan, DYK'dan ya da etütten çıkınca sorulan ve ardından gelen soru: uygulama açıkken penceresi
+  /// kendiliğinden açılır.
+  bool get cikis => const {okul, kurs, calisma, yanlis}.contains(this);
 
   static SoruOlayi coz(String? a) {
     for (final o in values) {
@@ -108,16 +115,24 @@ KocSoru oturumSorusu(BitenOturum o) {
 }
 
 /// Bir çalışma saatinin sorusunun anahtarı `calisma:etut:<takvimId>:<gun>` ya da `calisma:plan:<id>`.
-KocSoru calismaSorusu(CalismaSaati c) {
+/// [okulda]: bugün okulda işlenen konular ("Türev"); etütte onlara bakılıp bakılmadığı sorulur.
+KocSoru calismaSorusu(CalismaSaati c, {List<String> okulda = const []}) {
   final a = 'calisma:${c.anahtar}';
   return KocSoru(
     olay: SoruOlayi.calisma,
     anahtar: a,
     metin: c.ne.isEmpty
-        ? _sec(a, ['${c.baslik} bitti. Ne çalıştın, ne kadarı tamam?', '${c.baslik} nasıl geçti, hangi derse baktın?'])
+        ? '${c.baslik} bitti. Ne çalıştın, ne kadarı tamam?${okulda.isEmpty ? '' : ' Bugün işlediğiniz ${listeMetni(okulda.take(2).toList())} konusuna baktın mı?'}'
         : _sec(a, ['${c.baslik} bitti. "${c.ne}" tamam mı, ne kadarı kaldı?', '"${c.ne}" nasıl gitti? Takıldığın soru varsa fotoğrafını at.']),
   );
 }
+
+/// Etütte ne yaptığı yazıldıktan sonra. [calismaAnahtari]: o çalışma saatinin sorusunun anahtarı.
+KocSoru yanlisSorusu(String calismaAnahtari) => KocSoru(
+      olay: SoruOlayi.yanlis,
+      anahtar: 'yanlis:$calismaAnahtari',
+      metin: 'Yanlış çıkan ya da takıldığın soru oldu mu? Fotoğrafını çek, yanlışlarına ekleyelim.',
+    );
 
 /// İşaretlenen iş. [gun]: her günkü işte aynı iş yarın yeniden sorulabilsin.
 KocSoru yapilacakSorusu({required String id, required String baslik, required bool odev, String? gun}) {
@@ -143,22 +158,24 @@ String? gunlukAnahtar(String taban, Iterable<SorulmusSoru> gecmis, DateTime simd
 
 const tekrarSorma = Duration(hours: 3);
 
-/// Okul çıkışı: ders ders ne işlendi, boş geçen ders ve ödev. [dersler] boşsa program girilmemiştir.
-KocSoru okulSorusu(String anahtar, List<String> dersler) {
+/// Okul çıkışı: günü, ders ders ne işlendi, boş geçen ders ve ödev. [dersler] boşsa program girilmemiştir.
+/// [sinavlar]: o günün okul sınavları.
+KocSoru okulSorusu(String anahtar, List<String> dersler, {List<String> sinavlar = const []}) {
+  final bas = sinavlar.isEmpty ? 'Günün nasıl geçti?' : '${listeMetni(sinavlar)} nasıl geçti, hangi konular çıktı?';
   final l = listeMetni(dersler.length > 5 ? dersler.sublist(0, 5) : dersler);
   return KocSoru(
     olay: SoruOlayi.okul,
     anahtar: anahtar,
     metin: l.isEmpty
-        ? _sec(anahtar, ['Bugün okulda hangi derste ne işlediniz? Ödev verildi mi?', 'Okul nasıl geçti, neler işlediniz? Ödev var mı?'])
-        : _sec(anahtar, ['Okul bitti. Bugün $l vardı; ne işlediniz, ödev verildi mi?', 'Bugün $l vardı. Neler işlediniz, ödev veren oldu mu?']),
+        ? '$bas Hangi derste ne işlediniz, ödev verildi mi?'
+        : '$bas Bugün $l vardı; hangisinde ne işlediniz, ödev verildi mi?',
   );
 }
 
 KocSoru kursSorusu(String anahtar, List<String> dersler) => KocSoru(
       olay: SoruOlayi.kurs,
       anahtar: anahtar,
-      metin: dersler.isEmpty ? 'Bugün DYK\'da ne işlediniz?' : 'DYK bitti. ${listeMetni(dersler)} dersinde ne işlediniz?',
+      metin: dersler.isEmpty ? 'DYK nasıl geçti, ne işlediniz?' : 'DYK nasıl geçti? ${listeMetni(dersler)} dersinde ne işlediniz?',
     );
 
 KocSoru uykuSorusu(String anahtar) =>
@@ -340,7 +357,9 @@ KocSoru? siradakiSoru({required DateTime simdi, required List<KocSoru> olaylar, 
   final gorevDolu = gecmis.where((s) => s.olay == SoruOlayi.gorev && bugun(s.zaman)).length >= gorevSorusuGunluk;
   for (final o in olaylar) {
     if (o.olay == SoruOlayi.gorev && gorevDolu) continue;
-    if (!sorulan.contains(o.anahtar) && (!mesgul || o.olay == SoruOlayi.oturum)) return o;
+    // Çıkış sorusunu yalnız cevap bekleyen başka bir çıkış sorusu bekletir: araya giren merak sorusu onu saklamaz.
+    final serbest = o.olay == SoruOlayi.oturum || (o.olay.cikis && !gecmis.any((s) => s.bekliyor && s.olay.cikis && simdi.difference(s.zaman) < bekleyenTaze));
+    if (!sorulan.contains(o.anahtar) && (!mesgul || serbest)) return o;
   }
   if (mesgul) return null;
   final sorulanMerak = [for (final s in gecmis) if (s.olay == SoruOlayi.merak || s.olay == SoruOlayi.deneme) s];

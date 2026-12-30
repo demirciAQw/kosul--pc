@@ -125,6 +125,60 @@ DateTime? okulBitisi(Iterable<TakvimKalemi> takvim, DateTime gun) {
   return takvim.any((k) => k.tur == TakvimTuru.ders && !kursMu(k)) ? null : _an(gun, varsayilanOkulCikisi);
 }
 
+/// Aradaki en çok bu kadar dakika boşluk meşguliyeti bölmez: dersler ve DYK arasında (öğle arası dahil)
+/// ve öbür sessiz kalemler (etüt, yemek) arasında.
+const dersArasi = 100;
+const kisaAra = 20;
+
+/// [t] anını kapsayan kesintisiz meşguliyetin (ders, DYK, etüt, yemek, uyku; aradaki teneffüsler dahil)
+/// bitişi; boşsa null. [varsayilanOkul]: program girilmemiş hafta içi günde okul 08:00'den [varsayilanOkulCikisi]na
+/// kadar sayılır.
+/// Koçtan hiçbir mesaj bu aralığa düşmez.
+DateTime? mesgulBitisi(Iterable<TakvimKalemi> takvim, DateTime t, {bool varsayilanOkul = true}) {
+  final l = <({DateTime bas, DateTime bit, bool ders})>[
+    for (var g = -1; g <= 1; g++)
+      if (DateTime(t.year, t.month, t.day + g) case final gun)
+        for (final k in takvim)
+          if (k.tur.sessiz && k.gunde(gun.weekday)) (bas: _an(gun, k.baslangicDk), bit: _an(gun, k.baslangicDk + k.sureDk), ders: k.tur == TakvimTuru.ders),
+    if (varsayilanOkul && t.weekday <= 5 && !takvim.any((k) => k.tur == TakvimTuru.ders && !kursMu(k))) (bas: _an(t, 8 * 60), bit: _an(t, varsayilanOkulCikisi), ders: true),
+  ]..sort((a, b) => a.bas.compareTo(b.bas));
+  DateTime? bas, bit;
+  var ders = false;
+  for (final k in l) {
+    final surer = bit != null && k.bas.difference(bit).inMinutes <= (ders && k.ders ? dersArasi : kisaAra);
+    if (!surer) {
+      if (bit != null && !t.isBefore(bas!) && t.isBefore(bit)) return bit;
+      if (k.bas.isAfter(t)) return null;
+      bas = k.bas;
+      bit = k.bit;
+      ders = k.ders;
+    } else if (k.bit.isAfter(bit)) {
+      bit = k.bit;
+      ders = k.ders;
+    }
+  }
+  return bit != null && !t.isBefore(bas!) && t.isBefore(bit) ? bit : null;
+}
+
+/// Ders ya da DYK sürüyor mu.
+bool dersteMi(Iterable<TakvimKalemi> takvim, DateTime t) => takvim.any((k) => k.tur == TakvimTuru.ders && k.kapsar(t));
+
+/// Etütten çıkışlar: ardından [kisaAra] içinde yenisi başlamayan çalışma saatleri. Art arda etütlerin
+/// sorusu yalnız sonuncusunda sorulur.
+List<CalismaSaati> etutCikislari(List<CalismaSaati> l) => [
+      for (final c in l)
+        if (!l.any((x) => !identical(x, c) && x.bit.isAfter(c.bit) && x.bas.difference(c.bit).inMinutes <= kisaAra)) c,
+    ];
+
+/// [son] ile biten etüt sırası, baştan sona ([son] dahil).
+List<CalismaSaati> etutBlogu(List<CalismaSaati> l, CalismaSaati son) {
+  final blok = [son];
+  for (final c in l.reversed) {
+    if (c.bas.isBefore(blok.first.bas) && blok.first.bas.difference(c.bit).inMinutes <= kisaAra) blok.insert(0, c);
+  }
+  return blok;
+}
+
 /// Günün ders programı satırı.
 class DersSatiri {
   const DersSatiri({required this.ders, required this.saatler, required this.bitisDk, required this.kurs});

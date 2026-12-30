@@ -12,9 +12,7 @@ import '../nobet/nobet_providers.dart';
 import '../takvim/domain/calisma_saatleri.dart';
 import '../takvim/takvim_providers.dart';
 import '../yapilacaklar/yapilacak_providers.dart';
-import 'data/koc_gun_kayitlari.dart';
 import 'data/koc_mesaj_girdi_okuyucu.dart';
-import 'domain/koc_gorev.dart';
 import 'domain/koc_istek.dart';
 import 'domain/koc_kontrol.dart';
 import 'domain/koc_kullanim.dart';
@@ -58,7 +56,6 @@ final kontroluKurProvider = Provider<Future<void> Function({bool acele})>((ref) 
         simdi: simdi,
         ayar: await _ayar(ref),
         takvim: await ref.read(takvimDeposuProvider).hepsi(),
-        saatler: await _saatler(ref, simdi, once: 1, gunSayisi: 5),
         acele: acele,
         yazilan: {for (final b in await ref.read(kocBildirimDeposuProvider).sonGunler(gun: 1)) if (b.durum != 'iptal') b.neden},
       );
@@ -141,7 +138,7 @@ Future<KontrolGirdisi> _girdi(Ref ref, DateTime simdi, KocMesajAyarlari ayar) as
   final izin = kaynak.destekleniyor && await kaynak.izinVarMi();
   final nobet = await ref.read(nobetAyariProvider.future);
   final sonSaat = izin ? await kaynak.kullanim(simdi.subtract(const Duration(hours: 1)), simdi) : null;
-  final etut = (await ref.read(kocGorevDeposuProvider).hepsi()).where((g) => g.id == gorevEtut).firstOrNull;
+  final okul = await ref.read(kocSoruServisiProvider).cikisKapandi(simdi);
   return KontrolGirdisi(
     simdi: simdi,
     ayar: ayar,
@@ -152,7 +149,6 @@ Future<KontrolGirdisi> _girdi(Ref ref, DateTime simdi, KocMesajAyarlari ayar) as
     bugunTelefon: izin && bugun != null ? _kullanim(bugun.uygulamalar) : null,
     sonSaat: sonSaat == null ? null : _kullanim(sonSaat.where((u) => !nobet.izinli.containsKey(u.paket))),
     ortalamaDk: onceki.length < 3 ? null : onceki.reduce((a, b) => a + b) ~/ onceki.length,
-    etutSorulur: etut?.gunde(simdi) ?? false,
     nobette: nobetPencereleri(
       ayar: nobet,
       mesaj: ayar,
@@ -162,10 +158,7 @@ Future<KontrolGirdisi> _girdi(Ref ref, DateTime simdi, KocMesajAyarlari ayar) as
       simdi: simdi,
       gunSayisi: 1,
     ).any((p) => p.uyar && !p.bas.isAfter(simdi) && p.bit.isAfter(simdi)),
-    sorulan: {
-      for (final r in await ref.read(appDatabaseProvider).customSelect("SELECT anahtar FROM koc_takipler WHERE anahtar IS NOT NULL AND durum != 'acik'").get()) r.read<String>('anahtar'),
-    },
-    okulYazildi: (await gunKayitlari(ref.read(appDatabaseProvider), gun)).okul,
+    okulYazildi: okul,
   );
 }
 
@@ -183,11 +176,8 @@ Future<({String metin, bool koc})> _yazdir(Ref ref, KontrolGirdisi g, Bulgu b, K
     if (onceki.length >= okunmayanSinir && onceki.take(okunmayanSinir).every((r) => r.acildi == null && r.cevaplandi == null)) return hazir;
     final ayar = await ref.read(kocAyarDeposuProvider).oku();
     // Düz hatırlatmayı telefon yazar; koç karşılamayı ve telefon süresi mesajını yazar.
-    if (ayar.yerel && (b.tur == BulguTuru.calisma || b.tur == BulguTuru.odev)) return hazir;
+    if (ayar.yerel && b.tur == BulguTuru.odev) return hazir;
     if (sinirDoldu(await ref.read(kocKullanimDeposuProvider).bugun(), ayar.gunlukSent)) return hazir;
-    final c = b.saat;
-    final kaynak = ref.read(ekranSuresiKaynagiProvider);
-    final saatte = c != null && kaynak.destekleniyor && await kaynak.izinVarMi() ? await kaynak.kullanim(c.bas, c.bit) : null;
     final gizli = await ref.read(kocGizliDeposuProvider).hepsi();
     final son = [
       for (final m in uygunMesajlar(await ref.read(kocSohbetDeposuProvider).hepsi(son: 12), gizli))
@@ -199,7 +189,6 @@ Future<({String metin, bool koc})> _yazdir(Ref ref, KontrolGirdisi g, Bulgu b, K
           metin: kontrolOlgulari(
             g,
             b,
-            saatTelefonu: saatte == null ? null : _kullanim(saatte),
             sonYazilan: son.length > 3 ? son.sublist(son.length - 3) : son,
             hakkimda: [for (final h in await ref.read(kocHakkimdaDeposuProvider).hepsi()) if (!gizli.gizliMi('koc_hakkimda', h.id)) h.metin],
           ),

@@ -7,7 +7,6 @@ library;
 
 import '../../takvim/domain/calisma_saatleri.dart';
 import '../../takvim/domain/takvim.dart';
-import 'gun_raporu.dart' show okulDonusPayi;
 import 'koc_gorev.dart';
 import 'koc_sorular.dart';
 
@@ -26,7 +25,7 @@ class GunKayitlari {
 }
 
 class GunlukSoru {
-  const GunlukSoru({required this.gorevId, required this.taban, required this.zaman, required this.kur, this.bildirim});
+  const GunlukSoru({required this.gorevId, required this.taban, required this.zaman, required this.kur, this.bildirim, this.ikinci});
   final String gorevId;
 
   /// `uyku:2026-11-30` gibi; ikinci soruşta sonuna `:2` gelir ([gunlukAnahtar]).
@@ -37,11 +36,24 @@ class GunlukSoru {
 
   /// Uygulama açılmazsa bildirim anı; null: bildirilmez.
   final DateTime? bildirim;
+
+  /// Cevap gelmezse ikinci ve son bildirimin anı (yalnız okul ve DYK çıkışı).
+  final DateTime? ikinci;
   final KocSoru Function(String anahtar) kur;
 }
 
 /// Her gün başka bir dakika: 0–24.
 int _oynama(String anahtar) => anahtar.codeUnits.fold(11, (a, c) => (a * 31 + c) & 0x3fffffff) % 25;
+
+/// Dersin bitişinden bu kadar sonra sorulur (teneffüs zili değil, gerçekten çıkmış olsun).
+const cikisPayi = Duration(minutes: 3);
+
+/// Program girilmemişse okulun ardında DYK olabilir: bildirim bu saate bırakılır, uygulama açılınca yine
+/// hemen sorulur.
+const programsizBildirim = 18 * 60;
+
+/// Cevapsız çıkış sorusu bu kadar sonra bir kez daha bildirilir.
+const ikinciBildirim = Duration(hours: 3);
 
 DateTime _an(DateTime gun, int dk) => DateTime(gun.year, gun.month, gun.day, dk ~/ 60, dk % 60);
 
@@ -72,6 +84,7 @@ List<GunlukSoru> gunlukSorular({
   List<EkranGunu> ekran = const [],
   bool ekranUzunSuredirSorulmadi = false,
   Map<String, String> tabloAdi = const {},
+  List<String> sinavlar = const [],
 }) {
   final g = gunAnahtariYaz(gun);
   final acik = {for (final x in gorevler) if (x.gunde(gun)) x.id: x};
@@ -80,13 +93,17 @@ List<GunlukSoru> gunlukSorular({
   final dersler = gununDersleri(takvim, gun);
   final out = <GunlukSoru>[];
   void ekle(String gorevId, String taban, DateTime zaman, KocSoru Function(String) kur, [DateTime? bildirim]) =>
-      out.add(GunlukSoru(gorevId: gorevId, taban: taban, zaman: zaman, bildirim: bildirim?.add(Duration(minutes: _oynama(taban) ~/ (gorevId == gorevOkul || gorevId == gorevKurs ? 3 : 1))), kur: kur));
+      out.add(GunlukSoru(gorevId: gorevId, taban: taban, zaman: zaman, bildirim: bildirim?.add(Duration(minutes: _oynama(taban))), kur: kur));
+  void cikis(String gorevId, String taban, DateTime son, KocSoru Function(String) kur, {bool bilinen = true}) {
+    final b = bilinen ? son.add(cikisPayi + Duration(minutes: _oynama(taban) ~/ 8)) : _an(gun, programsizBildirim);
+    out.add(GunlukSoru(gorevId: gorevId, taban: taban, zaman: son.add(cikisPayi), bildirim: b, ikinci: b.add(ikinciBildirim), kur: kur));
+  }
 
   if (acik.containsKey(gorevOkul) && okulSonu != null && !kayit.okul) {
-    ekle(gorevOkul, 'okul:$g', okulSonu.add(okulDonusPayi), (a) => okulSorusu(a, [for (final d in dersler) if (!d.kurs || birlikte) d.ders]), okulSonu.add(const Duration(minutes: 20)));
+    cikis(gorevOkul, 'okul:$g', okulSonu, (a) => okulSorusu(a, [for (final d in dersler) if (!d.kurs || birlikte) d.ders], sinavlar: sinavlar), bilinen: okulCikisi(takvim, gun) != null);
   }
   if (acik.containsKey(gorevKurs) && kursSonu != null && !kayit.kurs && !(birlikte && acik.containsKey(gorevOkul))) {
-    ekle(gorevKurs, 'kurs:$g', kursSonu.add(okulDonusPayi), (a) => kursSorusu(a, [for (final d in dersler) if (d.kurs) d.ders]), kursSonu.add(const Duration(minutes: 20)));
+    cikis(gorevKurs, 'kurs:$g', kursSonu, (a) => kursSorusu(a, [for (final d in dersler) if (d.kurs) d.ders]));
   }
   if (acik.containsKey(gorevUyku) && kayit.uykuDk == null) {
     ekle(gorevUyku, 'uyku:$g', _an(gun, gorevGunBasi * 60), uykuSorusu, _an(gun, uyanmaDk(takvim, gun) ?? varsayilanUyanma).add(const Duration(minutes: 20)));
@@ -96,7 +113,7 @@ List<GunlukSoru> gunlukSorular({
     final (zaman, bildirim) = switch (x.an) {
       GorevAni.sabah => (_an(gun, gorevGunBasi * 60), _an(gun, uyanmaDk(takvim, gun) ?? varsayilanUyanma).add(const Duration(minutes: 35))),
       GorevAni.gun => (_an(gun, 9 * 60), _an(gun, 17 * 60 + 30)),
-      GorevAni.dersSonrasi => ((okulSonu ?? _an(gun, 16 * 60)).add(okulDonusPayi), (okulSonu ?? _an(gun, 16 * 60)).add(const Duration(minutes: 40))),
+      GorevAni.dersSonrasi => ((okulSonu ?? _an(gun, 16 * 60)).add(const Duration(minutes: 10)), (okulSonu ?? _an(gun, 16 * 60)).add(const Duration(minutes: 40))),
       GorevAni.aksam => (_an(gun, 19 * 60), _an(gun, 20 * 60 + 30)),
     };
     final tablo = x.tabloId;

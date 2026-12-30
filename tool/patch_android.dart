@@ -18,7 +18,6 @@ import 'dart:io';
 
 import 'abi_patch.dart';
 import 'alarm_patch.dart';
-import 'camera_patch.dart';
 import 'cevap_servisi_patch.dart';
 import 'ekran_suresi_patch.dart';
 import 'gece_patch.dart';
@@ -31,6 +30,7 @@ import 'nobet_patch.dart';
 import 'pdf_sayfa_patch.dart';
 import 'r8_patch.dart';
 import 'secure_store_patch.dart';
+import 'ses_patch.dart';
 
 const _desugarVersion = '2.1.4';
 
@@ -64,6 +64,7 @@ void main() {
   _patchNobet();
   _patchKontrol();
   _patchPdf();
+  _patchSes();
   _patchHealth(kts, groovy, manifest);
   _patchR8(kts, groovy);
   _patchGece(kts, groovy);
@@ -207,6 +208,18 @@ void _patchPdf() {
   activity.writeAsStringSync(patchPdfMainActivity(activity.readAsStringSync()));
 }
 
+/// Sesle yazma ve okuma kanalı (tool/ses_patch.dart). _patchMainActivityBase'den SONRA.
+void _patchSes() {
+  final activity = _mainActivity();
+  final pkg = activity == null ? null : packageOf(activity.readAsStringSync());
+  if (activity == null || pkg == null) {
+    stderr.writeln('Uyarı: MainActivity.kt bulunamadı; ses kanalı eklenmedi.');
+    return;
+  }
+  File('${activity.parent.path}/KocumSes.kt').writeAsStringSync(sesKotlin(pkg));
+  activity.writeAsStringSync(patchSesMainActivity(activity.readAsStringSync()));
+}
+
 /// Health Connect (salt okuma): bağımlılık, izinler, Kotlin kanalı. _patchMainActivityBase'den SONRA.
 void _patchHealth(File kts, File groovy, File manifest) {
   final activity = _mainActivity();
@@ -299,8 +312,8 @@ void _patchManifest(File file) {
   );
   // Ad yer tutucudur: release "Koçum", debug "Koçum (deneme)" (tool/gece_patch.dart).
   s = patchGeceManifest(s);
-  // Kamera eklentisinin eklediği mikrofon izni (ses kaydı yok).
-  s = removeAudioPermission(s);
+  // Sesle yazma ve sesli sohbet: mikrofon izni (düğmeye basınca istenir).
+  s = patchSesManifest(s);
   // İnternet: koç Claude API'ye doğrudan bağlanır.
   s = addInternetPermission(s);
   // Ekran süresi: kullanıcı Ayarlar > Kullanım erişimi'nden açar.

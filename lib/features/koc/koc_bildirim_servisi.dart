@@ -2,6 +2,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/notifications/notifications_init.dart';
+import '../takvim/domain/calisma_saatleri.dart' show mesgulBitisi;
 import '../takvim/domain/takvim.dart';
 import 'domain/koc_mesaj_ayarlari.dart';
 import 'domain/koc_mesaj_kurallari.dart';
@@ -18,7 +19,7 @@ import 'data/koc_soru_servisi.dart';
 /// [kontrolGonder]: metnini kontrol verir (koc_kontrol_servisi.dart).
 ///
 /// Tam zaman izni varsa dakikasında, yoksa yaklaşık zamanında ([zamanlamaModu]).
-/// Bildirim numaraları [ilkNo]..[ilkNo]+9; yeniden planlamada önce hepsi iptal edilir.
+/// Bildirim numaraları [ilkNo]'dan başlar ([enCok] tane); yeniden planlamada önce hepsi iptal edilir.
 /// Yatma hatırlatması AYRI, sessiz kanalda (`kocum_koc_yatma`, düşük önem): ses/titreşim yok,
 /// ekranı açtırmaz; sorular `kocum_koc_soru` kanalında.
 // ignore: prefer_initializing_formals
@@ -54,46 +55,34 @@ class KocBildirimServisi {
   /// Dokunulan soru buradan sorulmuş sayılır (cevap bekler). Yoksa yalnız sohbete düşer.
   final KocSoruServisi? _sorular;
 
+  /// İki soru arasında en az bu kadar olur: meşguliyet bitince biriken sorular üst üste düşmez.
+  static const enAzAra = Duration(minutes: 20);
+
+  /// Soru meşgulken (ders, DYK, etüt, yemek, uyku ve aralarındaki kısa boşluklar) gelmez: bitince BİR kez
+  /// gider. O gün yer kalmadıysa düşer. Çıkış soruları yerini önce alır.
   Future<List<PlanlananMesaj>> _takvimeUydur(List<PlanlananMesaj> plan, KocMesajAyarlari ayar) async {
     final takvim = await _takvimOku?.call() ?? const <TakvimKalemi>[];
-    final sonuc = <PlanlananMesaj>[];
-    for (final m in plan) {
-      var zaman = m.zaman;
-      if (m.sablon != MesajSablonu.yatma && kocSessizMi(takvim, zaman)) {
-        // Soru düşmez: sessiz blok bitince gider (en çok 2 kaydırma, aynı gün).
-        for (var i = 0; i < 2 && kocSessizMi(takvim, zaman); i++) {
-          final bitis = _sessizBitisi(takvim, zaman);
-          if (bitis == null) break;
-          zaman = bitis.add(const Duration(minutes: 5));
-        }
-        if (kocSessizMi(takvim, zaman) || zaman.day != m.zaman.day) continue;
-        final dk = zaman.hour * 60 + zaman.minute;
-        if (sessizMi(dk, ayar.sessizBasla, ayar.sessizBit)) continue;
+    final sonuc = [for (final m in plan) if (m.sablon == MesajSablonu.yatma) m];
+    bool cikis(PlanlananMesaj m) => cikisSablonlari.contains(m.sablon);
+    for (final m in [...plan.where(cikis), ...plan.where((m) => !cikis(m) && m.sablon != MesajSablonu.yatma)]) {
+      DateTime? zaman = m.zaman;
+      for (var i = 0; zaman != null; i++) {
+        final t = zaman;
+        final yakin = [for (final x in sonuc) if (x.sablon != MesajSablonu.yatma && x.zaman.difference(t).abs() < enAzAra) x.zaman].fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+        final sonraki = mesgulBitisi(takvim, t)?.add(const Duration(minutes: 5)) ?? yakin?.add(enAzAra);
+        if (sonraki == null) break;
+        zaman = i > 12 || sonraki.day != m.zaman.day || sessizMi(sonraki.hour * 60 + sonraki.minute, ayar.sessizBasla, ayar.sessizBit) ? null : sonraki;
       }
-      sonuc.add(zaman == m.zaman ? m : PlanlananMesaj(zaman: zaman, sablon: m.sablon, metin: m.metin, neden: m.neden));
+      if (zaman != null) sonuc.add(zaman == m.zaman ? m : PlanlananMesaj(zaman: zaman, sablon: m.sablon, metin: m.metin, neden: m.neden));
     }
-    return sonuc;
-  }
-
-  /// [t] anını kapsayan sessiz takvim kalemlerinin en geç bitişi.
-  static DateTime? _sessizBitisi(List<TakvimKalemi> takvim, DateTime t) {
-    DateTime? son;
-    for (final k in suAnkiKalemler(takvim, t)) {
-      if (!k.tur.sessiz) continue;
-      final gunBasi = DateTime(t.year, t.month, t.day);
-      // Gece yarısını geçen kalemde ve sabah tarafındaysak bitiş bugündür; aksi hâlde aynı gün ya da ertesi gün.
-      var bitis = gunBasi.add(Duration(minutes: k.bitisDk));
-      if (!bitis.isAfter(t)) bitis = bitis.add(const Duration(days: 1));
-      if (son == null || bitis.isAfter(son)) son = bitis;
-    }
-    return son;
+    return sonuc..sort((a, b) => a.zaman.compareTo(b.zaman));
   }
 
   static const ilkNo = 5200;
-  static const enCok = 10;
+  static const enCok = 40;
 
   /// Kontrol mesajının numarası: yenisi eskisinin yerine geçer (eskisi sohbette durur).
-  static const kontrolNo = 5210;
+  static const kontrolNo = 5299;
 
   /// Uygulama hiç açılmasa da bu kadar saatin bildirimi kurulur.
   static const ufuk = 24 * KocMesajGirdiOkuyucu.gorevGunu;
@@ -101,7 +90,8 @@ class KocBildirimServisi {
   static const yatmaKanali = 'kocum_koc_yatma';
   static const yukOnEki = 'koc:';
 
-  static const _normal = NotificationDetails(
+  /// Uzun soru bildirimde kesilmesin diye açılır metinle.
+  static NotificationDetails _normal(String metin) => NotificationDetails(
     android: AndroidNotificationDetails(
       kanal,
       'Koçun soruları',
@@ -109,6 +99,7 @@ class KocBildirimServisi {
       color: bildirimRengi,
       importance: Importance.high,
       priority: Priority.high,
+      styleInformation: BigTextStyleInformation(metin),
     ),
   );
   static const _yatma = NotificationDetails(
@@ -151,7 +142,7 @@ class KocBildirimServisi {
   /// Yeniden planlama TEK SIRADA çalışır (iç içe çağrılar birbirini ezmez); her çağrı güncel ayarı okur.
   /// Önce yalnız hâlâ bekleyen ve zamanı GELECEKTE olan koç bildirimleri iptal edilir (gösterilmiş ya da
   /// zamanı gelmiş olana dokunulmaz); ayar açık ve izin varsa önümüzdeki bir haftanın mesajları kurulur (en çok [enCok]).
-  /// Numaralar 5200–5209 içinde döngüsel verilir (gösterilmiş bildirimin numarası hemen yeniden kullanılmaz).
+  /// Numaralar bu aralıkta döngüsel verilir (gösterilmiş bildirimin numarası hemen yeniden kullanılmaz).
   Future<List<PlanlananMesaj>> yenidenPlanla() {
     final f = _son.then((_) => _planla());
     _son = f.then((_) {}, onError: (Object _) {});
@@ -190,7 +181,7 @@ class KocBildirimServisi {
         'Koç',
         m.metin,
         tz.TZDateTime.from(m.zaman, tz.UTC),
-        m.sablon == MesajSablonu.yatma ? _yatma : _normal,
+        m.sablon == MesajSablonu.yatma ? _yatma : _normal(m.metin),
         androidScheduleMode: mod,
         payload: '$yukOnEki$id',
       );

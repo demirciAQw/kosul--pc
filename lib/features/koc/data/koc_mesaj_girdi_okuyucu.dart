@@ -4,13 +4,15 @@ import '../../../core/database/app_database.dart';
 import '../../takvim/data/oturum_plani_deposu.dart';
 import '../../takvim/data/takvim_deposu.dart';
 import '../../takvim/domain/calisma_saatleri.dart';
+import '../../yapilacaklar/data/yapilacak_deposu.dart';
+import '../domain/bugunku_sinav.dart';
 import '../domain/koc_mesaj_ayarlari.dart';
 import '../domain/koc_mesaj_kurallari.dart';
 import '../domain/koc_gunluk_sorular.dart';
 import '../domain/koc_gorev.dart';
-import '../domain/koc_kontrol.dart';
 import '../domain/koc_sorular.dart';
 import 'koc_bildirim_deposu.dart';
+import 'koc_bilgi_deposu.dart';
 import 'koc_gorev_deposu.dart';
 import 'koc_gun_kayitlari.dart';
 import 'koc_soru_servisi.dart' show takipAnahtari;
@@ -20,7 +22,7 @@ DateTime _t(Object? sn) => DateTime.fromMillisecondsSinceEpoch(_i(sn) * 1000);
 int _sn(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
 
 /// Çalışma saatinin bitişinden ve cevapsız kalan sorudan bu kadar sonra bildirilir.
-const calismaGecikmesi = Duration(minutes: 2);
+const calismaGecikmesi = Duration(minutes: 3);
 const cevapsizGecikmesi = Duration(minutes: 10);
 
 MesajSablonu olayinSablonu(SoruOlayi o) => switch (o) {
@@ -84,9 +86,11 @@ class KocMesajGirdiOkuyucu {
 
     final gorevler = await _gorevler.hepsi();
     final adlar = await tabloAdlari(_db);
+    final bilgiler = await KocBilgiDeposu(_db).hepsi();
+    final isler = await YapilacakDeposu(_db).hepsi();
     final sorulanlar = await _q("SELECT anahtar, durum FROM koc_takipler WHERE anahtar IS NOT NULL AND durum != 'acik' AND sorulacak >= ?", [Variable.withInt(_sn(gun))]);
     // Bugün uygulamada sorulan günlük soru yeniden bildirilmez (bekleyen soru aşağıda ayrıca ele alınır).
-    final bugunSorulan = {for (final r in sorulanlar) r.data['anahtar'] as String};
+    final bugunSorulan = {for (final r in sorulanlar) r.data['anahtar'] as String: r.data['durum'] as String};
     for (var i = 0; i < gorevGunu; i++) {
       final g = DateTime(gun.year, gun.month, gun.day + i);
       final l = gunlukSorular(
@@ -96,22 +100,23 @@ class KocMesajGirdiOkuyucu {
         kayit: i == 0 ? await gunKayitlari(_db, g) : const GunKayitlari(),
         varsayilanUyanma: (ayar.sessizBit < 6 * 60 ? 6 * 60 : ayar.sessizBit) + 10,
         tabloAdi: adlar,
+        sinavlar: bugunkuSinavlar(bilgiler, isler, g),
       );
       for (final s in l) {
-        if (s.bildirim case final t? when !bugunSorulan.contains(s.taban)) {
-          // Kontrol açıkken o anın mesajını koç yazar; bu bildirim, kontrol çalışmazsa diye yedektir.
-          final donus = ayar.kontrol && (s.gorevId == gorevOkul || s.gorevId == gorevKurs) ? donusAni(takvim, g, ayar)?.add(yedekPayi) : null;
-          ekle(donus != null && donus.isAfter(t) ? donus : t, s.kur(s.taban));
-        }
+        final sorulan = bugunSorulan[s.taban], tekrar = '${s.taban}:2';
+        if (s.bildirim case final t? when sorulan == null) ekle(t, s.kur(s.taban));
+        // Okul ve DYK: cevap gelmediyse akşam bir kez daha.
+        if (s.ikinci case final t? when sorulan != 'cevaplandi' && !bugunSorulan.containsKey(tekrar)) ekle(t, s.kur(tekrar));
       }
     }
     // Dünden başlar: gece yarısını geçen çalışmanın bildirimi 00:00'dan sonra da kurulu kalır.
     final dun = DateTime(gun.year, gun.month, gun.day - 1);
+    final bugunIslenen = await islenenKonular(_db, gun);
     final calisilan = await oturumAraliklari(_db, simdi);
     final etut = gorevler.where((g) => g.id == gorevEtut).firstOrNull;
-    for (final c in calismaSaatleri(takvim, await _planlar.hepsi(bas: gunAnahtariYaz(dun)), dun, gunSayisi: 4)) {
+    for (final c in etutCikislari(calismaSaatleri(takvim, await _planlar.hepsi(bas: gunAnahtariYaz(dun)), dun, gunSayisi: 4))) {
       // O saatte oturum varsa oturumun sorusu yeter.
-      if ((etut?.gunde(c.bas) ?? false) && c.bit.isAfter(gun) && c.durum == PlanDurumu.planli && !calisilan.any((o) => o.$1.isBefore(c.bit) && c.bas.isBefore(o.$2))) ekle(c.bit.add(ayar.kontrol ? calismaGecikmesi + yedekPayi : calismaGecikmesi), calismaSorusu(c));
+      if ((etut?.gunde(c.bas) ?? false) && c.bit.isAfter(gun) && c.durum == PlanDurumu.planli && !calisilan.any((o) => o.$1.isBefore(c.bit) && c.bas.isBefore(o.$2))) ekle(c.bit.add(calismaGecikmesi), calismaSorusu(c, okulda: c.gun == gunAnahtariYaz(gun) ? bugunIslenen : const []));
     }
     for (final r in await _q(
       "SELECT id, soru, sorulacak, durum, olay, anahtar, sayac FROM koc_takipler WHERE (durum = 'acik' AND sorulacak > ?) OR (durum = 'soruldu' AND sorulacak > ?) ORDER BY sorulacak LIMIT 20",
@@ -119,7 +124,8 @@ class KocMesajGirdiOkuyucu {
     )) {
       final olay = SoruOlayi.coz(r.data['olay'] as String?);
       final bekliyor = r.data['durum'] == 'soruldu';
-      if (bekliyor && (olay == SoruOlayi.merak || olay == SoruOlayi.ekran)) continue; // merak ekranda sorulur, peşinden bildirim gitmez
+      // Merak ekranda sorulur, peşinden bildirim gitmez; etüt formunun ardındaki yanlış sorusunun da.
+      if (bekliyor && (olay == SoruOlayi.merak || olay == SoruOlayi.ekran || olay == SoruOlayi.yanlis)) continue;
       final t = _t(r.data['sorulacak']);
       ekle(bekliyor ? t.add(cevapsizGecikmesi) : t,
           KocSoru(olay: olay, anahtar: r.data['anahtar'] as String? ?? takipAnahtari(r.data['id'] as String, _i(r.data['sayac'])), metin: r.data['soru'] as String));

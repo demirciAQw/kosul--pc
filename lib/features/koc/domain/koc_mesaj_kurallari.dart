@@ -7,7 +7,8 @@
 ///
 /// Kural sırası ([kocMesajKarari]): kapalı → sus → sessiz saat → yatma gecesi bitti mi → günlük
 /// tavan → art arda [ardisikSinir] cevapsız (günde tek soru). Yatma hatırlatması soru değildir: cevapsız
-/// sayılmaz, tavandan ve cevapsız kuralından etkilenmez; ama sessiz saat KESİNDİR.
+/// sayılmaz, tavandan ve cevapsız kuralından etkilenmez; ama sessiz saat KESİNDİR. Çıkış soruları
+/// ([cikisSablonlari]) tavana ve cevapsız kuralına takılmaz.
 library;
 
 import 'koc_mesaj_ayarlari.dart';
@@ -126,13 +127,9 @@ const ardisikSinir = 3;
 /// Kontrol mesajı ile öbür koç bildirimleri arasında en az bu kadar boşluk olur.
 const kontrolArasi = Duration(minutes: 45);
 
-/// "Okuldan geldin" mesajı ile o günün okul ve DYK bildirimleri birbirinin yerine geçer: hangisi önce
-/// gittiyse öbürü gitmez.
-bool ayniOlay(String gonderilen, String anahtar) {
-  if (gonderilen == anahtar) return true;
-  bool yerine(String a, String b) => a.startsWith('donus:') && (b == a.replaceFirst('donus:', 'okul:') || b == a.replaceFirst('donus:', 'kurs:'));
-  return yerine(gonderilen, anahtar) || yerine(anahtar, gonderilen);
-}
+/// Çıkış soruları (okul, DYK, etüt): öğrencinin asıl istediği sorular. Günlük tavan, cevapsız kuralı ve az
+/// önce giden kontrol mesajı bunları kesmez; sessiz saat ve "sus" keser.
+const cikisSablonlari = {MesajSablonu.okulDonusu, MesajSablonu.kurs, MesajSablonu.calismaSonrasi};
 
 /// Sağlık verisinden türeyen şablonlar (10.4 ve öncesinin kayıtları): paylaşım kapalıyken Claude'a
 /// giden isteğe girmez.
@@ -185,7 +182,9 @@ KocMesajKarari kocMesajKarari(KocMesajGirdisi g, KocOlay olay) {
     if (r.yatmaMi && simdi.isBefore(_geceBitisi(r.zaman, a.sessizBit))) return const KocMesajKarari.yok('yatma_sonrasi');
   }
   if (yatma) return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.anahtar);
-  if (onceki.any((r) => ayniOlay(r.neden, olay.anahtar))) return const KocMesajKarari.yok('tekrar');
+  if (onceki.any((r) => r.neden == olay.anahtar)) return const KocMesajKarari.yok('tekrar');
+
+  if (cikisSablonlari.contains(olay.sablon)) return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.anahtar);
 
   final sorular = [for (final r in onceki) if (!r.yatmaMi) r]..sort((x, y) => y.zaman.compareTo(x.zaman));
   if (sorular.where((r) => _ayniGun(r.zaman, simdi)).length >= a.siklik.gunlukTavan) return const KocMesajKarari.yok('tavan');
