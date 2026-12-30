@@ -1,10 +1,11 @@
-// Örnek günün 10.13 hâli: oturumlar arasında telefon uygulamayı kurulan anda uyandırır ve önbellek
+// Örnek gün, "Aralarda hazır tut" açıkken: oturumlar arasında telefon uygulamayı kurulan anda uyandırır ve önbellek
 // tazelenir. İstekler build/gun.json'a yazılır (gerçek Claude çağrısı YOK).
 import 'dart:io';
 
 import 'package:kocum/features/koc/koc_kontrol_koprusu.dart';
 import 'package:kocum/features/koc/koc_kontrol_servisi.dart';
 import 'package:kocum/features/koc/koc_providers.dart';
+import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_ayarlari.dart';
 
 import 'gun_olcumu_test.dart' as gun;
@@ -25,6 +26,7 @@ void main() {
         kocSicakDosyaProvider.overrideWithValue(dosya),
         kontrolKoprusuProvider.overrideWithValue(_Kopru((t) => sonraki = t)),
       ];
+  gun.basta = (c) => c.read(kocAyarDeposuProvider).yaz(const KocAyarlari(hazir: true));
   gun.arada = (kap, son, bit, saat) async {
     // Kontrol mesajları bu ölçümün dışında: yalnız hazır tutma.
     final ilk = kap();

@@ -130,6 +130,7 @@ final _gun = <List<_M>>[
 /// Yeni sürüme özel ölçüm (gun_sicak_test.dart): ek geçersiz kılmalar ve iki oturum arasında telefonun
 /// uygulamayı uyandırması.
 List<Override> Function() ekAyar = () => const [];
+Future<void> Function(ProviderContainer c)? basta;
 Future<void> Function(ProviderContainer Function() kap, DateTime son, DateTime sonraki, void Function(DateTime) saat)? arada;
 
 void main() {
@@ -169,6 +170,7 @@ void main() {
       final c = kap();
       c.listen(kocSohbetDenetleyiciProvider, (_, __) {});
       c.listen(kocAyarlarProvider, (_, __) {});
+      if (n == 0) await basta?.call(c);
       await c.read(kocAyarlarProvider.future);
       for (final m in oturum) {
         tr

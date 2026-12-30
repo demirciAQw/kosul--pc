@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        surum: [v10.8.0-deneme-33, v10.12.0-deneme-35, yeni]
+        surum: [v10.12.0-deneme-35, yeni]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -30,10 +30,14 @@ jobs:
           flutter-version: 3.50.0
           channel: stable
           cache: true
-      - run: cp yeni/test/olcum/gun_olcumu_test.dart yeni/test/olcum/ornek_ogrenci.dart kod/test/olcum/ # yeni: gun_sicak_test.dart
+      - run: cp yeni/test/olcum/gun_olcumu_test.dart yeni/test/olcum/ornek_ogrenci.dart kod/test/olcum/
       - working-directory: kod
         run: |
           flutter pub get > /dev/null
           dart run build_runner build --delete-conflicting-outputs > /dev/null
-          flutter test --reporter expanded ${{ matrix.surum == 'yeni' && 'test/olcum/gun_sicak_test.dart' || 'test/olcum/gun_olcumu_test.dart' }} 2>&1 | tail -120
+          flutter test --reporter expanded test/olcum/gun_olcumu_test.dart 2>&1 | tail -60
           xz -9e < build/gun.json | base64 -w 180 | sed 's/^/GUN:/'
+          if [ "${{ matrix.surum }}" = yeni ]; then
+            flutter test --reporter expanded test/olcum/gun_sicak_test.dart 2>&1 | tail -120
+            xz -9e < build/gun.json | base64 -w 180 | sed 's/^/SIC:/'
+          fi
