@@ -50,7 +50,7 @@ Future<List<CalismaSaati>> _saatler(Ref ref, DateTime simdi, {int once = 0, int 
   return calismaSaatleri(await ref.read(takvimDeposuProvider).hepsi(), await ref.read(oturumPlaniDeposuProvider).hepsi(bas: gunAnahtariYaz(bas)), bas, gunSayisi: gunSayisi);
 }
 
-/// Sıradaki kontrolü telefona kurar (kapalıysa kaldırır). Koç bildirimleri her yeniden planlanınca
+/// Sıradaki kontrolü ya da daha erkense önbellek tazelemesini telefona kurar (ikisi de yoksa kaldırır). Koç bildirimleri her yeniden planlanınca
 /// çağrılır. [acele]: [sonrakiKontrol].
 final kontroluKurProvider = Provider<Future<void> Function({bool acele})>((ref) => ({bool acele = false}) async {
       final simdi = ref.read(clockProvider)();
@@ -62,8 +62,28 @@ final kontroluKurProvider = Provider<Future<void> Function({bool acele})>((ref) 
         acele: acele,
         yazilan: {for (final b in await ref.read(kocBildirimDeposuProvider).sonGunler(gun: 1)) if (b.durum != 'iptal') b.neden},
       );
-      await ref.read(kontrolKoprusuProvider).kur(t);
+      final tazeleme = await ref.read(kocTazelemeAniProvider)();
+      await ref.read(kontrolKoprusuProvider).kur(t == null || (tazeleme != null && tazeleme.isBefore(t)) ? tazeleme ?? t : t);
     });
+
+/// Telefon uygulamayı uyandırdı: önbellek tazelenir, sonra kontrol yapılır. Sessiz saatte ya da kontrol
+/// kapalıyken yalnız tazelenir; öğrenciye bir şey gitmez. [planla]: bildirimler de yeniden kurulsun.
+final kocVakitProvider = Provider<Future<({String ne, bool planla})> Function({bool onde})>((ref) => ({bool onde = false}) async {
+      String? tazeleme;
+      try {
+        tazeleme = await ref.read(kocTazeleProvider)();
+      } catch (_) {}
+      final ayar = await _ayar(ref);
+      if (!ayar.acik || !ayar.kontrol || kontrolSessiz(ref.read(clockProvider)(), await ref.read(takvimDeposuProvider).hepsi(), ayar)) {
+        return (ne: tazeleme ?? 'sessiz saat', planla: false);
+      }
+      final ne = await ref.read(kocKontrolProvider)(onde: onde);
+      return (ne: [?tazeleme, ne].join('; '), planla: true);
+    });
+
+/// [kocVakitProvider]'dan sonra sıradaki uyanışı kurar.
+final kocVakitSonrasiProvider = Provider<Future<void> Function({required bool planla})>((ref) => ({required bool planla}) =>
+    planla ? ref.read(kocYenidenPlanlaProvider)(sor: false, kontrolden: true) : ref.read(kontroluKurProvider)());
 
 /// Kontrolün kendisi: ölçer, bakar, söylenecek bir şey varsa koça yazdırır. [onde]: uygulama ekranda
 /// (o zaman yazılmaz; ekrandaki koç zaten sorar). Dönen: ne olduğu (kayıt ve deneme için).
@@ -184,7 +204,7 @@ Future<({String metin, bool koc})> _yazdir(Ref ref, KontrolGirdisi g, Bulgu b, K
           maxTokens: 2000,
         ).timeout(kontrolYazmaSuresi);
     if (yanit == null) return hazir;
-    await ref.read(kocKullanimDeposuProvider).ekle(yanit.token, model: ayar.model.modelKimligi);
+    await ref.read(kocKullanimDeposuProvider).ekle(yanit.token, model: ayar.model.modelKimligi, isi: KocIsi.kontrol);
     final m = yanit.reddedildi ? null : kontrolMetni(yanit.metin);
     return m == null ? hazir : (metin: m, koc: true);
   } catch (_) {

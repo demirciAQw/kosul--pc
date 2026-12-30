@@ -271,6 +271,27 @@ class ClaudeClient {
     unawaited(res.body.listen((_) {}, onError: (_) {}).cancel());
   }
 
+  /// Cevap istemeyen (`max_tokens: 0`, akışsız) istek: yalnız önbellek süresini tazeler. Dönen: kullanım.
+  Future<ClaudeUsage> tazele(ClaudeRequest request) async {
+    final res = await _post(request);
+    final b = BytesBuilder(copy: false);
+    try {
+      await for (final c in res.body.timeout(const Duration(seconds: 30))) {
+        b.add(c);
+        if (b.length > 65536) break;
+      }
+      final j = jsonDecode(utf8.decode(b.takeBytes()));
+      if (j is Map && j['usage'] is Map) return claudeKullanimi(j['usage'] as Map);
+    } on TimeoutException {
+      throw const ClaudeApiException(ClaudeErrorKind.timeout, kod: 'akis-sessiz');
+    } on IOException {
+      throw const ClaudeApiException(ClaudeErrorKind.stream, kod: 'akis-koptu');
+    } on FormatException {
+      // Aşağıda.
+    }
+    throw const ClaudeApiException(ClaudeErrorKind.stream, kod: 'akis-bozuk');
+  }
+
   /// Yanıtı akıtır; [onText] her yeni metin parçasında çağrılır.
   Future<ClaudeReply> ask(ApiKey key, String prompt, {void Function(String delta)? onText}) =>
       send(buildClaudeRequest(key: key, prompt: prompt), onText: onText);

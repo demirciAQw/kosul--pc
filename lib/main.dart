@@ -13,7 +13,7 @@ import 'core/di/core_providers.dart';
 import 'core/export/geri_yukleme.dart';
 import 'features/koc/koc_kontrol_girisi.dart' as kontrol;
 import 'features/koc/koc_kontrol_koprusu.dart';
-import 'features/koc/koc_providers.dart' show kocBekleyenDosyaProvider;
+import 'features/koc/koc_providers.dart' show kocBekleyenDosyaProvider, kocSicakDosyaProvider;
 import 'features/settings/settings_providers.dart' show reminderServiceProvider;
 import 'core/media/local_media_storage.dart';
 import 'core/notifications/reminder_service.dart';
@@ -70,6 +70,7 @@ Future<void> main() async {
       sessionChronometerProvider.overrideWithValue(chronometer),
       reminderServiceProvider.overrideWithValue(reminders),
       kocBekleyenDosyaProvider.overrideWithValue(File('${onbellek.path}/koc_bekleyen.json')),
+      kocSicakDosyaProvider.overrideWithValue(await kontrol.kocSicakDosyasi()),
     ],
     child: const KocumApp(),
   ));

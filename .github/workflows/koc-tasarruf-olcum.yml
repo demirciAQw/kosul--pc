@@ -30,10 +30,10 @@ jobs:
           flutter-version: 3.50.0
           channel: stable
           cache: true
-      - run: cp yeni/test/olcum/gun_olcumu_test.dart yeni/test/olcum/ornek_ogrenci.dart kod/test/olcum/
+      - run: cp yeni/test/olcum/gun_olcumu_test.dart yeni/test/olcum/ornek_ogrenci.dart kod/test/olcum/ # yeni: gun_sicak_test.dart
       - working-directory: kod
         run: |
           flutter pub get > /dev/null
           dart run build_runner build --delete-conflicting-outputs > /dev/null
-          flutter test --reporter expanded test/olcum/gun_olcumu_test.dart 2>&1 | tail -40
+          flutter test --reporter expanded ${{ matrix.surum == 'yeni' && 'test/olcum/gun_sicak_test.dart' || 'test/olcum/gun_olcumu_test.dart' }} 2>&1 | tail -120
           xz -9e < build/gun.json | base64 -w 180 | sed 's/^/GUN:/'

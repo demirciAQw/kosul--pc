@@ -5,6 +5,7 @@ import 'coach_model.dart';
 import 'gun_raporu.dart' show kocRaporKaynagi, kocRaporKisaHali;
 import 'koc_dosya.dart';
 import 'koc_gizli.dart';
+import 'koc_sicak.dart' show sicakPencere;
 import 'koc_sistem_istemi.dart';
 import 'koc_sohbet_ozeti.dart';
 import 'koc_web.dart' show kaynaklariKisalt;
@@ -90,6 +91,7 @@ List<KocMesaj> _uygun(List<KocMesaj> gecmis, GizliKume gizli) {
 /// ([pencereBasi]), öncesi [ozetler] ile gider; [yavas] seyrek değişen, [ozet] her istekte değişen bağlamdır; ardışık aynı roller birleşir; ilk ve son tur `user`
 /// olur (sondaki koç mesajları, ilk öğrenci mesajından öncekiler atılır). Her öğrenci mesajı ne zaman
 /// yazıldığını taşır. [kurallar] verilirse koçun kuralları yerine o gider (genel sohbet).
+/// [pencereIlk]: önbellek sıcakken son isteğin ilk mesajı; pencere kaymaz ([sicakPencere]).
 /// [sohbetAraci]: istekte `sohbet_oku` var; eski özetler ona yönlendirebilir.
 KocIstek kocIstekKur({
   required List<KocMesaj> gecmis,
@@ -105,11 +107,12 @@ KocIstek kocIstekKur({
   String? yonerge,
   String? kurallar,
   bool sohbetAraci = true,
+  String? pencereIlk,
   YerelSaat yerel = cihazSaati,
 }) {
   final hepsi = _uygun(gecmis, gizli);
   final uygun = [for (final m in hepsi) if (m.kaynak != kocIslemKaynagi) m];
-  final bas = pencereBasi(uygun);
+  final bas = sicakPencere(uygun, pencereIlk, adim: pencereAdimi) ?? pencereBasi(uygun);
   final ilkId = uygun.isEmpty ? null : uygun[bas].id;
 
   final turlar = <KocTur>[];
@@ -175,6 +178,7 @@ KocIstek kocIstekKur({
       if (ek.isNotEmpty) '## Ek bağlam\n$ek',
     ].join('\n\n'),
     mesajlar: turlar,
+    pencereIlk: ilkId,
   );
 }
 

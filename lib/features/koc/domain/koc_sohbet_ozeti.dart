@@ -64,9 +64,9 @@ String _ozetAnahtari(List<KocMesaj> l) {
   return '${l.length}-${h.toUnsigned(64).toRadixString(16)}';
 }
 
-/// Pencereden önceki son [enCokOzet] öbek, eskiden yeniye.
-List<KocOzetOgesi> ozetlenecekler(List<KocMesaj> uygun, int bas) {
-  final ilk = (bas ~/ pencereAdimi - enCokOzet).clamp(0, bas ~/ pencereAdimi);
+/// Pencereden önceki son [enCok] öbek, eskiden yeniye.
+List<KocOzetOgesi> ozetlenecekler(List<KocMesaj> uygun, int bas, {int enCok = enCokOzet}) {
+  final ilk = (bas ~/ pencereAdimi - enCok).clamp(0, bas ~/ pencereAdimi);
   return [
     for (var i = ilk; i * pencereAdimi < bas; i++)
       () {

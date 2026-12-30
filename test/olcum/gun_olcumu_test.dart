@@ -1,5 +1,5 @@
 // Örnek bir okul günü: koça giden BÜTÜN istekler saatleriyle build/gun'e yazılır; önbellekli tutar
-// tool/olcum/tutar.py ile hesaplanır (gerçek Claude çağrısı YOK, öğrenci uydurmadır). Oturumlar arasında
+// ayrıca hesaplanır (gerçek Claude çağrısı YOK, öğrenci uydurmadır). Oturumlar arasında
 // uygulama kapanmış sayılır: telefon arkadaki uygulamayı öldürür.
 import 'dart:convert';
 import 'dart:io';
@@ -126,6 +126,11 @@ final _gun = <List<_M>>[
   ],
 ];
 
+/// Yeni sürüme özel ölçüm (gun_sicak_test.dart): ek geçersiz kılmalar ve iki oturum arasında telefonun
+/// uygulamayı uyandırması.
+List<Override> Function() ekAyar = () => const [];
+Future<void> Function(ProviderContainer Function() kap, DateTime son, DateTime sonraki, void Function(DateTime) saat)? arada;
+
 void main() {
   test('örnek okul günü: istekler saatleriyle yazılır', () async {
     final db = AppDatabase(NativeDatabase.memory());
@@ -149,20 +154,24 @@ void main() {
         ..writeAsBytesSync(const [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4]);
     }
     final tr = _Tasiyici();
-    for (final (i, oturum) in _gun.indexed) {
-      final c = ProviderContainer(overrides: [
+    // Aynı gün iki kez: ilki soğuk başlar, ikincisi bir önceki günün ardından gelir.
+    final oturumlar = [for (var g = 0; g < 2; g++) for (final (i, o) in _gun.indexed) (gun: 23 + g, i: i, o: o)];
+    ProviderContainer kap() => ProviderContainer(overrides: [
         appDatabaseProvider.overrideWithValue(db),
         apiKeyStoreProvider.overrideWithValue(FakeApiKeyStore(_key)),
         claudeClientProvider.overrideWithValue(ClaudeClient(transport: tr)),
         clockProvider.overrideWithValue(() => tr.simdi),
         mediaStorageProvider.overrideWithValue(_Medya(dir)),
+        ...ekAyar(),
       ]);
+    for (final (n, (:gun, :i, o: oturum)) in oturumlar.indexed) {
+      final c = kap();
       c.listen(kocSohbetDenetleyiciProvider, (_, __) {});
       c.listen(kocAyarlarProvider, (_, __) {});
       await c.read(kocAyarlarProvider.future);
       for (final m in oturum) {
         tr
-          ..simdi = DateTime(2026, 12, 23, m.s, m.d)
+          ..simdi = DateTime(2026, 12, gun, m.s, m.d)
           ..ad = 'o${i + 1}'
           ..kuyruk.addAll(m.cevap);
         await c.read(kocSohbetDenetleyiciProvider.notifier).gonder(m.yaz, ekler: [if (m.foto != null) 'koc/${m.foto}']);
@@ -171,6 +180,10 @@ void main() {
         expect(tr.kuyruk, isEmpty, reason: m.yaz);
       }
       c.dispose();
+      if (arada != null && n + 1 < oturumlar.length) {
+        final s = oturumlar[n + 1];
+        await arada!(kap, tr.simdi, DateTime(2026, 12, s.gun, s.o.first.s, s.o.first.d), (t) => tr.simdi = t);
+      }
     }
     File('build/gun.json')
       ..createSync(recursive: true)

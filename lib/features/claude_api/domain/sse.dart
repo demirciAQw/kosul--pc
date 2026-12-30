@@ -75,21 +75,25 @@ class SseParser {
 /// Token kullanımı. `message_start` dört alanı verir; `message_delta` yalnız
 /// toplamları (kümülatif) ÜZERİNE YAZAR; sunucu aracı (web araması) çalıştıysa girdi de büyür.
 class ClaudeUsage {
-  const ClaudeUsage({this.inputTokens = 0, this.outputTokens = 0, this.cacheCreationInputTokens = 0, this.cacheReadInputTokens = 0, this.webSearches = 0});
+  const ClaudeUsage({this.inputTokens = 0, this.outputTokens = 0, this.cacheCreationInputTokens = 0, this.cacheReadInputTokens = 0, this.webSearches = 0, this.cacheCreation1hInputTokens});
   final int inputTokens;
   final int outputTokens;
   final int cacheCreationInputTokens;
   final int cacheReadInputTokens;
 
+  /// Önbelleğe yazılanın bir saat tutulan kısmı (beş dakikalıktan pahalıdır); sunucu ayırmadıysa null.
+  final int? cacheCreation1hInputTokens;
+
   /// Yapılan web araması (ayrıca ücretli).
   final int webSearches;
 
-  ClaudeUsage copyWith({int? inputTokens, int? outputTokens, int? cacheCreationInputTokens, int? cacheReadInputTokens, int? webSearches}) => ClaudeUsage(
+  ClaudeUsage copyWith({int? inputTokens, int? outputTokens, int? cacheCreationInputTokens, int? cacheReadInputTokens, int? webSearches, int? cacheCreation1hInputTokens}) => ClaudeUsage(
         inputTokens: inputTokens ?? this.inputTokens,
         outputTokens: outputTokens ?? this.outputTokens,
         cacheCreationInputTokens: cacheCreationInputTokens ?? this.cacheCreationInputTokens,
         cacheReadInputTokens: cacheReadInputTokens ?? this.cacheReadInputTokens,
         webSearches: webSearches ?? this.webSearches,
+        cacheCreation1hInputTokens: cacheCreation1hInputTokens ?? this.cacheCreation1hInputTokens,
       );
 
   @override
@@ -97,6 +101,16 @@ class ClaudeUsage {
 }
 
 int? _asInt(Object? v) => v is int ? v : (v is num ? v.toInt() : null);
+int? _birSaatlik(Map<Object?, Object?> u) => u['cache_creation'] is Map ? _asInt((u['cache_creation'] as Map)['ephemeral_1h_input_tokens']) : null;
+
+/// `usage` nesnesi (akışın ilk olayı ya da akışsız yanıt).
+ClaudeUsage claudeKullanimi(Map<Object?, Object?> u) => ClaudeUsage(
+      inputTokens: _asInt(u['input_tokens']) ?? 0,
+      outputTokens: _asInt(u['output_tokens']) ?? 0,
+      cacheCreationInputTokens: _asInt(u['cache_creation_input_tokens']) ?? 0,
+      cacheReadInputTokens: _asInt(u['cache_read_input_tokens']) ?? 0,
+      cacheCreation1hInputTokens: _birSaatlik(u),
+    );
 
 /// Araç çağrısı (`tool_use` bloğu). [input] akış bitince ayrıştırılır;
 /// JSON bozuksa [inputError] true olur ve araç ÇALIŞTIRILMAZ.
@@ -166,12 +180,7 @@ class ClaudeStreamReducer {
           if (m['model'] is String) result.model = m['model'] as String;
           final u = m['usage'];
           if (u is Map) {
-            result.usage = ClaudeUsage(
-              inputTokens: _asInt(u['input_tokens']) ?? 0,
-              outputTokens: _asInt(u['output_tokens']) ?? 0,
-              cacheCreationInputTokens: _asInt(u['cache_creation_input_tokens']) ?? 0,
-              cacheReadInputTokens: _asInt(u['cache_read_input_tokens']) ?? 0,
-            );
+            result.usage = claudeKullanimi(u);
           }
         }
       case 'content_block_start':
@@ -234,6 +243,7 @@ class ClaudeStreamReducer {
             cacheCreationInputTokens: _asInt(u['cache_creation_input_tokens']),
             cacheReadInputTokens: _asInt(u['cache_read_input_tokens']),
             webSearches: web is Map ? _asInt(web['web_search_requests']) : null,
+            cacheCreation1hInputTokens: _birSaatlik(u),
           );
         }
         final d = j['delta'];

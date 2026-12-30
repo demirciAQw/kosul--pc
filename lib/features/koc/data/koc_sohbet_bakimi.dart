@@ -4,6 +4,7 @@ import '../../../core/database/app_database.dart';
 import '../domain/coach_model.dart';
 import '../domain/koc_gizli.dart';
 import '../domain/koc_istek.dart';
+import '../domain/koc_sicak.dart' show pencereSicakEnCok;
 import '../domain/koc_sohbet_ozeti.dart';
 import '../domain/koc_zaman.dart';
 import 'claude_coach_model.dart';
@@ -58,9 +59,12 @@ class KocSohbetBakimi {
   Future<List<KocToken>> ozetle({required String kanal, required List<KocMesaj> gecmis, required GizliKume gizli}) async {
     final uygun = uygunMesajlar(gecmis, gizli);
     // Sıradaki öğrenci mesajı gelince pencere nereden başlayacaksa oraya kadar.
-    final ogeler = ozetlenecekler(uygun, pencereBasi(uygun, adet: uygun.length + 1));
+    final bas = pencereBasi(uygun, adet: uygun.length + 1);
+    final ogeler = ozetlenecekler(uygun, bas);
+    // Önbellek sıcakken istek daha eski bir pencereyle gider: onun özetleri de durur.
+    final tutulan = ozetlenecekler(uygun, bas, enCok: enCokOzet + pencereSicakEnCok ~/ pencereAdimi);
     final eski = await ozetler.oku(kanal);
-    final yeni = {for (final o in ogeler) if (eski[o.anahtar] case final m?) o.anahtar: m};
+    final yeni = {for (final o in tutulan) if (eski[o.anahtar] case final m?) o.anahtar: m};
     final eksik = [for (final o in ogeler.reversed) if (!yeni.containsKey(o.anahtar)) o];
     final token = <KocToken>[];
     for (final o in eksik.take(turBasina)) {

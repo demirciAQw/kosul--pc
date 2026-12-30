@@ -19,14 +19,34 @@ KocFiyat kocFiyati(String model) => model.contains('haiku') ? _haiku : model.con
 /// Bir web aramasının ücreti: 1000 arama 10 dolar.
 const webAramaMikro = 10000;
 
-/// Bir isteğin yaklaşık tutarı, mikro dolar. [birSaat]: önbellek bir saat tutuldu.
+/// Paranın gittiği işler (Ayarlar'daki döküm).
+enum KocIsi {
+  sohbet('sohbet', 'Koç sohbeti'),
+  genel('genel', 'Genel sohbet'),
+  hazir('hazir', 'Aralarda hazır tutma'),
+  kontrol('kontrol', 'Koçun kendi yazdıkları'),
+  web('web', 'Web\'de arama'),
+  ikinci('ikinci', 'İkinci görüş'),
+  ozet('ozet', 'Sohbet özetleri');
+
+  const KocIsi(this.anahtar, this.ad);
+  final String anahtar;
+  final String ad;
+}
+
+/// Bir isteğin yaklaşık tutarı, mikro dolar. [birSaat]: sunucu yazılan önbelleği ayırmadıysa hepsi bir
+/// saatlik sayılır.
 int kocTutar(KocToken t, {required String model, bool birSaat = false, int arama = 0}) {
   final f = kocFiyati(model);
-  return (t.input * f.girdi + t.output * f.cikti + t.cacheRead * f.okuma + t.cacheCreation * (birSaat ? f.yazmaSaat : f.yazma)).round() + arama * webAramaMikro;
+  final saat = t.cacheSaat ?? (birSaat ? t.cacheCreation : 0);
+  return (t.input * f.girdi + t.output * f.cikti + t.cacheRead * f.okuma + saat * f.yazmaSaat + (t.cacheCreation - saat) * f.yazma).round() + arama * webAramaMikro;
 }
 
 /// "0,42 $"
 String dolarMetni(int mikro) => '${(mikro / 1000000).toStringAsFixed(2).replaceAll('.', ',')} \$';
+
+/// "12,4 sent", bir dolardan sonra "1,24 $".
+String tutarMetni(int mikro) => mikro >= 1000000 ? dolarMetni(mikro) : '${(mikro / 10000).toStringAsFixed(1).replaceAll('.', ',')} sent';
 
 class KocKullanimGunu {
   const KocKullanimGunu({required this.gun, this.istek = 0, this.input = 0, this.output = 0, this.cacheRead = 0, this.cacheCreation = 0, this.mikro = 0});

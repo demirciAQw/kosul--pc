@@ -34,6 +34,7 @@ class KocAyarlarKarti extends ConsumerWidget {
     final sure = gununSohbetSuresi([for (final m in mesajlar) m.zaman], simdi);
     final sonSure = ref.watch(kocSohbetDenetleyiciProvider.select((d) => d.sure));
     final a = ref.watch(kocAyarlarProvider).value ?? const KocAyarlari();
+    final dokum = ref.watch(kocHarcamaDokumuProvider).value ?? const [];
     void yaz(KocAyarlari y) => ref.read(kocAyarlarProvider.notifier).guncelle(y);
 
     Widget satir(String ad, String deger) => Padding(
@@ -83,6 +84,14 @@ class KocAyarlarKarti extends ConsumerWidget {
             onChanged: (v) => ref.read(kocAyarlarProvider.notifier).guncelle(a.copyWith(hizli: v)),
           ),
           SwitchListTile(
+            key: const Key('koc-hazir'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Aralarda hazır tut'),
+            subtitle: const Text('Koç kurallarını ve seni tanıtan bilgileri her seferinde baştan yüklemesin diye son sohbetten sonra 50 dakikada bir sessizce tazelenir. Bir tazeleme yaklaşık 0,2 sent, baştan yükleme 4-6 sent.'),
+            value: a.hazir,
+            onChanged: (v) => yaz(a.copyWith(hazir: v)),
+          ),
+          SwitchListTile(
             key: const Key('koc-web'),
             contentPadding: EdgeInsets.zero,
             title: const Text('Web\'de arama'),
@@ -112,6 +121,8 @@ class KocAyarlarKarti extends ConsumerWidget {
           Column(key: const Key('koc-sayac'), children: [
             satir('Yaklaşık tutar', dolarMetni(bugun.mikro)),
             satir('Bu ay', dolarMetni(ref.watch(kocAyTutariProvider).value ?? 0)),
+            if (dokum.isNotEmpty) satir('Nereye gitti', 'bugün / bu ay'),
+            for (final d in dokum) satir('  ${d.isi.ad}', '${tutarMetni(d.bugun)} / ${tutarMetni(d.ay)}'),
             satir('İstek', _sayi(bugun.istek)),
             satir('Girdi (input)', _sayi(bugun.input)),
             satir('Çıktı (output)', _sayi(bugun.output)),

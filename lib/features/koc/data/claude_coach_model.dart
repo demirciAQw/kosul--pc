@@ -56,25 +56,30 @@ class ClaudeCoachModel implements CoachModel {
   /// ([KocIstek.degisken]) ayrı bir `system` mesajı. Böylece bir önceki turun her şeyi önbellekten
   /// okunur. İşaretler (en çok 4): değişmeyenlerin sonu, seyrek bağlam, son öğrenci mesajı ve YALNIZ
   /// araç adımlarında isteğin sonu; ilk istekte sona işaret koymak boşuna yazma ücreti demektir.
+  ///
+  /// Fotoğraflı mesaj bir sonraki turda fotoğrafsız gider: kendisi yalnız araç adımları için beş dakika
+  /// tutulur, uzun süreli işaret ondan önceki mesajdadır.
   ClaudeRequest istekKur(ApiKey key, KocIstek istek, {List<ClaudeChatMessage> ekMesajlar = const [], bool aracsiz = false}) {
     final onbellekli = !istek.tekSefer;
     final ortada = !_eskiDuzen && istek.mesajlar.isNotEmpty && istek.mesajlar.last.rol == 'user';
     final son = istek.mesajlar.length - 1;
+    final gorselli = son >= 0 && istek.mesajlar[son].gorseller.isNotEmpty;
     return buildClaudeChatRequest(
       key: key,
       model: model.modelKimligi,
       system: [
-        // Proje varsa işaret onun sonunda: kurallar yine önbellekten okunur (geriye bakış).
-        ClaudeSystemBlock(istek.kurallar, cache: istek.proje == null, birSaat: istek.birSaat),
-        if (istek.proje != null) ClaudeSystemBlock(istek.proje!, cache: true, birSaat: istek.birSaat),
-        if (istek.yavas.isNotEmpty) ClaudeSystemBlock(istek.yavas, cache: onbellekli, birSaat: istek.birSaat),
+        ..._sistem(istek),
         if (!ortada) ClaudeSystemBlock(istek.degisken),
       ],
       messages: [
         for (final (i, t) in istek.mesajlar.indexed)
           ClaudeChatMessage(
             t.rol,
-            i == son && ortada && onbellekli ? _isaretli(gorselliIcerik(t.metin, t.gorseller), istek.birSaat) : (t.gorseller.isEmpty ? t.metin : gorselliIcerik(t.metin, t.gorseller)),
+            i == son && ortada && onbellekli
+                ? _isaretli(gorselliIcerik(t.metin, t.gorseller), istek.birSaat && !gorselli)
+                : i == son - 1 && gorselli && ortada && onbellekli && ekMesajlar.isEmpty
+                    ? _isaretli(gorselliIcerik(t.metin, t.gorseller), istek.birSaat)
+                    : (t.gorseller.isEmpty ? t.metin : gorselliIcerik(t.metin, t.gorseller)),
           ),
         if (ortada) ClaudeChatMessage('system', istek.degisken),
         ...ekMesajlar,
@@ -86,6 +91,43 @@ class ClaudeCoachModel implements CoachModel {
       cacheMessages: onbellekli && (!ortada || ekMesajlar.isNotEmpty),
     );
   }
+
+  /// Önbellekte uzun süre duran konuşma: fotoğraflı son mesaj hariç.
+  static List<KocTur> sicakTurlar(List<KocTur> l) => l.isNotEmpty && l.last.gorseller.isNotEmpty ? l.sublist(0, l.length - 1) : l;
+
+  /// [istekKur]'un kurduğu isteğin önbellekteki başı, cevap istemeden: süreyi tazeler. Bütün alanlar
+  /// aynı olmalı; tek harf değişse önbellek tutmaz. [KocIstek.mesajlar] = [sicakTurlar].
+  ClaudeRequest tazeleKur(ApiKey key, KocIstek istek) => buildClaudeChatRequest(
+        key: key,
+        model: model.modelKimligi,
+        system: _sistem(istek),
+        messages: [
+          for (final (i, t) in istek.mesajlar.indexed)
+            ClaudeChatMessage(t.rol, i == istek.mesajlar.length - 1 ? _isaretli(gorselliIcerik(t.metin, const []), istek.birSaat) : t.metin),
+          // Konuşma koçun sözüyle bitemez; işaretten sonrası önbelleğe girmez.
+          if (istek.mesajlar.last.rol != 'user') const ClaudeChatMessage('user', '.'),
+        ],
+        tools: istek.araclar,
+        maxTokens: 0,
+        stream: false,
+        eager: true,
+        effort: effort,
+        fallback: false,
+      );
+
+  Future<KocToken?> tazele(KocIstek istek) async {
+    final key = await anahtar();
+    if (key == null || istek.mesajlar.isEmpty) return null;
+    final u = await client.tazele(tazeleKur(key, istek));
+    return KocToken(input: u.inputTokens, output: u.outputTokens, cacheRead: u.cacheReadInputTokens, cacheCreation: u.cacheCreationInputTokens, cacheSaat: u.cacheCreation1hInputTokens);
+  }
+
+  List<ClaudeSystemBlock> _sistem(KocIstek istek) => [
+        // Proje varsa işaret onun sonunda: kurallar yine önbellekten okunur (geriye bakış).
+        ClaudeSystemBlock(istek.kurallar, cache: istek.proje == null, birSaat: istek.birSaat),
+        if (istek.proje != null) ClaudeSystemBlock(istek.proje!, cache: true, birSaat: istek.birSaat),
+        if (istek.yavas.isNotEmpty) ClaudeSystemBlock(istek.yavas, cache: !istek.tekSefer, birSaat: istek.birSaat),
+      ];
 
   /// Son bloğa önbellek işareti koyar.
   static Object _isaretli(List<Map<String, Object?>> bloklar, bool birSaat) =>
@@ -179,6 +221,7 @@ class ClaudeCoachModel implements CoachModel {
           d.output += u.outputTokens;
           d.cacheRead += u.cacheReadInputTokens;
           d.cacheCreation += u.cacheCreationInputTokens;
+          d.cacheSaat += u.cacheCreation1hInputTokens ?? (istek.birSaat ? u.cacheCreationInputTokens : 0);
         }
         if (r.text.trim().isNotEmpty) d.metinler.add(r.text.trim());
         if (sonAdim || r.stopReason != 'tool_use' || r.toolUses.isEmpty) {
@@ -225,7 +268,7 @@ class ClaudeCoachModel implements CoachModel {
         metin: d.metinler.join('\n\n'),
         model: b.model,
         kaynak: kaynak,
-        token: KocToken(input: d.input, output: d.output, cacheRead: d.cacheRead, cacheCreation: d.cacheCreation),
+        token: d.token,
         reddedildi: b.reddedildi,
         kesildi: b.kesildi,
         islemler: d.islemler,

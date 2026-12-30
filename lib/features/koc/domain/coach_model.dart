@@ -30,7 +30,7 @@ KocModelSecimi ikinciGorusKademesi(KocModelSecimi ana) => ana == KocModelSecimi.
 
 /// Bir modele giden istek: sabit kurallar (önbelleğe girer) + her istekte değişen blok + mesajlar.
 class KocIstek {
-  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar, this.yavas = '', this.birSaat = false, this.araclar = const [], this.aracCalistir, this.proje, this.tekSefer = false});
+  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar, this.yavas = '', this.birSaat = false, this.araclar = const [], this.aracCalistir, this.proje, this.tekSefer = false, this.pencereIlk});
 
   /// Değişmeyen sistem istemi (cache_control buraya konur).
   final String kurallar;
@@ -52,6 +52,9 @@ class KocIstek {
   /// Geçmişsiz tek istek (ikinci görüş): konuşma önbelleğe yazılmaz.
   final bool tekSefer;
   final List<KocTur> mesajlar;
+
+  /// Olduğu gibi giden ilk mesajın kimliği (istek gövdesine girmez).
+  final String? pencereIlk;
 
   /// Koçun araçları (boşsa araçsız istek, örn. ikinci görüş).
   final List<ClaudeToolDef> araclar;
@@ -165,11 +168,14 @@ class KocTur {
 }
 
 class KocToken {
-  const KocToken({this.input = 0, this.output = 0, this.cacheRead = 0, this.cacheCreation = 0});
+  const KocToken({this.input = 0, this.output = 0, this.cacheRead = 0, this.cacheCreation = 0, this.cacheSaat});
   final int input;
   final int output;
   final int cacheRead;
   final int cacheCreation;
+
+  /// [cacheCreation]'ın bir saat tutulan kısmı; bilinmiyorsa null.
+  final int? cacheSaat;
 }
 
 class KocYanit {
@@ -221,7 +227,9 @@ class KocDevam {
   /// Her tamamlanan adımdan sonra çağrılır (turu saklayan taraf verir).
   Future<void> Function()? kaydet;
 
-  int input = 0, output = 0, cacheRead = 0, cacheCreation = 0;
+  int input = 0, output = 0, cacheRead = 0, cacheCreation = 0, cacheSaat = 0;
+
+  KocToken get token => KocToken(input: input, output: output, cacheRead: cacheRead, cacheCreation: cacheCreation, cacheSaat: cacheSaat);
 
   /// Son cevap geldi: uygulama kayıtları işlerken kapanırsa istek YENİDEN gitmez, buradan sürer.
   ({String model, bool reddedildi, bool kesildi})? bitti;
@@ -259,7 +267,7 @@ class KocDevam {
         'islemler': islemler,
         'dongu': dongu,
         'istek': istek,
-        'token': [input, output, cacheRead, cacheCreation],
+        'token': [input, output, cacheRead, cacheCreation, cacheSaat],
         if (bitti case final b?) 'bitti': [b.model, b.reddedildi, b.kesildi],
         if (sonBloklar != null) 'son': sonBloklar,
         if (duzeltme != null) 'duzeltme': duzeltme,
@@ -286,6 +294,7 @@ class KocDevam {
     d.output = t[1];
     d.cacheRead = t[2];
     d.cacheCreation = t[3];
+    d.cacheSaat = t.length > 4 ? t[4] : 0;
     if (j['asistan'] is List) {
       d.asistanBloklari = (j['asistan'] as List).cast<Map<String, Object?>>();
       d.bekleyenAraclar = [

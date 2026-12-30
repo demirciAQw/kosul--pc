@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/widgets.dart';
@@ -14,6 +15,9 @@ import '../settings/settings_providers.dart' show reminderServiceProvider;
 import 'koc_kontrol_koprusu.dart';
 import 'koc_kontrol_servisi.dart';
 import 'koc_providers.dart';
+
+/// Önbellekte duran son isteğin dosyası (arayüz ve ekransız motor aynısını kullanır).
+Future<File> kocSicakDosyasi() async => File('${(await getApplicationCacheDirectory()).path}/koc_sicak.json');
 
 /// Uygulama kapalıyken telefonun başlattığı ekransız çalışma: kontrol yapılır, bildirimler yeniden
 /// planlanır, sıradaki kontrol kurulur, motor kapanır. Arayüz bu sırada açılırsa `dur` gelir:
@@ -40,9 +44,10 @@ Future<void> kapaliKontrol() async {
       appDatabaseProvider.overrideWithValue(d),
       mediaStorageProvider.overrideWithValue(await LocalMediaStorage.open()),
       reminderServiceProvider.overrideWithValue(ReminderService()),
+      kocSicakDosyaProvider.overrideWithValue(await kocSicakDosyasi()),
     ]);
-    final ne = await k.read(kocKontrolProvider)();
-    await k.read(kocYenidenPlanlaProvider)(sor: false, kontrolden: true);
+    final (:ne, :planla) = await k.read(kocVakitProvider)();
+    await k.read(kocVakitSonrasiProvider)(planla: planla);
     return ne;
   }
 

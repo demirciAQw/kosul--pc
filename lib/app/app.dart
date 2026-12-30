@@ -129,8 +129,8 @@ class _KocumAppState extends ConsumerState<KocumApp> {
     _kontrolBagli = true;
     KontrolKoprusu.kanal.setMethodCallHandler((c) async {
       if (c.method != 'kontrol' || !mounted) return null;
-      final ne = await ref.read(kocKontrolProvider)(onde: WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
-      await ref.read(kocYenidenPlanlaProvider)(sor: false, kontrolden: true);
+      final (:ne, :planla) = await ref.read(kocVakitProvider)(onde: WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
+      await ref.read(kocVakitSonrasiProvider)(planla: planla);
       return ne;
     });
     ref.listenManual(kocMesajVeriDegisimiProvider, (previous, next) {
