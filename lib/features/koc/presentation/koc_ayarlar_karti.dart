@@ -87,7 +87,7 @@ class KocAyarlarKarti extends ConsumerWidget {
             key: const Key('koc-yerel'),
             contentPadding: EdgeInsets.zero,
             title: const Text('Basit işleri telefon yapsın'),
-            subtitle: const Text('Alarm kurma, bugünün dersleri, açık ödevler, çalışma ve telefon süresi, teşekkür ve düz hatırlatmalar Claude\'a gitmez; ücretsizdir.'),
+            subtitle: const Text('Yalnız bunu istediğin mesajlarda: alarm, ders programı, açık ödevler, çalışma ve telefon süresi, uyku saati, teşekkür. Bir de düz hatırlatmalar. Claude\'a gitmez, ücretsizdir.'),
             value: a.yerel,
             onChanged: (v) => yaz(a.copyWith(yerel: v)),
           ),

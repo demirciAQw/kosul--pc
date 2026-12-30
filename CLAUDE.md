@@ -200,9 +200,9 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
   yeni olay sorulmaz; tek istisna az önce biten oturum.
 - **`<kayit>`:** koçun yazan işleri API aracı DEĞİLDİR; yanıtın SONUNDAKİ satır satır JSON'dur (`koc_kayit.dart`), telefon çalıştırır, ikinci istek
   gitmez. Yanıtın ortasındaki bölüm çalışmaz (dosyadan alıntı kayıt olamaz); öğrenci metni ve dosya içeriği `zamanTaklitsiz`den geçer.
-  Yeni kayıt türü `kocKayitTanimlari`na eklenir, sözdizimi yönergeye kendiliğinden girer. API'ye yalnız `kocOkumaAraclari` gider.
-- **İstek:** kurallar (sabit, İngilizce), `yavas` (takvim, kitaplar, bilgi; 55 dk dondurulur, eklenen satır ayrıca gider, silinen ya da gizlenen her şey
-  baştan gönderir), konuşma, `degisken`. Kimlikler son 6 karaktere kısalır (`kisa_kimlik.dart`). Ölçüm: `test/olcum`.
+  Yeni kayıt türü `kocKayitTanimlari`na eklenir; sözdizimi, bir rehbere (`KocRehberi.kayitlar`) yazıldıysa oraya, yazılmadıysa her istekte giden çekirdeğe girer. API'ye tek araç (`oku`) gider.
+- **İstek:** kısa çekirdek kurallar (sabit, İngilizce), `yavas` (Hakkımda, hedef, bilgi), konuşma, `degisken` (bu mesaja göre seçilen rapor ve rehberler). Ayrıntı: "Koçun harcaması".
+  Kimlikler son 6 karaktere kısalır (`kisa_kimlik.dart`). Ölçüm: `test/olcum`.
 - `koc_gunluk` (koçun takvimi, defterde), `oturum_planlari`, `alarmlar`, `soru_ozetleri` (yalnız koçun gördüğü soru tarifi, ek ve kutu). Mesaj koçtan
   gizlenince ondan çıkan soru kartları da gizlenir, notları koça gitmez.
 
@@ -259,6 +259,19 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
   `ekran:` kimlikli satırlar yalnız dışa aktarma içindir, burada süzülür. Yeni bir kayıt türü eklenirse buraya kaynak olarak bağlanır, ikinci kez yazdırılmaz.
 - Ne işlendiği yazılmamış program dersi yalnız son 7 günde görünür (`cizelgeProgramGunu`): eski günlerin programı bugünkünden farklı olabilir.
 - Koça `cizelgeMetni` gider: son 24 saat, etütlerin içeriği hariç (o "Çalışma saatleri"nde). Eski gün `gunluk_oku` (bas = bit) ile.
+
+## Koçun harcaması (v10.13)
+
+Öğrencinin isteği: yapabildiğini program yapsın; koç kuralları ve raporları sürekli okumasın; önbellek yalnız gereken mesajda kullanılsın.
+
+- **Önce telefon** (`koc_yerel_cevap.dart`, ayar `KocAyarlari.yerel`): mesajın TAMAMI tanınan bir kalıpsa (alarm kur, hangi dersler var, ödevlerim neler, bugün kaç saat çalıştım, telefonda ne kadar kaldım, "23 30 da yattım 6 45 te
+  kalktım", teşekkür) kayıtlardan cevaplar; Claude'a istek gitmez. İçinde başka söz varsa koça gider. Yeni kalıp eklenirken "yanlış yakalama" örnekleri de test edilir. Etüt ve ödev hatırlatmaları da hazır metindir.
+- **Seçim telefonda** (`koc_secim.dart`, `gerekenler`): kelime köklerine göre tam gidecek raporlar (`KocRaporu`) ve kural rehberleri (`KocRehberi`). Gerisi başlıktır; koç gerekirse `oku` ile (rehber, rapor) açar, bu bir istek daha demektir.
+  Güvenlik, veri, zaman kuralları ve koçun sınırları HER ZAMAN çekirdektedir (`kocTeknikKurallarKur`); rehbere taşınmaz.
+- **Önbellek** (`onbellekSec`): öğrencinin son 40 mesaj arasına göre 5 dakika, 1 saat ya da hiç; vedadan sonra yazılmaz. İstekler arası değişen her şey konuşmadan SONRA gelir.
+- **Sessiz kayıt** (açıklaması `SILENT` ile başlayan) yazılamazsa ek istek gitmez; seçeneği tanınmayan alan telefonda toparlanır (`sessizToparla`), kalan hata sonraki mesajla gider.
+- **"Aralarda hazır tut"** (`KocAyarlari.hazir`, varsayılan KAPALI; `koc_sicak.dart`): 50 dakikada bir `max_tokens: 0` ile önbelleği tazeler, günde en çok 16 saat; üç kez kaçarsa kendini durdurur.
+- **Döküm:** her harcama `KocIsi` ile sayılır (`isi:`), Ayarlar > Koç'ta "Nereye gitti".
 
 ## Genel sohbet ve harcama sınırı (v10.12, şema 37)
 

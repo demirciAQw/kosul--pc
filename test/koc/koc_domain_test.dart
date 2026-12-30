@@ -202,7 +202,7 @@ void main() {
 
     test('boyu sınırlı: her istekte giden çekirdek ve araç şişmez; rehberler kısa', () {
       final araclar = jsonEncode([for (final t in kocAraclarListesi()) t.toJson()]);
-      expect(kocSistemIstemi.length, lessThan(15000), reason: '${kocSistemIstemi.length}');
+      expect(kocSistemIstemi.length, lessThan(12000), reason: '${kocSistemIstemi.length}');
       expect(araclar.length, lessThan(400), reason: '${araclar.length}');
       for (final r in KocRehberi.values) {
         expect(r.metin.length, lessThan(4600), reason: '${r.anahtar} ${r.metin.length}');
@@ -221,7 +221,8 @@ void main() {
         }
       }
       for (final t in [...kocOkumaAraclari, kocWebAraci]) {
-        expect('- ${t.name} {'.allMatches(kocSistemIstemi), hasLength(1), reason: t.name);
+        expect('- ${t.name} {'.allMatches(kocButunKurallar), hasLength(1), reason: t.name);
+        expect(kocSistemIstemi, contains(t.name));
       }
       expect(kocKurallari(null, false), isNot(contains('- web_ara')));
       expect(kocSistemIstemi, contains('- yapilacak_ekle {baslik*, tur*:odev|gorev|eksik_bilgi'));

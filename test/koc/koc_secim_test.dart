@@ -14,7 +14,6 @@ import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
-import 'package:kocum/features/koc/domain/koc_arac_tanimlari.dart';
 import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_rehber.dart';
 import 'package:kocum/features/koc/domain/koc_secim.dart';
@@ -67,7 +66,7 @@ void main() {
     test('günlük söz kısa gider; plan, soru, uyku ve telefon kendi rehber ve raporlarını getirir', () {
       for (final m in ['biraz sıkıldım ya', 'geçmedik daha. cumaya 40 soru verdi hoca', 'tamam kimyaya başlıyorum', 'matematikte türev uygulamaları devam etti']) {
         final g = gerekenler(m);
-        expect((g.rehber, g.rapor), (isEmpty, isEmpty), reason: m);
+        expect([...g.rehber, ...g.rapor], isEmpty, reason: m);
       }
       final plan = gerekenler('haftasonu için plan yapar mısın');
       expect(plan.rehber, contains(KocRehberi.plan));
@@ -102,19 +101,6 @@ void main() {
         KocRaporu.alarmlar: '',
       }, haric: {KocRaporu.uyku});
       expect(m, '- konular (1): ${'x' * 70}…\n- ekran (3): 22.12: 2 sa\n- takvim (2), kitaplar (1)');
-    });
-
-    test('her kaydın ve okumanın biçimi ya çekirdekte ya bir rehberde', () {
-      for (final t in kocKayitTanimlari) {
-        expect('${t.name} {'.allMatches(kocButunKurallar).length, 1, reason: t.name);
-      }
-      for (final t in kocOkumaAraclari) {
-        expect('${t.name} {'.allMatches(kocButunKurallar).length, 1, reason: t.name);
-        expect(kocTeknikKurallar, contains(t.name));
-      }
-      for (final r in KocRehberi.values) {
-        expect(kocTeknikKurallar, contains('- ${r.anahtar} (${r.ne})'));
-      }
     });
 
     test('önbellek: vedadan sonra yazılmaz', () {
