@@ -169,8 +169,10 @@ void main() {
     await t.pump();
     expect(find.text('Mikrofon kapalı'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
-    await t.pump();
-    expect(ses.cagrilar.last, 'ekran:false');
+    for (var i = 0; i < 5; i++) {
+      await t.pump();
+    }
+    expect(ses.cagrilar, containsAllInOrder(['sus', 'birak', 'ekran:false']));
     expect(d().adim, SesliAdim.kapali);
   });
 }

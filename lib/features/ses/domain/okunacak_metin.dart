@@ -21,7 +21,7 @@ String _soz(String s) {
       .replaceAllMapped(RegExp(r'([\w)])\s\+\s'), (m) => '${m[1]} artı ')
       .replaceAllMapped(RegExp(r'([\w)])\s[-−]\s(?=[\w(])'), (m) => '${m[1]} eksi ')
       .replaceAllMapped(RegExp(r'\b([a-z\d]{1,3})/([a-z\d]{1,3})\b'), (m) => '${m[1]} bölü ${m[2]}');
-  return t.replaceAll(RegExp(r'[*_`#|<>\\^]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+  return t.replaceAll(RegExp(r'[*_`#|<>\\^]'), ' ').replaceAll(RegExp(r'\s+'), ' ').replaceAllMapped(RegExp(r' ([.,!?;:])'), (m) => m[1]!).trim();
 }
 
 const _kisaltma = {'vb', 'vs', 'örn', 'dr', 'prof', 'yy', 's', 'no', 'bkz'};

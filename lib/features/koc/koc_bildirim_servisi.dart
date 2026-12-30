@@ -63,6 +63,9 @@ class KocBildirimServisi {
   Future<List<PlanlananMesaj>> _takvimeUydur(List<PlanlananMesaj> plan, KocMesajAyarlari ayar) async {
     final takvim = await _takvimOku?.call() ?? const <TakvimKalemi>[];
     final sonuc = [for (final m in plan) if (m.sablon == MesajSablonu.yatma) m];
+    final simdi = _clock();
+    // Az önce gitmiş soru da yer tutar.
+    final giden = [for (final b in await _bildirimler.sonGunler(gun: 1)) if (b.durum == 'gonderildi' && !b.kayit.yatmaMi && !b.zaman.isAfter(simdi)) b.zaman];
     bool cikis(PlanlananMesaj m) => cikisSablonlari.contains(m.sablon);
     // Taze çıkış, akşamki ikinci soruştan önce yer alır.
     bool ikinci(PlanlananMesaj m) => m.neden.endsWith(':2');
@@ -70,7 +73,7 @@ class KocBildirimServisi {
       DateTime? zaman = m.zaman;
       for (var i = 0; zaman != null; i++) {
         final t = zaman;
-        final yakin = [for (final x in sonuc) if (x.sablon != MesajSablonu.yatma && x.zaman.difference(t).abs() < enAzAra) x.zaman].fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
+        final yakin = [for (final x in giden) if (t.difference(x) < enAzAra) x, for (final x in sonuc) if (x.sablon != MesajSablonu.yatma && x.zaman.difference(t).abs() < enAzAra) x.zaman].fold<DateTime?>(null, (a, b) => a == null || b.isAfter(a) ? b : a);
         final sonraki = mesgulBitisi(takvim, t)?.add(const Duration(minutes: 5)) ?? yakin?.add(enAzAra);
         if (sonraki == null) break;
         zaman = i > 12 || sonraki.day != m.zaman.day || sessizMi(sonraki.hour * 60 + sonraki.minute, ayar.sessizBasla, ayar.sessizBit) ? null : sonraki;

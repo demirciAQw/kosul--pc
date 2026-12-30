@@ -14,7 +14,7 @@ void main() {
     addTearDown(c.dispose);
     final d = c.read(dikteProvider.notifier);
     var metin = '';
-    await d.basla(this, (m) => metin = m);
+    await d.basla('alan', (m) => metin = m);
     ses.olay(const SesKismi('bugün'));
     expect(metin, 'bugün');
     ses.olay(const SesSon('bugün türev'));
@@ -37,13 +37,13 @@ void main() {
     addTearDown(c.dispose);
     final d = c.read(dikteProvider.notifier);
     var metin = '';
-    await d.basla(this, (m) => metin = m);
+    await d.basla('alan', (m) => metin = m);
     await d.bitir();
     expect(ses.cagrilar.last, 'bitir');
     ses.olay(const SesSon('son söz'));
     await pumpEventQueue();
     expect((metin, c.read(dikteProvider).sahip), ('son söz', null));
-    await d.basla(this, (m) => metin = m);
+    await d.basla('alan', (m) => metin = m);
     ses.olay(const SesHata(SesHatasi.ag));
     await pumpEventQueue();
     expect((metin, c.read(dikteProvider).hata), ('son söz', SesHatasi.ag));
