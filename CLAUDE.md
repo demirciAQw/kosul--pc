@@ -197,7 +197,7 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
   durur; telefondaki Evet açar, Hayır siler, Claude'a istek gitmez. Öğrencinin istediği alarm (`alarm_kur` `istendi`) hemen açılır. Süren oturum alarmı en çok 4 saat susturur (unutulan oturum).
 - **Planlama tek sıradan** geçer (`IsSirasi`): `kocYenidenPlanla`, `alarmlariKur`, `hatirlatmalariKur` üst üste binmez.
 - **Koçun soruları** saatten değil olaydan doğar (`koc_sorular.dart`), metin telefonda yazılır. Bekleyen soru varken ve son sorudan sonraki 20 dk
-  yeni olay sorulmaz; tek istisna az önce biten oturum.
+  yeni olay sorulmaz; istisnalar az önce biten oturum ve çıkış soruları ("Çıkış soruları ve ses").
 - **`<kayit>`:** koçun yazan işleri API aracı DEĞİLDİR; yanıtın SONUNDAKİ satır satır JSON'dur (`koc_kayit.dart`), telefon çalıştırır, ikinci istek
   gitmez. Yanıtın ortasındaki bölüm çalışmaz (dosyadan alıntı kayıt olamaz); öğrenci metni ve dosya içeriği `zamanTaklitsiz`den geçer.
   Yeni kayıt türü `kocKayitTanimlari`na eklenir; sözdizimi, bir rehbere (`KocRehberi.kayitlar`) yazıldıysa oraya, yazılmadıysa her istekte giden çekirdeğe girer. API'ye tek araç (`oku`) gider.
@@ -225,12 +225,12 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
 
 - **Kontrol** (`koc_kontrol.dart` kurallar, `koc_kontrol_servisi.dart`, `koc_kontrol_girisi.dart`, `tool/kontrol_patch.dart`): sunucu yok. Yerel alarm vakti gelince
   kısa bir iş ekransız Flutter motoruyla `kocKontrolGirisi`ni çalıştırır; ekran süresi, ödev ve çalışma saatini telefonun kendisi ölçer, TOKEN HARCAMAZ. Yalnız
-  söylenecek bir şey (`Bulgu`: donus, calisma, odev, telefon) varsa Claude'a TEK, araçsız, geçmişsiz istek gider (`kontrolIstemi`). Ağ, anahtar ya da token yoksa ve
+  söylenecek bir şey (`Bulgu`: donus, odev, telefon) varsa Claude'a TEK, araçsız, geçmişsiz istek gider (`kontrolIstemi`). Ağ, anahtar ya da token yoksa ve
   son üç kontrol mesajı okunmadıysa hazır metin yazılır. İstek içeriğine sohbet geçmişi, uyku ve gizli kayıt eklenmez.
 - **Veritabanını iki motor açmaz.** Arayüz süreçteyse kontrolü o yapar (`kocum/kontrol`); arayüz açılırken süren kontrol `dur` ile bırakılır (`arayuzBasliyor`,
   `main()`de veritabanından ÖNCE). Bekleyen geri yükleme varken kontrol çalışmaz.
-- **Vakitler:** okuldan eve varınca (`evVarisDk`), çalışma saatinin sonunda, akşam ödevi, arada yarım saatte bir. Okulda, uykuda, sessiz saatte ve nöbet uyarırken alarm da
-  mesaj da yok. Aynı olay için ne iki mesaj ne de iki bildirim gider: `ayniOlay`; hazır şablon bildirimler 10 dk arkada yedektir. Mesaj sınırları `kocMesajKarari`ndadır.
+- **Vakitler:** okuldan eve varınca (`evVarisDk`; yalnız çıkış sorusu kapandıysa), akşam ödevi, arada yarım saatte bir. Meşgulken (`mesgulBitisi`), sessiz saatte ve nöbet uyarırken alarm da
+  mesaj da yok. Mesaj sınırları `kocMesajKarari`ndadır.
 - Android gecikmesi `adb logcat -s KocumKontrol`de okunur (`gecikme_sn`). Ağır pil kısıtlamasında iş gecikir; bir saatlik yedek alarm işten önce kurulur.
 - **Odak modu** (`nobetPencereleri` `engel`, `NobetAyari.odak`, açık gelir) nöbet servisindedir: takvimdeki ders, etüt ve DYK saatlerinde (her kalem kendi gününün saatiyle,
   teneffüs boş) ve hafta sonu uyanmadan 12:00'ye kadar kendi açılır; seçilen uygulama öne gelince HER seferinde ana ekrana çıkarır. SESSİZDİR: ses, titreşim, flaş yok, bildirimi
@@ -238,6 +238,20 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
   `odaktaHepAcik`); görüşme sürerken kimse çıkarılmaz. "10 dakika ara" ve "Bugünlük kapat" KALMALI. Erişilebilirlik izni KULLANILMAZ (ekrandaki her şeyi okuyabilir).
 - **Titreşim** `KocumTitresim`: alarm nitelikli dalga, `iptal` edilene kadar döner. Bildirim kanalının titreşimine güvenme: pil tasarrufunda susar. Kanal kimliği bu yüzden değişti.
 - **El sıkışma** `presentation/el_sikisma.dart`: elleri `CustomPainter` çizer (dış görsel yok), ivmeyi izler. Sallayamayan için basılı tutma ve "Dokunarak onayla" KALMALI.
+
+## Çıkış soruları ve ses (v10.14, şema 37)
+
+- **Çıkış soruları** (`SoruOlayi.cikis`): okul ve DYK bitince gün ve ders ders konular, etütten çıkınca ne çalıştığı, yazılınca yanlışlar. Metin, form ve bildirim telefondadır; istek GİTMEZ. Bildirimi
+  günlük tavan ve cevapsız kuralı kesmez (`cikisSablonlari`); cevap gelmezse akşam bir kez daha (`:2`). Kontrol bunların yerini almaz: 10.13'e kadar "okuldan geldin" mesajı soruyu susturuyordu.
+- **Meşgulken hiçbir koç mesajı yok:** tek ölçü `mesgulBitisi` (ders, DYK, etüt, yemek, uyku ve kısa araları; program yoksa hafta içi 08:00–16:00). Yeni bir bildirim yolu eklenirse buraya sorar.
+  Tutulan soru meşguliyet bitince BİR kez gider; plan yenilenince kaybolmaz (`KocMesajGirdiOkuyucu` `ekle`), iki soru arası en az `enAzAra`. Bütün günü `test/koc/cikis_benzetim_test.dart` sınar.
+- Saati girilmemiş okul, DYK ve etüt Bugün'de sorulur (`SaatEksikKarti`); onsuz ne çıkışta sorulur ne de içindeyken susulur. Program yoksa okul sorusu 18:00'i bekler (ardında DYK olabilir).
+- Uygulama öndeyken pencere bir kez kendiliğinden açılır (`acilacakSoru`, app.dart `_cikisPenceresi`); aynı soru iki kez açılmaz (`kocPenceresi`).
+- **Ses** (`lib/features/ses`, `tool/ses_patch.dart`, kanal `kocum/ses`): Android `SpeechRecognizer` ve `TextToSpeech`. Ek paket, sunucu ve ücret yok; ses telefonun hizmetine (çoğu telefonda Google) gider,
+  Koçum kaydetmez, Claude'a yalnız yazı gider. Bu, mikrofon izninden ÖNCE söylenir (`sesIzniAl`), kaldırılmaz.
+- **Dikte** yazıyı alana koyar, asla göndermez. **Sesli sohbet** (`sesli_sohbet.dart`) açık sohbetin aynısıdır: `gonder(sesli: true)` yalnız değişen bölüme `sesliBaglam`ı ekler. Cevap akarken cümle cümle okunur;
+  okunan cümle değişemez (`okunacakCumleler` `suruyor`). İki sessizlikte ve uygulama arkaya gidince mikrofon kapanır.
+- Geri yüklemeden sonra `geriYuklemeSonrasi`: bildirim izni yeniden sorulur (her sürüm yeniden kurulum istediği için eski kayıt izni hiç sordurmuyordu).
 
 ## MEB kitapları (v10.9, şema 36)
 

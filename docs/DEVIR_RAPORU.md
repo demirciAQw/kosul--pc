@@ -99,7 +99,7 @@ Doğrulama düzeyi: **T** = otomatik test var · **C** = gerçek cihazda (tablet
   satırları "tam durum" ile alır. Ayrıntı: `docs/KABLOSUZ_AKTARIM.md`, `CLAUDE.md` "Kablosuz aktarım".
 - **Android yama sistemi**: `android/` depoda yok. `tool/patch_android.dart` şu saf/idempotent/testli yamaları çağırır:
   `gece_patch` (paket kimliği), `ink_patch` (androidx.ink + Kotlin `KocumInk`), `health_patch` (Health Connect kanalı),
-  `abi_patch` (yalnız arm64), `genai_patch`, `camera_patch`, `network_patch`, `r8_patch`.
+  `abi_patch` (yalnız arm64), `genai_patch`, `ses_patch`, `network_patch`, `r8_patch`.
 - **Masaüstü**: Linux hedefi; sağlık/el yazısı tanıma yoktur (`Unsupported*`), kayıtlı el yazısı metni görünür/aranır.
 
 ### 4.1 Veritabanı tabloları (bu çalışmayla eklenenler)

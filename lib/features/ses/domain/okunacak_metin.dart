@@ -15,6 +15,7 @@ final _emoji = RegExp(r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]',
 String _soz(String s) {
   var t = s.replaceAll(RegExp(r'https?://\S+'), 'bağlantı').replaceAll(_emoji, '');
   _simgeler.forEach((k, v) => t = t.replaceAll(k, v));
+  t = t.replaceAll(RegExp(r'\s+'), ' ');
   t = t
       .replaceAllMapped(RegExp(r'%\s?(\d+)'), (m) => 'yüzde ${m[1]}')
       .replaceAllMapped(RegExp(r'(\d|[a-zA-Z)])\s?=\s?'), (m) => '${m[1]} eşittir ')
