@@ -193,8 +193,10 @@ Future<({String metin, bool koc})> _yazdir(Ref ref, KontrolGirdisi g, Bulgu b, K
       for (final m in uygunMesajlar(await ref.read(kocSohbetDeposuProvider).hepsi(son: 12), gizli))
         if (m.rol == 'koc' && m.metin.isNotEmpty && g.simdi.difference(m.zaman) < const Duration(days: 2)) m.metin,
     ];
+    // Bir iki cümlelik karşılama: olgular hazırdır, küçük model yeter.
+    final model = ayar.duzen == KocDuzeni.guclu ? ayar.model.modelKimligi : claudeHaikuModel;
     final yanit = await ref.read(kocTekIstekProvider).yaz(
-          model: ayar.model.modelKimligi,
+          model: model,
           sistem: '${kocDavranis(await ref.read(kocAyarDeposuProvider).yonergeOku())}\n\n$kontrolIstemi',
           metin: kontrolOlgulari(
             g,
@@ -206,7 +208,7 @@ Future<({String metin, bool koc})> _yazdir(Ref ref, KontrolGirdisi g, Bulgu b, K
           maxTokens: 2000,
         ).timeout(kontrolYazmaSuresi);
     if (yanit == null) return hazir;
-    await ref.read(kocKullanimDeposuProvider).ekle(yanit.token, model: ayar.model.modelKimligi, isi: KocIsi.kontrol);
+    await ref.read(kocKullanimDeposuProvider).ekle(yanit.token, model: model, isi: KocIsi.kontrol);
     final m = yanit.reddedildi ? null : kontrolMetni(yanit.metin);
     return m == null ? hazir : (metin: m, koc: true);
   } catch (_) {

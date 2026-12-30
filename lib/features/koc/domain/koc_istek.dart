@@ -93,6 +93,7 @@ List<KocMesaj> _uygun(List<KocMesaj> gecmis, GizliKume gizli) {
 /// yazıldığını taşır. [kurallar] verilirse koçun kuralları yerine o gider (genel sohbet).
 /// [web]: kurallardaki okuma listesinde web araması var. [onbelleksiz]: [KocIstek.onbelleksiz].
 /// [pencereIlk]: önbellek sıcakken son isteğin ilk mesajı; pencere kaymaz ([sicakPencere]).
+/// [pencere]: yalnız son bu kadar mesaj gider, öncesinin özeti de gitmez (güçlü modele dar istek).
 /// [sohbetAraci]: istekte `sohbet_oku` var; eski özetler ona yönlendirebilir.
 KocIstek kocIstekKur({
   required List<KocMesaj> gecmis,
@@ -111,11 +112,16 @@ KocIstek kocIstekKur({
   bool web = true,
   bool onbelleksiz = false,
   String? pencereIlk,
+  bool kucuk = false,
+  bool devredilir = false,
+  int? pencere,
   YerelSaat yerel = cihazSaati,
 }) {
   final hepsi = _uygun(gecmis, gizli);
   final uygun = [for (final m in hepsi) if (m.kaynak != kocIslemKaynagi) m];
-  final bas = sicakPencere(uygun, pencereIlk, adim: pencereAdimi) ?? pencereBasi(uygun);
+  final bas = pencere != null
+      ? (uygun.length > pencere ? uygun.length - pencere : 0)
+      : sicakPencere(uygun, pencereIlk, adim: pencereAdimi) ?? pencereBasi(uygun);
   final ilkId = uygun.isEmpty ? null : uygun[bas].id;
 
   final turlar = <KocTur>[];
@@ -165,8 +171,8 @@ KocIstek kocIstekKur({
   }
   final hak = [for (final h in hakkimda) if (!gizli.gizliMi('koc_hakkimda', h.id)) h];
   final ek = (ekBaglam ?? '').trim();
-  final ogeler = ozetlenecekler(uygun, bas);
-  final eski = ozetBolumu(ogeler, ozetler, dahaEski: bas - ogeler.length * pencereAdimi, arac: sohbetAraci, yerel: yerel);
+  final ogeler = pencere != null ? const <KocOzetOgesi>[] : ozetlenecekler(uygun, bas);
+  final eski = pencere != null ? '' : ozetBolumu(ogeler, ozetler, dahaEski: bas - ogeler.length * pencereAdimi, arac: sohbetAraci, yerel: yerel);
   return KocIstek(
     kurallar: kurallar ?? (yonerge == null && web ? kocSistemIstemi : kocKurallari(yonerge, web)),
     proje: proje,
@@ -183,6 +189,8 @@ KocIstek kocIstekKur({
     mesajlar: turlar,
     pencereIlk: ilkId,
     onbelleksiz: onbelleksiz,
+    kucuk: kucuk,
+    devredilir: devredilir,
   );
 }
 

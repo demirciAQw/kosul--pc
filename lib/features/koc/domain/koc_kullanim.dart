@@ -38,8 +38,10 @@ enum KocIsi {
 /// saatlik sayılır.
 int kocTutar(KocToken t, {required String model, bool birSaat = false, int arama = 0}) {
   final f = kocFiyati(model);
+  // Haiku'da 100 bin tokeni aşan istek beş kat tutar. Tur birden çok istekse tutar fazla görünür, az değil.
+  final kat = model.contains('haiku') && t.input + t.cacheRead + t.cacheCreation > 100000 ? 5 : 1;
   final saat = t.cacheSaat ?? (birSaat ? t.cacheCreation : 0);
-  return (t.input * f.girdi + t.output * f.cikti + t.cacheRead * f.okuma + saat * f.yazmaSaat + (t.cacheCreation - saat) * f.yazma).round() + arama * webAramaMikro;
+  return (kat * (t.input * f.girdi + t.output * f.cikti + t.cacheRead * f.okuma + saat * f.yazmaSaat + (t.cacheCreation - saat) * f.yazma)).round() + arama * webAramaMikro;
 }
 
 /// "0,42 $"

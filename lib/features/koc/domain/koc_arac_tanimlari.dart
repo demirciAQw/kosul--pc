@@ -156,7 +156,7 @@ ClaudeToolDef? kocOkumaTanimi(String ad) => [...kocOkumaAraclari, kocWebAraci].w
 /// Kurallarda her istekte duran okumaların kısa açıklaması; uzunu araç tanımındadır.
 const _kisaOkuma = {
   'veri_ara': "words in the student's notes, wrong questions, old chats. Search before claiming to remember",
-  'sohbet_oku': 'a chat with times',
+  'sohbet_oku': 'a chat with times, also the general ones',
   'gunluk_oku': 'past days: taught, done, not done; bas = bit gives that day hour by hour',
   'konu_durumu': 'one topic from all records, and with konu what the MEB textbooks say about it',
   'bilgi_ara': 'facts not shown in the context; empty query = all',

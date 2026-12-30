@@ -1,0 +1,39 @@
+# Gecici: koc-ucuz dalinin olcumu ve testleri. Surume girmez, birlestirmeden once silinir.
+name: Koc ucuz denetimi
+on:
+  push:
+    branches: [koc-ucuz]
+concurrency:
+  group: ucuz
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  denetim:
+    strategy:
+      fail-fast: false
+      matrix:
+        parca: [cozumleme, olcum1, olcum2, koc0, koc1, koc2, kalan0, kalan1, kalan2]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {flutter-version: 3.50.0, channel: stable, cache: true}
+      - run: flutter pub get > /dev/null
+      - run: dart run build_runner build --delete-conflicting-outputs > /dev/null
+      - name: Denetle
+        run: |
+          set -o pipefail
+          yaz() { xz -9e < build/gun.json | base64 -w 180 | sed "s/^/$1:/"; }
+          p="${{ matrix.parca }}"
+          case "$p" in
+            cozumleme) flutter analyze --no-fatal-infos --no-fatal-warnings | grep -E "^ *(error|warning) •|issues found|No issues" ;;
+            olcum1) flutter test --reporter expanded test/olcum/gun_olcumu_test.dart 2>&1 | tail -60; yaz DEN
+              flutter test --reporter expanded --dart-define=OLCUM=ucuz test/olcum/gun_duzen_test.dart 2>&1 | tail -40; yaz UCU
+              flutter test --reporter expanded test/olcum/token_olcumu_test.dart 2>&1 | tail -20 ;;
+            olcum2) for o in guclu genel genel-guclu; do flutter test --reporter expanded --dart-define=OLCUM=$o test/olcum/gun_duzen_test.dart 2>&1 | tail -40; yaz "$o"; done
+              flutter test --reporter failures-only test/olcum/gun_sicak_test.dart 2>&1 | tail -30 ;;
+            koc*) timeout 420 flutter test --timeout 60s --reporter failures-only --total-shards 3 --shard-index "${p#koc}" test/koc test/claude_api 2>&1 | tail -400 ;;
+            kalan*) timeout 420 flutter test --timeout 60s --reporter failures-only --total-shards 3 --shard-index "${p#kalan}" $(ls -d test/*/ test/*_test.dart | grep -v 'test/koc/\|test/olcum/\|test/claude_api/\|test/helpers/\|test/fixtures/') 2>&1 | tail -400 ;;
+          esac

@@ -26,7 +26,7 @@ void main() {
         kocSicakDosyaProvider.overrideWithValue(dosya),
         kontrolKoprusuProvider.overrideWithValue(_Kopru((t) => sonraki = t)),
       ];
-  gun.basta = (c) => c.read(kocAyarDeposuProvider).yaz(const KocAyarlari(hazir: true));
+  gun.basta = (c) => c.read(kocAyarDeposuProvider).yaz(const KocAyarlari(hazir: true, duzen: KocDuzeni.guclu));
   gun.arada = (kap, son, bit, saat) async {
     // Kontrol mesajları bu ölçümün dışında: yalnız hazır tutma.
     final ilk = kap();

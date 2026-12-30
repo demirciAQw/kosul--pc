@@ -51,7 +51,8 @@ class _Tasiyici implements ClaudeTransport {
   @override
   Future<ClaudeHttpResponse> send(ClaudeRequest request, {required Duration connectTimeout}) async {
     final j = jsonDecode(request.body) as Map<String, dynamic>;
-    final haiku = '${j['model']}'.contains('haiku');
+    // Haiku'nun kısa işleri (özet, sohbet adı); küçük modelin koç cevabı buraya girmez.
+    final haiku = '${j['model']}'.contains('haiku') && (j['max_tokens'] as int) < 4000;
     final isit = j['max_tokens'] == 0;
     final (yazi, govde) = isit ? ('', '') : haiku ? ('- öğrenci türev testini bitirdiğini söyledi', _metin('- öğrenci türev testini bitirdiğini söyledi')) : kuyruk.isEmpty ? ('Tamam.', _metin('Tamam.')) : kuyruk.removeAt(0);
     istekler.add({'ad': isit ? 'isit' : haiku ? 'haiku' : ad, 'zaman': simdi.toIso8601String(), 'istek': j, 'cikti': yazi});
@@ -127,6 +128,28 @@ final _gun = <List<_M>>[
   ],
 ];
 
+/// Genel sohbetin örnek günü.
+final genelGun = <List<_M>>[
+  [
+    (s: 8, d: 5, yaz: 'roma imparatorluğu neden yıkıldı', foto: null, cevap: [_y('Tek bir neden yok, birkaçı üst üste bindi:\n\n- **Siyaset:** 3. yüzyılda elli yılda yirmiden çok imparator değişti, ordu kimi isterse onu başa geçirdi.\n- **Ekonomi:** Para basarken gümüş oranı düşürüldü, fiyatlar fırladı, vergiler ağırlaştı.\n- **Sınırlar:** Hunların baskısıyla Gotlar ve Vandallar içeri girdi; Roma 410 ve 455 yıllarında yağmalandı.\n- **Bölünme:** 395 yılında ikiye ayrıldı, zengin olan doğu kendi başının çaresine baktı.\n\nBatı 476 yılında son imparator tahttan indirilince bitti. Doğu ise 1453 yılına kadar yaşadı.')]),
+    (s: 8, d: 8, yaz: 'hunlar nerden gelmiş', foto: null, cevap: [_y('Orta Asya bozkırlarından. 370 civarında Volga ırmağını geçip Karadeniz kıyısındaki Gotları batıya sürdüler. Asya Hunlarıyla (Xiongnu) aynı halk olup olmadıkları hâlâ tartışılıyor.')]),
+  ],
+  [
+    (s: 13, d: 10, yaz: '3 tane bilim kurgu filmi öner', foto: null, cevap: [_y('- **Arrival:** Uzaylılarla konuşmayı çözmeye çalışan bir dilbilimci; sakin ve zekice.\n- **Interstellar:** Uzay, zaman ve bir baba kız hikâyesi; biraz uzun.\n- **Ex Machina:** Bir yapay zekâyı sınayan genç yazılımcı; tek mekânda, gergin.')]),
+    (s: 13, d: 13, yaz: 'ikincisi kaç saat', foto: null, cevap: [_y('2 saat 49 dakika.')]),
+  ],
+  [
+    (s: 20, d: 40, yaz: 'telefonum çok çabuk şarj bitiriyor ne yapayım', foto: null, cevap: [_y('Önce Ayarlar > Pil bölümünde en çok harcayan uygulamaya bak; genelde suçlu tek bir uygulamadır. Sonra sırayla: ekran parlaklığını otomatiğe al, konumu yalnız kullanırken aç, arka planda çalışmasına gerek olmayanları kısıtla. Telefon üç yaşından büyükse pilin kendisi yaşlanmış olabilir, pil sağlığı %80 altındaysa değişim en kalıcı çözüm.')]),
+    (s: 20, d: 44, yaz: 'şunu ingilizceye çevir yarın okula biraz geç geleceğim', foto: null, cevap: [_y('I\'ll be a little late to school tomorrow.')]),
+    (s: 20, d: 52, yaz: 'python da bir listeyi tersine çeviren kod yaz', foto: null, cevap: [_y('```python\nliste = [1, 2, 3]\nters = liste[::-1]\nprint(ters)  # [3, 2, 1]\n```\nListenin kendisini değiştirmek istersen `liste.reverse()` yeter; o yeni liste döndürmez.')]),
+    (s: 20, d: 54, yaz: 'sağ ol çok iyi oldu', foto: null, cevap: [_y('Ne demek, kolay gelsin.')]),
+  ],
+];
+
+/// Ölçülen gün; genel sohbet için [genelGun].
+var olculen = _gun;
+var genelMi = false;
+
 /// Yeni sürüme özel ölçüm (gun_sicak_test.dart): ek geçersiz kılmalar ve iki oturum arasında telefonun
 /// uygulamayı uyandırması.
 List<Override> Function() ekAyar = () => const [];
@@ -157,7 +180,7 @@ void main() {
     }
     final tr = _Tasiyici();
     // Aynı gün iki kez: ilki soğuk başlar, ikincisi bir önceki günün ardından gelir.
-    final oturumlar = [for (var g = 0; g < 2; g++) for (final (i, o) in _gun.indexed) (gun: 23 + g, i: i, o: o)];
+    final oturumlar = [for (var g = 0; g < 2; g++) for (final (i, o) in olculen.indexed) (gun: 23 + g, i: i, o: o)];
     ProviderContainer kap() => ProviderContainer(overrides: [
         appDatabaseProvider.overrideWithValue(db),
         apiKeyStoreProvider.overrideWithValue(FakeApiKeyStore(_key)),
@@ -166,6 +189,7 @@ void main() {
         mediaStorageProvider.overrideWithValue(_Medya(dir)),
         ...ekAyar(),
       ]);
+    String? genelKanal;
     for (final (n, (:gun, :i, o: oturum)) in oturumlar.indexed) {
       final c = kap();
       c.listen(kocSohbetDenetleyiciProvider, (_, __) {});
@@ -178,9 +202,10 @@ void main() {
           ..ad = 'o${i + 1}'
           ..kuyruk.addAll(m.cevap);
         final once = tr.istekler.length;
-        await c.read(kocSohbetDenetleyiciProvider.notifier).gonder(m.yaz, ekler: [if (m.foto != null) 'koc/${m.foto}']);
+        await c.read(kocSohbetDenetleyiciProvider.notifier).gonder(m.yaz, kanal: genelMi ? (genelKanal ??= yeniGenelKanal) : null, ekler: [if (m.foto != null) 'koc/${m.foto}']);
         await Future<void>.delayed(const Duration(milliseconds: 60));
         expect(c.read(kocSohbetDenetleyiciProvider).hata, isNull);
+        if (genelMi) genelKanal = c.read(kocAktifKanalProvider);
         if (tr.istekler.length == once) {
           // Telefon kendisi cevapladı: beklenen koç cevabı kullanılmaz.
           tr.kuyruk.clear();

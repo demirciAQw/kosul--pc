@@ -30,7 +30,7 @@ KocModelSecimi ikinciGorusKademesi(KocModelSecimi ana) => ana == KocModelSecimi.
 
 /// Bir modele giden istek: sabit kurallar (önbelleğe girer) + her istekte değişen blok + mesajlar.
 class KocIstek {
-  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar, this.yavas = '', this.birSaat = false, this.araclar = const [], this.aracCalistir, this.proje, this.tekSefer = false, this.pencereIlk, this.onbelleksiz = false});
+  const KocIstek({required this.kurallar, required this.degisken, required this.mesajlar, this.yavas = '', this.birSaat = false, this.araclar = const [], this.aracCalistir, this.proje, this.tekSefer = false, this.pencereIlk, this.onbelleksiz = false, this.kucuk = false, this.devredilir = false});
 
   /// Değişmeyen sistem istemi (cache_control buraya konur).
   final String kurallar;
@@ -58,6 +58,10 @@ class KocIstek {
 
   /// Bu istek önbelleğe yazmaz: ardından yakında mesaj beklenmiyor (yazma ücreti geri dönmez).
   final bool onbelleksiz;
+
+  /// Küçük model (Haiku) cevaplar; [devredilir]: zor bulursa hiçbir şey yazmadan güçlü modele bırakır.
+  final bool kucuk;
+  final bool devredilir;
 
   /// Koçun araçları (boşsa araçsız istek, örn. ikinci görüş).
   final List<ClaudeToolDef> araclar;
@@ -191,6 +195,7 @@ class KocYanit {
     this.kesildi = false,
     this.islemler = const [],
     this.istek = 1,
+    this.devret = false,
   });
   final String metin;
   final String model;
@@ -200,6 +205,9 @@ class KocYanit {
   final KocToken token;
   final bool reddedildi;
   final bool kesildi;
+
+  /// Küçük model cevaplamadı: mesaj güçlü modele gitmeli.
+  final bool devret;
 
   /// Bu yanıt için giden istek sayısı.
   final int istek;

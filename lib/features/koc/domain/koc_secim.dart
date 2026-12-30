@@ -56,6 +56,7 @@ String sadeHarf(String s) {
 }
 
 /// Kelime başında aranan kökler (sade harfle).
+RegExp kokler(String l) => _kok(l);
 RegExp _kok(String l) => RegExp('(?:^|[^a-z0-9])(?:$l)');
 
 final _kurallar = <(RegExp, Set<KocRehberi>, Set<KocRaporu>)>[
@@ -80,7 +81,7 @@ final _kurallar = <(RegExp, Set<KocRehberi>, Set<KocRaporu>)>[
   (_kok('uyku|uyu(?!sma)|yat[ti]|kalk|yorgun|stres|saatim|adim'), {KocRehberi.uyku}, {KocRaporu.uyku}),
   (_kok(r'tablo|takip e|kaydet|cizelge|listele|[0-9] (?:ile )?(?:[0-9]{1,2} )?aras'), {KocRehberi.tablo}, {KocRaporu.tablolar, KocRaporu.cizelge}),
   (_kok('dosya|pdf|belge|not a[lt]|notu|notlar|defter|sil(?!g)'), {KocRehberi.dosya}, {KocRaporu.dosyalar}),
-  (_kok('oteki sohbet|obur sohbet|diger sohbet|baska sohbet|sen yazmis|bildirim'), {}, {KocRaporu.sohbetler}),
+  (_kok('genel sohbet|genelde (?:konus|yaz|sor)|konusmustuk|konustuk|sormustum|anlatmistim|demistim|oteki sohbet|obur sohbet|diger sohbet|baska sohbet|sen yazmis|bildirim'), {}, {KocRaporu.sohbetler}),
 ];
 
 /// Bir önceki turun rehberi bu süre daha sürer: "uyar" gibi kısa cevaplar neye cevap olduğunu söylemez.
