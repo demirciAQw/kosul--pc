@@ -206,7 +206,7 @@ void main() {
         await c.read(kocSohbetDenetleyiciProvider.notifier).gonder(m.yaz, kanal: genelMi ? (genelKanal ??= yeniGenelKanal) : null, ekler: [if (m.foto != null) 'koc/${m.foto}']);
         await Future<void>.delayed(const Duration(milliseconds: 60));
         expect(c.read(kocSohbetDenetleyiciProvider).hata, isNull);
-        if (genelMi) genelKanal = c.read(kocAktifKanalProvider);
+        if (genelMi) genelKanal = (await c.read(kocKanalDeposuProvider).hepsi()).singleWhere((k) => k.genel).id;
         if (tr.istekler.length == once) {
           // Telefon kendisi cevapladı: beklenen koç cevabı kullanılmaz.
           tr.kuyruk.clear();
