@@ -126,8 +126,9 @@ def ses():
     sonuc('söylenen yazı kutusunda, gönderilmedi', bekle(lambda: bul('limit konusunu nasil calisayim', 2), 12) is not None and sql("SELECT COUNT(*) FROM koc_sohbet WHERE rol='ogrenci'") == '0')
     resim('dikte-yazi')
     if bul('^Dinlemeyi bitir', 3): dokun('^Dinlemeyi bitir'); time.sleep(4)
-    dokun('^Gönder$'); time.sleep(5)
-    sh('input keyevent KEYCODE_BACK'); time.sleep(1)
+    dokun('^Gönder$'); time.sleep(6)
+    if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent KEYCODE_BACK'); time.sleep(1)
+    resim('dikte-gonderildi')
     n = sum(1 for _ in open('/tmp/sahte_api.log')) if os.path.exists('/tmp/sahte_api.log') else 0
     sh(f"echo -n 'sonra ne yapayim' > /data/data/{P}/files/ses_sahte; chmod 666 /data/data/{P}/files/ses_sahte; chown $(stat -c %u:%g /data/data/{P}/app_flutter) /data/data/{P}/files/ses_sahte")
     sh('logcat -c')
