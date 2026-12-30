@@ -134,12 +134,14 @@ void main() {
       expect((await s.guncelle())?.olay.cikis ?? false, isFalse, reason: 'etüt arası');
       simdi = _t(20, 55);
       final etut = (await s.guncelle())!;
-      expect((etut.olay, etut.metin), (SoruOlayi.calisma, allOf(contains('Etüt 2 bitti'), contains('Optik'))));
+      expect(etut.olay, SoruOlayi.calisma);
+      expect(etut.metin, allOf(contains('Etüt 2 bitti'), contains('Optik')));
       final e2 = (await TakvimDeposu(db).hepsi()).firstWhere((k) => k.baslik == 'Etüt 2');
       await OturumPlaniDeposu(db, clock: () => simdi).yaz(gun: '2026-11-30', takvimId: e2.id, baslangicDk: 1200, bitisDk: 1250, ne: 'Optik testi', durum: PlanDurumu.tamam);
       await s.cevapla(etut.id);
       final y = (await s.guncelle())!;
-      expect((y.olay, y.metin), (SoruOlayi.yanlis, contains('Yanlış çıkan')));
+      expect(y.olay, SoruOlayi.yanlis);
+      expect(y.metin, contains('Yanlış çıkan'));
       await s.cevapla(y.id);
       expect((await s.guncelle())?.olay, isNot(SoruOlayi.yanlis));
     });

@@ -281,7 +281,8 @@ void main() {
       expect(k.claude.istekler, isEmpty);
 
       await k.okulYaz();
-      expect(await k.kontrol(_t(16)), 'donus mesajı gitti');
+      expect(await k.kontrol(_t(16)), 'yeni bir şey yok', reason: 'çıkış sorusunun hemen ardından ikinci bildirim gitmez');
+      expect(await k.kontrol(_t(16, 30)), 'donus mesajı gitti');
       expect(k.claude.istekler, hasLength(1));
       expect(k.plugin.olaylar, contains('show:${KocBildirimServisi.kontrolNo}'));
       final giden = (await k.giden()).single;
@@ -290,13 +291,13 @@ void main() {
       expect(s.single.metin, k.claude.cevap);
       expect(s.single.id, 'b-${giden.id}');
       expect((await k.bildirimler.sonGunler()).where((b) => b.neden == 'okul:2026-11-30' && b.durum == 'planli'), isEmpty);
-      expect(k.kopru.sonraki, _t(16, 30));
+      expect(k.kopru.sonraki, _t(17));
 
       // Bildirime dokununca aynı mesaj ikinci kez düşmez.
       expect(await k.servis.dokunuldu(giden.id), isFalse, reason: 'okul formu mesajın üstüne açılmaz');
       expect(await k.sohbet.hepsi(), hasLength(1));
       // Yarım saat sonra aynı şey yeniden yazılmaz.
-      expect(await k.kontrol(_t(16, 30)), 'yeni bir şey yok');
+      expect(await k.kontrol(_t(17)), 'yeni bir şey yok');
       expect(k.claude.istekler, hasLength(1));
       // Okuldan sonra uygulama açılınca döküm sohbete ikinci kez yazılmaz.
       await k.kap.read(kocSoruServisiProvider).raporVer();
@@ -308,7 +309,8 @@ void main() {
       await YapilacakDeposu(k.db, clock: () => k.simdi).ekle(baslik: 'Fizik testi', tur: YapilacakTuru.odev, sonTarih: yarin);
       // Etüt ve ödev hatırlatmasını varsayılan ayarda telefon yazar.
       await KocAyarDeposu(k.db).yaz(const KocAyarlari(yerel: false));
-      await k.kontrol(_t(19, 32));
+      await k.okulYaz();
+      await k.kontrol(_t(17));
       final j = jsonDecode(k.claude.istekler.single) as Map<String, Object?>;
       final metin = ((j['messages']! as List).single as Map)['content'] as String;
       expect(metin, contains('Fizik testi: yarın son gün'));
@@ -363,6 +365,7 @@ void main() {
       final k = await _kur();
       expect(await k.kontrol(DateTime(2026, 12, 5, 11)), 'söylenecek bir şey yok');
       k.plugin.android.izin = false;
+      await k.okulYaz(_t(12));
       expect(await k.kontrol(_t(16)), 'bildirim izni kapalı');
       expect(k.claude.istekler, isEmpty);
       expect(await k.sohbet.hepsi(), isEmpty);
@@ -385,7 +388,7 @@ void main() {
     test('okunmayan üç mesajdan sonra token harcanmaz', () async {
       final k = await _kur();
       for (var i = 0; i < 4; i++) {
-        final t = DateTime(2026, 11, 30 + i, 16);
+        final t = DateTime(2026, 11, 30 + i, 16, 30);
         await k.okulYaz(t);
         expect(await k.kontrol(t), i < 3 ? 'donus mesajı gitti' : 'donus mesajı gitti (hazır metin)');
       }
