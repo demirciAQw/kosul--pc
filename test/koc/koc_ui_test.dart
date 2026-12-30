@@ -14,6 +14,7 @@ import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/data/koc_ayar_deposu.dart';
 import 'package:kocum/features/koc/data/koc_kullanim_deposu.dart';
 import 'package:kocum/features/koc/data/koc_web_deposu.dart';
 import 'package:kocum/features/koc/domain/koc_kayit.dart';
@@ -279,6 +280,18 @@ void main() {
     }
     expect(find.descendant(of: sayac, matching: find.text('0,03 \$')), findsNWidgets(2), reason: 'bugün ve bu ay');
     expect(find.textContaining('yaklaşık 15 \$'), findsOneWidget);
+    // Harcama düzeni: varsayılan Dengeli; seçim hemen yazılır, açıklaması değişir, hazır tutma yalnız Hep güçlü'dedir.
+    String not() => t.widget<Text>(find.byKey(const Key('koc-duzen-not'))).data!;
+    expect(not(), startsWith('Günlük mesajları küçük model'));
+    expect(find.byKey(const Key('koc-hazir')), findsNothing);
+    await t.tap(find.text('En ucuz'));
+    await settle(t);
+    expect(not(), contains('daha çok hata yapabilir'));
+    await t.tap(find.text('Hep güçlü'));
+    await settle(t);
+    expect(not(), startsWith('Her mesajı Sonnet yazar'));
+    expect(find.byKey(const Key('koc-hazir')), findsOneWidget);
+    expect((await t.runAsync(() => KocAyarDeposu(db).oku()))!.duzen, KocDuzeni.guclu);
     expect(find.byKey(const Key('koc-fable-not')), findsNothing);
     await t.tap(find.text('Fable'));
     await settle(t);
