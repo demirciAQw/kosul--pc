@@ -60,17 +60,17 @@ RegExp _kok(String l) => RegExp('(?:^|[^a-z0-9])(?:$l)');
 
 final _kurallar = <(RegExp, Set<KocRehberi>, Set<KocRaporu>)>[
   (
-    _kok('plan|program|ne yapa|napa|ne calis|nasil calis|hafta ?son|yetis|sirala|bos vak|vaktim|onceli|nereden basla|nerden basla'),
+    _kok('plan|program|duzen|nasil gecir|ne yapa|napa|ne calis|nasil calis|hafta ?son|yetis|sirala|bos vak|vaktim|onceli|nereden basla|nerden basla'),
     {KocRehberi.plan},
     {KocRaporu.yapilacaklar, KocRaporu.calisma, KocRaporu.konular, KocRaporu.olcumler, KocRaporu.takvim},
   ),
-  (_kok('calisa[ycl]|calisiyor|calisma saat|calisma plan|etut|oturum'), {KocRehberi.plan}, {KocRaporu.calisma}),
-  (_kok('alarm|uyandir|hatirlat'), {KocRehberi.alarm}, {KocRaporu.alarmlar}),
-  (_kok('hedef|proje|uzun vade|anlas(?:ma|ti)|soz ver'), {KocRehberi.hedef}, {KocRaporu.uzun, KocRaporu.anlasmalar}),
-  (_kok('kitap(?! oku)|yayin'), {KocRehberi.takvim}, {KocRaporu.kitaplar}),
+  (_kok(r'calis(?!kan)|etu[td]|oturum|bosum|boslu|(?:pazar|pazartesi|sali|carsamba|persembe|cuma|cumartesi|yarin|aksam) (?:saat )?[0-9]{1,2}\b'), {KocRehberi.plan}, {KocRaporu.calisma}),
+  (_kok('alarm|calar saat|uyandir|hatirlat'), {KocRehberi.alarm}, {KocRaporu.alarmlar}),
+  (_kok(r'hedef|proje|uzun vade|anlas(?:ma|ti)|soz ver|kitabi\w* bitir|donem|bu yil|bu ay'), {KocRehberi.hedef}, {KocRaporu.uzun, KocRaporu.anlasmalar}),
+  (_kok('kitap(?! oku)|kitabi|yayin'), {KocRehberi.takvim}, {KocRaporu.kitaplar}),
   (_kok('hangi ders|dersler'), {}, {KocRaporu.takvim}),
-  (_kok('ders program|takvim|dershane|kurs|dyk'), {KocRehberi.takvim}, {KocRaporu.takvim}),
-  (_kok('(?:su|bu|o) soru|soruyu|soruda|sorunun|coz(?!unur)|cevab|sik |anlamad|yapamad|nasil bul|neden boyle|formul|bi de bu|yanlislar'), {KocRehberi.soru}, {}),
+  (_kok(r'ders program|saat\w* degis|takvim|dershane|kurs|dyk'), {KocRehberi.takvim}, {KocRaporu.takvim}),
+  (_kok(r'(?<![0-9] )soru(?!mlu|n[ ,.]|n$|n (?:yok|var))|coz(?!unur)|cevab|sikk|[a-e] sik |anlamad|yapamad|nasil bul|neden boyle|formul|bi de bu|yanlislar'), {KocRehberi.soru}, {}),
   (_kok('eksi[kg]|zayif|net|deneme|ilerl|gelis|durumum|basari|hangi konu|[0-9]+ (?:yanlis|dogru)'), {}, {KocRaporu.konular, KocRaporu.olcumler}),
   (_kok('odev|yapilacak|gorev|teslim'), {}, {KocRaporu.yapilacaklar}),
   // Biten iş bir çalışma saatinin sonucu olabilir: `calisma_yaz` plan rehberindedir.
@@ -78,8 +78,8 @@ final _kurallar = <(RegExp, Set<KocRehberi>, Set<KocRaporu>)>[
   (_kok('dun |bugun ne|gunum|gecen|gecti|ne yaptim|cizelge|unut'), {}, {KocRaporu.cizelge, KocRaporu.gunluk}),
   (_kok('telefon|ekran|instagram|insta|tiktok|youtube|reels|oyun'), {KocRehberi.uyku}, {KocRaporu.ekran}),
   (_kok('uyku|uyu(?!sma)|yat[ti]|kalk|yorgun|stres|saatim|adim'), {KocRehberi.uyku}, {KocRaporu.uyku}),
-  (_kok('tablo|takip et|kaydet|cizelge|listele'), {KocRehberi.tablo}, {KocRaporu.tablolar, KocRaporu.cizelge}),
-  (_kok('dosya|pdf|belge|not al|notum|notlar|defter|sil(?!g)'), {KocRehberi.dosya}, {KocRaporu.dosyalar}),
+  (_kok(r'tablo|takip e|kaydet|cizelge|listele|[0-9] (?:ile )?(?:[0-9]{1,2} )?aras'), {KocRehberi.tablo}, {KocRaporu.tablolar, KocRaporu.cizelge}),
+  (_kok('dosya|pdf|belge|not a[lt]|notu|notlar|defter|sil(?!g)'), {KocRehberi.dosya}, {KocRaporu.dosyalar}),
   (_kok('oteki sohbet|obur sohbet|diger sohbet|baska sohbet|sen yazmis|bildirim'), {}, {KocRaporu.sohbetler}),
 ];
 

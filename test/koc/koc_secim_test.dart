@@ -81,6 +81,30 @@ void main() {
       expect(gerekenler('kimya bitti 26 doğru 4 yanlış').rehber, {KocRehberi.plan}, reason: 'çalışma saatinin sonucu');
     });
 
+    test('gündelik sözler doğru rehberi getirir', () {
+      for (final (m, r) in [
+        ('integral sorusunda takıldım', KocRehberi.soru),
+        ('neden b şıkkı', KocRehberi.soru),
+        ('dünkü yanlışlarıma bakalım', KocRehberi.soru),
+        ('pazar 2 de matematik koy', KocRehberi.plan),
+        ('etüdü yapamadım uyuyakaldım', KocRehberi.plan),
+        ('hangi derse çalışsam', KocRehberi.plan),
+        ('sabah 6 da çalar saat kur', KocRehberi.alarm),
+        ('bu dönem paragraf kitabını bitirmek istiyorum', KocRehberi.hedef),
+        ('ders programım değişti', KocRehberi.takvim),
+        ('okuldan çıkış saatim değişti', KocRehberi.takvim),
+        ('ders notu atıyorum', KocRehberi.dosya),
+        ('su içmemi takip edelim', KocRehberi.tablo),
+        ('bugün saat 3 5 arası kütüphanedeydim', KocRehberi.tablo),
+        ('gece 2 de yattım', KocRehberi.uyku),
+      ]) {
+        expect(gerekenler(m).rehber, contains(r), reason: m);
+      }
+      for (final m in ['moralim bozuk', 'yarın fizik yazılısı var', 'arkadaşımla tartıştım', 'sık sık başım ağrıyor', 'edebiyattan 20 sayfa okuma verdi hoca']) {
+        expect(gerekenler(m).rehber, isEmpty, reason: m);
+      }
+    });
+
     test('kısa cevap koçun sorusundan ve önceki turdan anlaşılır', () {
       expect(gerekenler('uyar', sonKoc: 'Pazar 14:00 fizik. Bu plan uyar mı?').rehber, contains(KocRehberi.plan));
       expect(gerekenler('uyar', onceki: const {KocRehberi.plan}).rehber, {KocRehberi.plan});
