@@ -486,7 +486,7 @@ void main() {
       await yaz('bu soru');
       final b = baglami(tr.istekler.last);
       expect(b, contains('## Ekranda (öğrencinin baktığı soru)\n[s1] 22.12 yanlış · AYT Kimya · Gazlar'));
-      expect(b, matches(RegExp(r'- alarmlar \(1 satır\): \[\w+\] Hafta içi 06:45')));
+      expect(b, allOf(contains('alarmlar (1)'), contains('# Rehber: soru')));
     });
   });
 }

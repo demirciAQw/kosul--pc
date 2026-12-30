@@ -1133,6 +1133,8 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final onceki = _sonRehber[k];
     final secilen = gerekenler(mesaj.metin,
         sonKoc: sonKoc, ekler: mesaj.ekler, onceki: onceki != null && simdi.difference(onceki.zaman) < rehberSurer ? onceki.rehber : const {});
+    // Keşif açıkken her söz ekrandaki sorunun üzerinedir.
+    if (ref.read(kocKesifProvider)?.sec != null) secilen.rehber.add(KocRehberi.soru);
     if (!genel) _sonRehber[k] = (rehber: secilen.rehber, zaman: simdi);
     final ({String yavas, String degisken}) baglam;
     if (genel) {
