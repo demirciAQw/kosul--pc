@@ -228,7 +228,7 @@ void main() {
       final d = Directory.systemTemp.createTempSync('sicak');
       dosya = File('${d.path}/koc_sicak.json');
       await KocMesajAyarYaz(db).kapat();
-      await KocAyarDeposu(db).yaz(const KocAyarlari(hazir: true));
+      await KocAyarDeposu(db).yaz(const KocAyarlari(hazir: true, duzen: KocDuzeni.guclu));
       addTearDown(() async {
         await db.close();
         d.deleteSync(recursive: true);
@@ -277,7 +277,7 @@ void main() {
     test('geç kalan, gizlenen, silinen, sınırı dolan ve ayarı değişen istek bir daha gitmez', () async {
       Future<String?> dene(Future<void> Function(ProviderContainer c) once, {DateTime? an}) async {
         simdi = _t(10);
-        await KocAyarDeposu(db).yaz(const KocAyarlari(hazir: true));
+        await KocAyarDeposu(db).yaz(const KocAyarlari(hazir: true, duzen: KocDuzeni.guclu));
         final c = ac();
         await yaz(c, 'selam');
         await once(c);
@@ -292,8 +292,8 @@ void main() {
       expect(await dene((_) async {}, an: _t(11, 5)), contains('geç kaldı'));
       expect(await dene((c) async => c.read(kocGizliDeposuProvider).ekle('koc_hakkimda', 'x')), contains('gizlenenler'));
       expect(await dene((c) async => c.read(kocSohbetDeposuProvider).hepsiniSil({(await c.read(kocSohbetDeposuProvider).hepsi()).lastWhere((m) => m.rol == 'ogrenci').id})), contains('sohbet değişti'));
-      expect(await dene((c) => c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(hazir: true, model: KocModelSecimi.opus))), contains('ayar değişti'));
-      expect(await dene((c) => c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(hazir: false))), contains('kapalı'));
+      expect(await dene((c) => c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(hazir: true, duzen: KocDuzeni.guclu, model: KocModelSecimi.opus))), contains('ayar değişti'));
+      expect(await dene((c) => c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(hazir: false, duzen: KocDuzeni.guclu))), contains('kapalı'));
       expect(
           await dene((c) async {
             await c.read(kocKullanimDeposuProvider).ekle(const KocToken(output: 60000), model: claudeSonnetModel);
@@ -345,7 +345,7 @@ void main() {
     });
 
     test('varsayılan kapalı: tazeleme kurulmaz, önbellek beş dakikalıktır', () async {
-      await KocAyarDeposu(db).yaz(const KocAyarlari());
+      await KocAyarDeposu(db).yaz(const KocAyarlari(duzen: KocDuzeni.guclu));
       final c = ac();
       await yaz(c, 'selam');
       expect(await c.read(kocTazelemeAniProvider)(), isNull);

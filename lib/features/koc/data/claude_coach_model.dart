@@ -5,6 +5,7 @@ import '../../claude_api/domain/sse.dart';
 import '../domain/coach_model.dart';
 import '../domain/koc_arac_tanimlari.dart';
 import '../domain/koc_web.dart';
+import '../domain/koc_yol.dart' show kocDevretAdi;
 
 /// Bir turda en çok bu kadar araç döngüsü (sonsuz döngüye karşı).
 const kocAracDongusuSiniri = 8;
@@ -66,7 +67,7 @@ class ClaudeCoachModel implements CoachModel {
     final gorselli = son >= 0 && istek.mesajlar[son].gorseller.isNotEmpty;
     return buildClaudeChatRequest(
       key: key,
-      model: model.modelKimligi,
+      model: _kimlik(istek),
       system: [
         ..._sistem(istek),
         if (!ortada) ClaudeSystemBlock(istek.degisken),
@@ -89,8 +90,12 @@ class ClaudeCoachModel implements CoachModel {
       maxTokens: maxTokens,
       effort: effort,
       cacheMessages: onbellekli && (!ortada || ekMesajlar.isNotEmpty),
+      // Haiku reddederse sunucuda yedek model yoktur; mesajı güçlü model alır.
+      fallback: !istek.kucuk,
     );
   }
+
+  String _kimlik(KocIstek istek) => istek.kucuk ? claudeHaikuModel : model.modelKimligi;
 
   /// Önbellekte uzun süre duran konuşma: fotoğraflı son mesaj hariç.
   static List<KocTur> sicakTurlar(List<KocTur> l) => l.isNotEmpty && l.last.gorseller.isNotEmpty ? l.sublist(0, l.length - 1) : l;
@@ -223,6 +228,11 @@ class ClaudeCoachModel implements CoachModel {
           d.cacheCreation += u.cacheCreationInputTokens;
           d.cacheSaat += u.cacheCreation1hInputTokens ?? (istek.birSaat ? u.cacheCreationInputTokens : 0);
         }
+        // Küçük model devretti ya da reddetti: yazdıkları atılır, mesaj baştan güçlü modele gider.
+        if (istek.devredilir && (r.refused || r.toolUses.any((t) => !t.inputError && okumaCoz(t.name, t.input).ad == kocDevretAdi))) {
+          onSifirla?.call('');
+          return KocYanit(metin: '', model: claudeHaikuModel, kaynak: kaynak, token: d.token, istek: d.istek, devret: true);
+        }
         if (r.text.trim().isNotEmpty) d.metinler.add(r.text.trim());
         if (sonAdim || r.stopReason != 'tool_use' || r.toolUses.isEmpty) {
           d.sonBloklar = r.blocks;
@@ -259,7 +269,7 @@ class ClaudeCoachModel implements CoachModel {
       await d.kaydet?.call();
       onAdim?.call('Düşünüyor…');
     }
-    final b = d.bitti = (model: reply.model ?? model.modelKimligi, reddedildi: reply.refused, kesildi: reply.truncated);
+    final b = d.bitti = (model: reply.model ?? _kimlik(istek), reddedildi: reply.refused, kesildi: reply.truncated);
     await d.kaydet?.call();
     return _yanit(d, b);
   }

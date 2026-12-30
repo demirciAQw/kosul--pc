@@ -90,6 +90,9 @@ String kocKurallari([String? yonerge, bool web = true]) => [
       web ? kocTeknikKurallar : kocTeknikKurallarKur(web: false),
     ].join('\n\n');
 
+/// Güçlü modele yalnız zor mesajlar gittiğinde ([KocDuzeni]) onun kısa kuralları.
+String kocDarKurallari([String? yonerge, bool web = true]) => [kocDavranis(yonerge), kocDarTeknikKurallarKur(web: web)].join('\n\n');
+
 final String kocSistemIstemi = kocKurallari();
 
 /// İkinci görüş isteminin kuralları: bağımsız, geçmişsiz bir bakış.

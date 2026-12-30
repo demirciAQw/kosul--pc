@@ -26,6 +26,8 @@ class KocBekleyen {
     this.silinecek = const {},
     this.paylasim = const {},
     this.web = false,
+    this.kucuk = false,
+    this.devredilir = false,
   });
 
   /// Uygulama sürümü: kurallar ve araçlar sürümle değişir, eski sürümün turu sürdürülmez.
@@ -64,6 +66,10 @@ class KocBekleyen {
   /// Araç listesinde web araması var mıydı (sürdürülen istekte liste aynı kalmalı).
   final bool web;
 
+  /// [KocIstek.kucuk] ve [KocIstek.devredilir].
+  final bool kucuk;
+  final bool devredilir;
+
   Map<String, Object?> toJson() => {
         'surum': surum,
         'model': model,
@@ -83,6 +89,8 @@ class KocBekleyen {
         if (silinecek.isNotEmpty) 'silinecek': [...silinecek],
         if (paylasim.isNotEmpty) 'paylasim': [...paylasim],
         if (web) 'web': true,
+        if (kucuk) 'kucuk': true,
+        if (devredilir) 'devredilir': true,
       };
 
   factory KocBekleyen.fromJson(Map<String, Object?> j) => KocBekleyen(
@@ -107,6 +115,8 @@ class KocBekleyen {
         silinecek: {...(j['silinecek'] as List? ?? const []).cast<String>()},
         paylasim: {...(j['paylasim'] as List? ?? const []).cast<String>()},
         web: j['web'] == true,
+        kucuk: j['kucuk'] == true,
+        devredilir: j['devredilir'] == true,
       );
 }
 

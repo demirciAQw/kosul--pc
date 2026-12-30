@@ -76,7 +76,7 @@ class SesliSohbet extends Notifier<SesliDurum> {
   Future<void> kapat() async {
     if (!ref.mounted || state.adim == SesliAdim.kapali) return;
     _tur++;
-    await _abone?.cancel();
+    unawaited(_abone?.cancel());
     _abone = null;
     _koc?.close();
     _koc = null;

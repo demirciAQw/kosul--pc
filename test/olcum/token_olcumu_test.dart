@@ -14,9 +14,11 @@ import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/alarm/data/alarm_deposu.dart';
 import 'package:kocum/features/alarm/domain/alarm.dart';
+import 'package:kocum/features/koc/data/koc_ayar_deposu.dart';
 import 'package:kocum/features/koc/data/koc_kanal_deposu.dart' show yeniGenelKanal;
 import 'package:kocum/features/koc/data/koc_sohbet_deposu.dart';
 import 'package:kocum/features/koc/data/koc_soru_servisi.dart';
+import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_ayarlari.dart';
 import 'package:kocum/features/koc/koc_providers.dart';
 import 'package:kocum/features/uzun/data/uzun_gorev_deposu.dart';
@@ -104,6 +106,7 @@ Future<void> _olc(bool yeni) async {
       await AlarmDeposu(db, clock: () => olcumSimdi).ekle(gunler: 31, dk: 405, tur: AlarmTuru.uyanma);
       await KocSoruServisi(db, sohbet: KocSohbetDeposu(db, clock: () => olcumSimdi), ayarOku: () async => const KocMesajAyarlari(), clock: () => olcumSimdi).raporVer();
     }
+    await KocAyarDeposu(db).yaz(const KocAyarlari(duzen: KocDuzeni.guclu));
     final tr = _Tasiyici();
     var simdi = olcumSimdi;
     final c = ProviderContainer(overrides: [

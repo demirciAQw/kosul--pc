@@ -89,7 +89,7 @@ class Dikte extends Notifier<DikteDurumu> {
   /// Hemen kapanır (yazılan kalır).
   Future<void> birak({SesHatasi? hata}) async {
     final acikti = state.sahip != null;
-    await _abone?.cancel();
+    unawaited(_abone?.cancel());
     _abone = null;
     _yaz = null;
     _bitiyor = false;

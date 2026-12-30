@@ -252,7 +252,7 @@ class KocYazmaAlaniState extends ConsumerState<KocYazmaAlani> {
                     onPressed: _modelSec,
                     style: TextButton.styleFrom(foregroundColor: cs.onSurfaceVariant, padding: const EdgeInsets.symmetric(horizontal: 10), minimumSize: const Size(0, 40)),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Flexible(child: Text('${ayar.model.ad}${ayar.hizli ? ' · Hızlı' : ''}', overflow: TextOverflow.ellipsis)),
+                      Flexible(child: Text('${ayar.duzen == KocDuzeni.guclu ? ayar.model.ad : ayar.duzen.ad}${ayar.hizli ? ' · Hızlı' : ''}', overflow: TextOverflow.ellipsis)),
                       const Icon(Icons.expand_more_rounded, size: 18),
                     ]),
                     ),
@@ -316,14 +316,26 @@ class _ModelSayfasi extends ConsumerWidget {
       child: SingleChildScrollView(
         padding: const EdgeInsets.only(bottom: 8),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final d in const [KocDuzeni.dengeli, KocDuzeni.ucuz])
+            ListTile(
+              key: Key('koc-duzen-${d.anahtar}'),
+              title: Text(d.ad),
+              subtitle: Text(d == KocDuzeni.ucuz ? 'Hep küçük model; zor soruda ve planda daha çok hata yapabilir' : 'Günlük mesajlar küçük modelde, soru ve plan ${a.model.ad} modelinde'),
+              trailing: a.duzen == d ? Icon(Icons.check_rounded, color: cs.primary) : null,
+              onTap: () {
+                yaz(a.copyWith(duzen: d));
+                Navigator.pop(context);
+              },
+            ),
+          const Divider(),
           for (final m in KocModelSecimi.values)
             ListTile(
               key: Key('koc-model-${m.anahtar}'),
-              title: Text(m.ad),
+              title: Text('Hep ${m.ad}'),
               subtitle: Text(_aciklama[m]!),
-              trailing: a.model == m ? Icon(Icons.check_rounded, color: cs.primary) : null,
+              trailing: a.duzen == KocDuzeni.guclu && a.model == m ? Icon(Icons.check_rounded, color: cs.primary) : null,
               onTap: () {
-                yaz(a.copyWith(model: m));
+                yaz(a.copyWith(model: m, duzen: KocDuzeni.guclu));
                 Navigator.pop(context);
               },
             ),

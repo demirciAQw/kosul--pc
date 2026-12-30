@@ -60,7 +60,21 @@ class KocAyarlarKarti extends ConsumerWidget {
           Text('Koç sohbeti Claude API\'yi doğrudan çağırır (bilgisayar gerekmez). Her istekte kurallar, kısa özet ve son mesajlar gider; gizli kayıtlar gitmez. '
               'Koç sohbeti yedeğe girer, API anahtarı girmez.', style: theme.textTheme.bodySmall),
           const SizedBox(height: 12),
-          Text('Model', style: theme.textTheme.labelLarge),
+          Text('Harcama', style: theme.textTheme.labelLarge),
+          const SizedBox(height: 4),
+          SegmentedButton<KocDuzeni>(
+            key: const Key('koc-duzen'),
+            showSelectedIcon: false,
+            segments: [for (final d in KocDuzeni.values) ButtonSegment(value: d, label: Text(d.ad))],
+            selected: {a.duzen},
+            onSelectionChanged: (s) => yaz(a.copyWith(duzen: s.first)),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(kocDuzenAciklamasi(a), key: const Key('koc-duzen-not'), style: theme.textTheme.bodySmall),
+          ),
+          const SizedBox(height: 12),
+          Text(a.duzen == KocDuzeni.guclu ? 'Model' : 'Güçlü model', style: theme.textTheme.labelLarge),
           const SizedBox(height: 4),
           SegmentedButton<KocModelSecimi>(
             key: const Key('koc-model'),
@@ -91,7 +105,7 @@ class KocAyarlarKarti extends ConsumerWidget {
             value: a.yerel,
             onChanged: (v) => yaz(a.copyWith(yerel: v)),
           ),
-          SwitchListTile(
+          if (a.duzen == KocDuzeni.guclu) SwitchListTile(
             key: const Key('koc-hazir'),
             contentPadding: EdgeInsets.zero,
             title: const Text('Aralarda hazır tut'),

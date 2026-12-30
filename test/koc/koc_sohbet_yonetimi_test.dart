@@ -10,10 +10,12 @@ import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/data/koc_ayar_deposu.dart';
 import 'package:kocum/features/koc/domain/kisa_kimlik.dart';
 import 'package:kocum/features/koc/data/koc_bekleyen_deposu.dart';
 import 'package:kocum/features/koc/data/koc_kanal_deposu.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
+import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_istek.dart';
 import 'package:kocum/features/koc/koc_providers.dart';
 
@@ -73,6 +75,7 @@ void main() {
   setUp(() async {
     db = AppDatabase(NativeDatabase.memory());
     await db.customSelect('SELECT 1').get();
+    await KocAyarDeposu(db).yaz(const KocAyarlari(duzen: KocDuzeni.guclu));
     tr = _Tasiyici();
     simdi = DateTime(2026, 12, 26, 14);
     c = ProviderContainer(overrides: [

@@ -23,11 +23,12 @@ class DikteDugmesi extends ConsumerStatefulWidget {
 
 class _DikteDugmesiState extends ConsumerState<DikteDugmesi> with WidgetsBindingObserver {
   final _sahip = Object();
-  late final _dikte = ref.read(dikteProvider.notifier);
+  late final Dikte _dikte;
 
   @override
   void initState() {
     super.initState();
+    _dikte = ref.read(dikteProvider.notifier);
     WidgetsBinding.instance.addObserver(this);
   }
 

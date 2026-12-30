@@ -6,6 +6,9 @@ import 'dart:convert';
 import 'coach_model.dart';
 import 'koc_kullanim.dart';
 import 'koc_web.dart' show webGunlukSinir;
+import 'koc_yol.dart';
+
+export 'koc_yol.dart' show KocDuzeni;
 
 const kocAyarAnahtari = 'koc.ayarlar';
 
@@ -17,6 +20,13 @@ enum IkinciGorusKaynagi {
   const IkinciGorusKaynagi(this.anahtar);
   final String anahtar;
 }
+
+/// Seçili harcama düzeninin ekrandaki açıklaması.
+String kocDuzenAciklamasi(KocAyarlari a) => switch (a.duzen) {
+      KocDuzeni.ucuz => 'Her mesajı küçük model (Haiku) yazar. Çok ucuzdur; soru çözerken ve plan yaparken daha çok hata yapabilir. Üzgün ya da zor durumda olduğun mesajlar yine ${a.model.ad} modeline gider. Beğenmediğin cevapta "Yeniden yaz" ${a.model.ad} ile yazar.',
+      KocDuzeni.dengeli => 'Günlük mesajları küçük model (Haiku), soru çözümünü, konu anlatımını, planı ve zor konuları ${a.model.ad} yazar. Seçimi telefon yapar. Beğenmediğin cevapta "Yeniden yaz" ${a.model.ad} ile yazar.',
+      KocDuzeni.guclu => 'Her mesajı ${a.model.ad} yazar. En iyisi ve en pahalısıdır.',
+    };
 
 class KocAyarlari {
   const KocAyarlari({
@@ -30,6 +40,7 @@ class KocAyarlari {
     this.webSinir = webGunlukSinir,
     this.hazir = false,
     this.yerel = true,
+    this.duzen = KocDuzeni.dengeli,
   });
 
   final KocModelSecimi model;
@@ -55,10 +66,16 @@ class KocAyarlari {
   /// Basit işleri telefon yapar: alarm, ders ve ödev listesi, düz hatırlatmalar Claude'a gitmez. Varsayılan açık.
   final bool yerel;
 
+  /// Kolay mesajları küçük model yazar (koc_yol.dart). [model] güçlü modeldir.
+  final KocDuzeni duzen;
+
+  /// Güçlü model her mesajda çalışmıyorsa önbelleği hazır tutmanın kazancı yoktur.
+  bool get hazirTutulur => hazir && duzen == KocDuzeni.guclu;
+
   /// Claude'a giden düşünme düzeyi.
   String get effort => hizli ? 'low' : 'medium';
 
-  KocAyarlari copyWith({KocModelSecimi? model, int? gunlukSent, IkinciGorusKaynagi? ikinciGorus, String? ollamaAdres, String? ollamaModel, bool? hizli, bool? web, int? webSinir, bool? hazir, bool? yerel}) =>
+  KocAyarlari copyWith({KocModelSecimi? model, int? gunlukSent, IkinciGorusKaynagi? ikinciGorus, String? ollamaAdres, String? ollamaModel, bool? hizli, bool? web, int? webSinir, bool? hazir, bool? yerel, KocDuzeni? duzen}) =>
       KocAyarlari(
         model: model ?? this.model,
         gunlukSent: gunlukSent ?? this.gunlukSent,
@@ -70,6 +87,7 @@ class KocAyarlari {
         webSinir: webSinir ?? this.webSinir,
         hazir: hazir ?? this.hazir,
         yerel: yerel ?? this.yerel,
+        duzen: duzen ?? this.duzen,
       );
 
   String toJson() => jsonEncode({
@@ -83,6 +101,7 @@ class KocAyarlari {
         'web_sinir': webSinir,
         'hazir': hazir,
         'yerel': yerel,
+        'duzen': duzen.anahtar,
       });
 
   /// Bozuk/eksik JSON varsayılana düşer (hata fırlatmaz).
@@ -104,6 +123,7 @@ class KocAyarlari {
         webSinir: webSinir is int && webSinir > 0 ? webSinir : webGunlukSinir,
         hazir: j['hazir'] == true,
         yerel: j['yerel'] != false,
+        duzen: KocDuzeni.coz(j['duzen']),
       );
     } on FormatException {
       return const KocAyarlari();
