@@ -123,7 +123,7 @@ def form():
     print('GÜNLÜK', sql('SELECT gun, ders, konu, tur, metin, kaynak FROM koc_gunluk'), sql('SELECT anahtar, durum FROM koc_takipler'))
     g = sql('SELECT ders, konu, metin FROM koc_gunluk')
     sonuc('gün notu yazıldı', 'yorucuydu' in g)
-    sonuc('ders ve konu yazıldı', 'Optik' in sql('.dump').replace('yorucuydu', '') if 'Optik' not in g else True)
+    sonuc('ders ve konu yazıldı', 'Optik' in sql('SELECT ders, konu FROM okulda_islenen'), sql('SELECT ders, konu, kaynak FROM okulda_islenen'))
     sonuc('soru kapandı', 'cevaplandi' in sql("SELECT durum FROM koc_takipler WHERE anahtar LIKE 'okul:%'") or not soru('nasıl geçti'), sql('SELECT anahtar, durum FROM koc_takipler'))
     sonuc('hiç istek gitmedi', not os.path.exists('/tmp/sahte_api.log'))
 
