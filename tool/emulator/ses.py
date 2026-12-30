@@ -105,6 +105,29 @@ def cikis():
     sonuc('hiç istek gitmedi', not os.path.exists('/tmp/sahte_api.log'))
 
 
+def form():
+    sonuc('okul', ekle('Okul', '08:00'))
+    evde(); sh('service call notification 1 > /dev/null')
+    tarih(15, 58); m = bekle(lambda: soru('nasıl geçti'), 420)
+    sonuc('okul çıkışında soru geldi', bool(m), f'{m} {sh("date +%H:%M:%S").strip()}')
+    sh('cmd statusbar expand-notifications'); time.sleep(2)
+    dokun('Günün nasıl geçti', 8); time.sleep(6)
+    alan = lambda: [tuple(map(int, m)) for m in re.findall(r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', (sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml'), sh('cat /sdcard/u.xml'))[1])]
+    print('ALAN', alan())
+    for n, soz in enumerate(['yorucuydu', 'Fizik', 'Optik']):
+        a, b, c, e = alan()[n]
+        sh(f'input tap {(a + c) // 2} {(b + e) // 2}'); time.sleep(1.5)
+        sh(f'input text {soz}'); time.sleep(1.5); resim('form-' + soz)
+        if 'mInputShown=true' in sh('dumpsys input_method'): sh('input keyevent KEYCODE_BACK'); time.sleep(1.5)
+    resim('form-dolu'); dokun('^Kaydet$'); time.sleep(4); resim('form-sonra')
+    print('GÜNLÜK', sql('SELECT gun, ders, konu, tur, metin, kaynak FROM koc_gunluk'), sql('SELECT anahtar, durum FROM koc_takipler'))
+    g = sql('SELECT ders, konu, metin FROM koc_gunluk')
+    sonuc('gün notu yazıldı', 'yorucuydu' in g)
+    sonuc('ders ve konu yazıldı', 'Optik' in sql('.dump').replace('yorucuydu', '') if 'Optik' not in g else True)
+    sonuc('soru kapandı', 'cevaplandi' in sql("SELECT durum FROM koc_takipler WHERE anahtar LIKE 'okul:%'") or not soru('nasıl geçti'), sql('SELECT anahtar, durum FROM koc_takipler'))
+    sonuc('hiç istek gitmedi', not os.path.exists('/tmp/sahte_api.log'))
+
+
 def mikrofon():
     """Mikrofonu şu an kullanan bizim ya da tanıma hizmeti mi."""
     return re.findall(r'RECORD_AUDIO.*?(?:Running start|running)', sh('dumpsys appops --op RECORD_AUDIO'), re.S)
@@ -210,7 +233,7 @@ def harcama():
     resim('harcama-sohbet')
 
 
-{'cikis': cikis, 'ses': ses, 'harcama': harcama}[sys.argv[2]]()
+{'cikis': cikis, 'ses': ses, 'harcama': harcama, 'form': form}[sys.argv[2]]()
 c = sh(f'logcat -d -b crash | grep -c {P}').strip()
 sonuc('çökme yok', c in ('0', ''), c)
 if c not in ('0', ''): print(sh('logcat -d -b crash | tail -40'))

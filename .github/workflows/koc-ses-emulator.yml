@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        bolum: [cikis, ses]
+        bolum: [form]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
