@@ -35,6 +35,8 @@ Future<void> saatEkle(BuildContext context, WidgetRef ref, OdakBolumu b) => swit
       OdakBolumu.etut => kalemDuzenle(context, ref, yeniTur: TakvimTuru.etut, yeniBas: 19 * 60, yeniBit: 21 * 60),
     };
 
+String _ad(OdakBolumu b) => b == OdakBolumu.ders ? 'Okul' : b.ad;
+
 /// Bugün'de: eksik saatler girilene ya da "Yok" denene kadar.
 class SaatEksikKarti extends ConsumerWidget {
   const SaatEksikKarti({super.key});
@@ -64,9 +66,9 @@ class SaatEksikKarti extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(72, 0, 8, 4),
               child: Row(children: [
-                Expanded(child: Text(b == OdakBolumu.ders ? 'Okul' : b.ad)),
-                TextButton(key: Key('saat-yok-${b.name}'), onPressed: () => yokDe(b), child: const Text('Yok')),
-                FilledButton.tonal(key: Key('saat-ekle-${b.name}'), onPressed: () => saatEkle(context, ref, b), child: const Text('Ekle')),
+                Expanded(child: Text(_ad(b))),
+                TextButton(key: Key('saat-yok-${b.name}'), onPressed: () => yokDe(b), child: Text('Yok', semanticsLabel: '${_ad(b)} yok')),
+                FilledButton.tonal(key: Key('saat-ekle-${b.name}'), onPressed: () => saatEkle(context, ref, b), child: Text('Ekle', semanticsLabel: '${_ad(b)} saatini ekle')),
               ]),
             ),
           const SizedBox(height: 4),

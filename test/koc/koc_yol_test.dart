@@ -79,6 +79,12 @@ void main() {
     expect(kucuk('bi de bu', ekler: const ['koc/a.jpg']), isFalse);
   });
 
+  test('ders adı geçen soru günün anlatımı sayılmaz', () {
+    for (final m in ['etüt arası. edebiyatta ne yapayım', 'yarın okulda sınav var', 'fizikte hangi konu kaldı']) {
+      expect(kucukModelMi(KocDuzeni.dengeli, m), isTrue, reason: m);
+    }
+  });
+
   test('okulda, DYK\'da ve etütte ne yapıldığı güçlü modelde yazılır; soran koç sorusunun cevabı da', () {
     for (final m in ['matematikte türev uygulamaları devam etti fizikte itme bitti', 'bugün limit işledik', 'okulda çok bir şey yapmadık', "DYK'da mol gördük", 'etütte test çözdüm']) {
       expect(kucuk(m), isFalse, reason: m);
