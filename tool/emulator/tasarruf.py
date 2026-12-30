@@ -47,6 +47,7 @@ resim('telefon')
 # Koça giden: kısa mesajda rehber yok, plan isteyince var.
 yaz('biraz sikildim ya', 7)
 l = istekler()
+print('BAGLAM', baglam(l[0])[:1500].replace('\n', ' ~ '), [t.get('name') for t in l[0].get('tools', [])], flush=True)
 sonuc('kısa istek', len(l) == 1 and '# Rehber' not in baglam(l[0]) and [t['name'] for t in l[0]['tools']] == ['oku'], [len(json.dumps(x, ensure_ascii=False)) for x in l])
 yaz('yarin icin plan yapalim', 9)
 l = istekler()
