@@ -345,7 +345,7 @@ void main() {
     });
 
     test('varsayılan kapalı: tazeleme kurulmaz, önbellek beş dakikalıktır', () async {
-      await KocAyarDeposu(db).yaz(const KocAyarlari());
+      await KocAyarDeposu(db).yaz(const KocAyarlari(duzen: KocDuzeni.guclu));
       final c = ac();
       await yaz(c, 'selam');
       expect(await c.read(kocTazelemeAniProvider)(), isNull);

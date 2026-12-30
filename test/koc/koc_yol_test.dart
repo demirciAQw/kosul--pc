@@ -107,8 +107,8 @@ void main() {
   });
 
   test('ayar: eski kayıt dengeli açılır, seçim saklanır; hazır tutma yalnız hep güçlüde', () {
-    expect(KocAyarlari.fromJson('{"model":"sonnet"}').duzen, KocDuzeni.dengeli);
-    expect(KocAyarlari.fromJson(const KocAyarlari(duzen: KocDuzeni.ucuz).toJson()).duzen, KocDuzeni.ucuz);
+    expect(KocAyarlari.ayristir('{"model":"sonnet"}').duzen, KocDuzeni.dengeli);
+    expect(KocAyarlari.ayristir(const KocAyarlari(duzen: KocDuzeni.ucuz).toJson()).duzen, KocDuzeni.ucuz);
     expect(const KocAyarlari(hazir: true).hazirTutulur, isFalse);
     expect(const KocAyarlari(hazir: true, duzen: KocDuzeni.guclu).hazirTutulur, isTrue);
   });

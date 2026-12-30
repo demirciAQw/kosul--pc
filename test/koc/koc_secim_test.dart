@@ -13,6 +13,7 @@ import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/data/koc_ayar_deposu.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
 import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_rehber.dart';
@@ -222,6 +223,7 @@ void main() {
     }
 
     test('günlük mesajda yalnız başlık ve yakın iş gider; planda tamamı ve rehber', () async {
+      await KocAyarDeposu(db).yaz(const KocAyarlari(duzen: KocDuzeni.guclu));
       await yaz('biraz sıkıldım ya');
       final kisa = baglami(tr.istekler.last);
       expect(kisa, allOf(contains('## Raporlar'), contains('yapilacaklar (2)'), contains('## Yakın işler\n'), contains('Kimya föyü')));

@@ -17,6 +17,8 @@ import 'package:kocum/features/claude_api/claude_providers.dart';
 import 'package:kocum/features/claude_api/data/api_key_store.dart';
 import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
+import 'package:kocum/features/koc/data/koc_ayar_deposu.dart';
+import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/yapilacaklar/domain/yapilacak.dart';
 import 'package:kocum/features/koc/domain/koc_zaman.dart';
 import 'package:kocum/features/koc/data/koc_arac_yurutucu.dart';
@@ -454,6 +456,7 @@ void main() {
     });
 
     test('yeni bilgi önbellekteki bağlamı bozmaz: eklenen ayrıca gider; silinince baştan yazılır', () async {
+      await KocAyarDeposu(db).yaz(const KocAyarlari(duzen: KocDuzeni.guclu));
       final hakkimda = c.read(kocHakkimdaDeposuProvider);
       final id = await hakkimda.ekle('Sabahları zor uyanır');
       await yaz('a');
