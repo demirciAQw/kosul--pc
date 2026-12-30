@@ -1,4 +1,3 @@
-import '../claude_api/domain/claude_request.dart' show claudeHaikuModel;
 import 'dart:async';
 import 'dart:convert';
 
@@ -6,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/di/core_providers.dart';
+import '../claude_api/domain/claude_request.dart' show claudeHaikuModel;
 import '../ekran/domain/ekran_suresi.dart';
 import '../ekran/ekran_providers.dart';
 import '../nobet/domain/nobet.dart';

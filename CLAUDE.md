@@ -268,9 +268,13 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
   kalktım", teşekkür) kayıtlardan cevaplar; Claude'a istek gitmez. İçinde başka söz varsa koça gider. Yeni kalıp eklenirken "yanlış yakalama" örnekleri de test edilir. Etüt ve ödev hatırlatmaları da hazır metindir.
 - **Seçim telefonda** (`koc_secim.dart`, `gerekenler`): kelime köklerine göre tam gidecek raporlar (`KocRaporu`) ve kural rehberleri (`KocRehberi`). Gerisi başlıktır; koç gerekirse `oku` ile (rehber, rapor) açar, bu bir istek daha demektir.
   Güvenlik, veri, zaman kuralları ve koçun sınırları HER ZAMAN çekirdektedir (`kocTeknikKurallarKur`); rehbere taşınmaz.
+- **Hangi model** (`koc_yol.dart`, ayar `KocAyarlari.duzen`): kararı telefon verir. "Dengeli" (varsayılan) günlük mesajı Haiku'ya, soru çözümünü, konu anlatımını, planı, dosyalı ve uzun mesajı `model`e (Sonnet) yollar; "En ucuz"
+  yalnız ağır konuları; "Hep güçlü" her şeyi. Üzgün ya da zor durumdaki öğrenci HER düzende güçlü modele gider (`_agir`). Küçük model zorlanırsa `oku {"ad":"devret"}` (genelde `devret`) çağırır: yazdığı atılır, mesaj baştan güçlü
+  modele gider. "Yeniden yaz" hep güçlü modeldir. Haiku'ya tam çekirdek ve birkaç rapor, güçlü modele DAR kurallar gider (`kocDarKurallari`); güvenlik, zaman ve kayıt kuralları ikisinde aynı sabitlerdir (`_her`, `_zaman`, `_kayit`).
+  Önbellek modele özeldir; Haiku'da `fallbacks` gönderilmez. 100 bin tokeni aşan Haiku isteği beş kat tutar (`kocTutar`).
 - **Önbellek** (`onbellekSec`): öğrencinin son 40 mesaj arasına göre 5 dakika, 1 saat ya da hiç; vedadan sonra yazılmaz. İstekler arası değişen her şey konuşmadan SONRA gelir.
 - **Sessiz kayıt** (açıklaması `SILENT` ile başlayan) yazılamazsa ek istek gitmez; seçeneği tanınmayan alan telefonda toparlanır (`sessizToparla`), kalan hata sonraki mesajla gider.
-- **"Aralarda hazır tut"** (`KocAyarlari.hazir`, varsayılan KAPALI; `koc_sicak.dart`): 50 dakikada bir `max_tokens: 0` ile önbelleği tazeler, günde en çok 16 saat; üç kez kaçarsa kendini durdurur.
+- **"Aralarda hazır tut"** (`KocAyarlari.hazir`, varsayılan KAPALI, yalnız "Hep güçlü" düzeninde; `koc_sicak.dart`): 50 dakikada bir `max_tokens: 0` ile önbelleği tazeler, günde en çok 16 saat; üç kez kaçarsa kendini durdurur.
 - **Döküm:** her harcama `KocIsi` ile sayılır (`isi:`), Ayarlar > Koç'ta "Nereye gitti".
 
 ## Genel sohbet ve harcama sınırı (v10.12, şema 37)
@@ -278,8 +282,8 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
 - **Genel sohbet** koç değildir, her konuda yapay zekâdır (`domain/koc_genel.dart`). `koc_kanallar.proje_id = 'genel'` ile tutulur (`genelProje`, `KocKanal.genel`); böyle bir proje satırı YOKTUR.
   İsteğe yalnız `genelIstem`, Hakkımda, mesajla ilgili en çok 8 bilgi, saat ve bugün/yarına bitmemiş ödev girer (koç isteğinin yaklaşık altıda biri); araçları `dosya_ac` ve `web_ara`.
 - **Genel sohbetten yalnız kalıcı bilgi yazılır** (`genelKayitlar`: `bilgi_yaz`, aynı cevabın içinde, ek istek yok; web'e bakılan cevapta hiçbiri). Öbür kayıtlar, Hakkımda önerisi ve yazan araçlar
-  boşa düşer (`_BekleyenTur.genel`). İstem sağlık, duygu, aile, inanç, para ve başkasının özelini yazdırmaz. Ayrıca **koç onu görmez**: öbür sohbetler listesi, `veri_ara`, `sohbet_oku`,
-  `dosya_listele`, işlenmemiş dosyalar. Koçun okuduğu yeni bir `koc_sohbet` sorgusu yazılırsa `genelKanallarSql` ile süzülmeli.
+  boşa düşer (`_BekleyenTur.genel`). İstem sağlık, duygu, aile, inanç, para ve başkasının özelini yazdırmaz. **Koç onu kendiliğinden görmez**, gerekince okur (öğrenci istedi, 2026-12-30): öbür sohbetler listesi (yalnız söz edilince), `veri_ara` ve
+  `sohbet_oku` genel sohbeti de açar, sonucun başında `genelOkumaNotu` durur. `dosya_listele` ve işlenmemiş dosyalarda genel sohbetin ekleri yoktur (`genelKanallarSql`).
 - **Reddetme hakkı** (öğrenci istedi): ders, çalışma, uyku saatinde ve bugün/yarına ödev açıkken koç da genel sohbet de tek cümleyle sohbeti geri çevirebilir. Ders yardımı, istenen iş ve üzgün ya da
   zor durumdaki öğrenci ASLA geri çevrilmez; bu kısım öğrencinin değiştiremediği kurallarda da durur (`kocTeknikKurallar`).
 - **Günlük sınır dolardır**, token değil (`KocAyarlari.gunlukSent`, varsayılan 50; 0 sınırsız). Tutar `kocTutar` ile modelin fiyatından hesaplanır, `app_meta` `koc.maliyet`te gün gün durur (iki ay).
