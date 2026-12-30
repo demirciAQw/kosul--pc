@@ -28,14 +28,11 @@ def koc_bildirimi():
 
 
 def ekle(bolum, bas):
-    ok = bul('Saatlerini bilmiyorum', 6, kaydir=0) is not None
-    l = ekran()
-    y = [m for t, m in l if t == bolum]
-    b = sorted([m for t, m in l if t == 'Ekle'], key=lambda m: abs(m[1] - (y[0][1] if y else 0)))
-    if not (ok and y and b):
+    if not dokun(f'^{bolum} saatini ekle', 8):
         return False
-    sh(f'input tap {b[0][0]} {b[0][1]}'); time.sleep(2)
-    var = bul(f'Başlangıç {bas}', 5) is not None
+    time.sleep(1)
+    var = bul(f'Başlangıç.*{bas}', 5) is not None
+    if not var: print('KALEM', [t[:60] for t, _ in ekran()]); resim('kalem-' + bolum)
     dokun('^Kaydet$'); time.sleep(2)
     return var
 
