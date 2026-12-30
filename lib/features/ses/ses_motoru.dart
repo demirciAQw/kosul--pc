@@ -104,6 +104,22 @@ class TelefonSesi implements SesMotoru {
   /// Süren dinlemenin sırası: bırakılanın geç gelen olayı yutulur.
   int? _no;
 
+  /// Bazı telefonlarda hizmet hiç cevap vermeyebilir; mikrofon sonsuza kadar açık kalmasın.
+  Timer? _nobetci;
+  bool _hazir = false;
+  String _kisim = '';
+  static const cevapsizlik = Duration(seconds: 15);
+
+  void _nobet() {
+    _nobetci?.cancel();
+    _nobetci = Timer(cevapsizlik, () {
+      final (hazir, kisim) = (_hazir, _kisim);
+      _no = -1;
+      unawaited(birak());
+      _olaylar.add(kisim.isNotEmpty ? SesSon(kisim) : SesHata(hazir ? SesHatasi.bos : SesHatasi.diger));
+    });
+  }
+
   @override
   Stream<SesOlayi> get olaylar => _olaylar.stream;
 
@@ -123,6 +139,17 @@ class TelefonSesi implements SesMotoru {
       'okunamadi' => SesOkundu('${a['id']}', tamam: false, dilYok: a['neden'] == 'dil'),
       _ => null,
     };
+    switch (olay) {
+      case SesHazir():
+        _hazir = true;
+      case SesKismi(:final metin) when metin != _kisim:
+        _kisim = metin;
+        if (_nobetci != null) _nobet();
+      case SesSon() || SesHata():
+        _nobetci?.cancel();
+        _nobetci = null;
+      default:
+    }
     if (olay != null) _olaylar.add(olay);
   }
 
@@ -147,13 +174,21 @@ class TelefonSesi implements SesMotoru {
   @override
   Future<void> dinle({int sessizlikMs = 1500}) async {
     _no = null;
+    _hazir = false;
+    _kisim = '';
+    _nobet();
     _no = await _cagir<int>('dinle', {'sessizlik': sessizlikMs});
   }
 
   @override
   Future<void> bitir() => _cagir<void>('bitir');
   @override
-  Future<void> birak() => _cagir<void>('birak');
+  Future<void> birak() {
+    _nobetci?.cancel();
+    _nobetci = null;
+    return _cagir<void>('birak');
+  }
+
   @override
   Future<void> oku(String metin, String id) => _cagir<void>('oku', {'metin': metin, 'id': id});
   @override
