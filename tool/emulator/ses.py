@@ -180,7 +180,9 @@ def harcama():
         var = bul('^En ucuz$', 5, kaydir=14) is not None
         r = var and dokun(f'^{ad}$'); time.sleep(2); resim('duzen-' + ad.split()[-1])
         print('AÇIKLAMA', [t[:160] for t, _ in ekran() if 'Haiku' in t or 'En iyisi' in t])
-        dokun('^Koç / Sekme'); time.sleep(3)
+        dokun('^Geri$'); time.sleep(2)
+        if bul('^Koç / Sekme', 3): dokun('^Koç / Sekme')
+        time.sleep(2)
         return r
     m = gonder('biraz sikildim ya'); sonuc('Dengeli: günlük mesaj küçük model', m == ['haiku'], m)
     m = gonder('bugun okulda matematikte turev gorduk fizikte itme bitti'); sonuc('Dengeli: okulda işlenen güçlü model', m == ['sonnet'], m)
