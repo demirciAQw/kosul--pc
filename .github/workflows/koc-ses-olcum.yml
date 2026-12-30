@@ -1,0 +1,39 @@
+# Gecici: birlesen kodun ornek gun tutari. Yayin oncesi silinir.
+name: Koc ses olcumu
+on:
+  push:
+    branches: [koc-ses]
+    paths: ['test/olcum/**', 'tool/olcum_hesap.py', '.github/workflows/koc-ses-olcum.yml']
+permissions:
+  contents: read
+jobs:
+  olcum:
+    strategy:
+      fail-fast: false
+      matrix:
+        dal: [koc-ucuz, koc-ses]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: yeni
+      - uses: actions/checkout@v4
+        with:
+          path: kod
+          ref: ${{ matrix.dal == 'koc-ses' && github.sha || matrix.dal }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - working-directory: kod
+        run: |
+          flutter pub get > /dev/null
+          dart run build_runner build --delete-conflicting-outputs > /dev/null
+          for o in dengeli ucuz guclu genel genel-guclu ${{ matrix.dal == 'koc-ses' && 'sesli sesli-guclu' || '' }}; do
+            rm -f build/gun.json
+            timeout 200 flutter test --reporter failures-only --dart-define=OLCUM=$o test/olcum/gun_duzen_test.dart 2>&1 | grep -v TELEFON | tail -15
+            echo "== ${{ matrix.dal }} $o"
+            python3 ../yeni/tool/olcum_hesap.py build/gun.json "${{ matrix.dal }}/$o" || true
+          done

@@ -147,9 +147,26 @@ final genelGun = <List<_M>>[
   ],
 ];
 
+/// Sesli sohbetin örneği: akşam on turluk, yaklaşık beş dakikalık konuşma.
+final sesliGun = <List<_M>>[
+  [
+    (s: 21, d: 10, yaz: 'bugün etütte kimya çözdüm ama biraz zorlandım', foto: null, cevap: [_y('Hangi konuda zorlandın? Çözünürlükse oradan iki soru konuşalım.')]),
+    (s: 21, d: 10, yaz: 'çözünürlük evet ortak iyon kısmı', foto: null, cevap: [_y('Ortak iyon, çözeltide zaten bulunan iyondur. Bulunması çözünürlüğü artırır mı azaltır mı sence?')]),
+    (s: 21, d: 11, yaz: 'azaltır galiba', foto: null, cevap: [_y('Doğru, denge geri kayar. Peki sıcaklık aynıyken çözünürlük çarpımı değişir mi?')]),
+    (s: 21, d: 11, yaz: 'değişmez', foto: null, cevap: [_y('Aynen, o yalnız sıcaklıkla değişir. Bugünkü yanlışların hangisi bundandı?')]),
+    (s: 21, d: 12, yaz: 'iki tanesi bundan', foto: null, cevap: [_y('İkisini yarın etütte ilk on dakikada yeniden çöz. Fiziğe geçelim mi?')]),
+    (s: 21, d: 12, yaz: 'olur momentumda ne sorarlar genelde', foto: null, cevap: [_y('Çoğunlukla çarpışma ve itme grafiği. Kuvvet zaman grafiğinin altındaki alan neyi verirdi?')]),
+    (s: 21, d: 13, yaz: 'itmeyi', foto: null, cevap: [_y('Evet, o da momentum değişimine eşittir. Esnek olmayan çarpışmada ne korunur?')]),
+    (s: 21, d: 13, yaz: 'momentum korunur enerji korunmaz', foto: null, cevap: [_y('Güzel, kinetik enerji korunmaz demek daha doğru. Bu konuyu kaç soruyla kapatmıştın?')]),
+    (s: 21, d: 14, yaz: 'yirmi soru falan', foto: null, cevap: [_y('On beş soru daha çözersen sağlam olur. Cumartesi öğleden sonra uygun mu?')]),
+    (s: 21, d: 14, yaz: 'uygun', foto: null, cevap: [_y('Tamam, cumartesi momentumdan on beş soru. Başka aklına takılan var mı?')]),
+  ],
+];
+
 /// Ölçülen gün; genel sohbet için [genelGun].
 var olculen = _gun;
 var genelMi = false;
+var sesliMi = false;
 
 /// Yeni sürüme özel ölçüm (gun_sicak_test.dart): ek geçersiz kılmalar ve iki oturum arasında telefonun
 /// uygulamayı uyandırması.
@@ -203,7 +220,7 @@ void main() {
           ..ad = 'o${i + 1}'
           ..kuyruk.addAll(m.cevap);
         final once = tr.istekler.length;
-        await c.read(kocSohbetDenetleyiciProvider.notifier).gonder(m.yaz, kanal: genelMi ? (genelKanal ??= yeniGenelKanal) : null, ekler: [if (m.foto != null) 'koc/${m.foto}']);
+        await c.read(kocSohbetDenetleyiciProvider.notifier).gonder(m.yaz, sesli: sesliMi, kanal: genelMi ? (genelKanal ??= yeniGenelKanal) : null, ekler: [if (m.foto != null) 'koc/${m.foto}']);
         await Future<void>.delayed(const Duration(milliseconds: 60));
         expect(c.read(kocSohbetDenetleyiciProvider).hata, isNull);
         if (genelMi) genelKanal = (await c.read(kocKanalDeposuProvider).hepsi()).singleWhere((k) => k.genel).id;
