@@ -132,14 +132,14 @@ void main() {
     addTearDown(db.close);
     await ornekOgrenciKur(db);
     // Geçmiş sohbet de aynı düzende: günde yedi kısa oturum.
-    final eski = await db.customSelect('SELECT id FROM koc_sohbet ORDER BY zaman, rowid').get();
+    final eski = await db.customSelect('SELECT id FROM koc_sohbet ORDER BY created_at, rowid').get();
     final anlar = [
       for (var g = 3; g >= 1; g--)
         for (final o in _gun) for (final m in o) ...[DateTime(2026, 12, 23 - g, m.s, m.d), DateTime(2026, 12, 23 - g, m.s, m.d, 40)],
     ];
     for (final (i, r) in eski.indexed) {
       final t = anlar[anlar.length - eski.length + i].millisecondsSinceEpoch ~/ 1000;
-      await db.customStatement('UPDATE koc_sohbet SET zaman = ? WHERE id = ?', [t, r.read<String>('id')]);
+      await db.customStatement('UPDATE koc_sohbet SET created_at = ? WHERE id = ?', [t, r.read<String>('id')]);
     }
     final dir = Directory.systemTemp.createTempSync('gun');
     addTearDown(() => dir.deleteSync(recursive: true));
