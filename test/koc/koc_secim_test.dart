@@ -144,9 +144,10 @@ void main() {
       expect((i('pazartesi hangi dersler var') as YerelDersler).gun, DateTime(2026, 12, 28));
       expect(i('ödevlerim neler'), isA<YerelOdevler>());
       expect(i('ödevim var mı?'), isA<YerelOdevler>());
+      expect(i('hangi ödevlerim var'), isA<YerelOdevler>());
       expect(i('bugün kaç saat çalıştım'), isA<YerelCalisma>());
       expect(i('bugün telefonda ne kadar kaldım'), isA<YerelEkran>());
-      for (final m in ['uyar. yarın hangi dersler var', 'yarın hangi derse çalışayım', 'ödevimi yapamadım', 'bugün ne kadar az çalıştım', 'matematik ödevi var']) {
+      for (final m in ['uyar. yarın hangi dersler var', 'yarın hangi derse çalışayım', 'ödevimi yapamadım', 'bugün ne kadar az çalıştım', 'matematik ödevi var', 'ödevlerim var']) {
         expect(i(m), isNull, reason: m);
       }
     });

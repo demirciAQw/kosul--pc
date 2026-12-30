@@ -52,7 +52,7 @@ class YerelSoz extends YerelIstek {
 const _gunler = {'pazartesi': 1, 'sali': 2, 'carsamba': 3, 'persembe': 4, 'cuma': 5, 'cumartesi': 6, 'pazar': 7};
 final _alarm = RegExp(r'^(?:(yarin|bugun) )?(?:(sabah|aksam|gece|oglen) )?(?:saat )?(\d{1,2})(?:[ :.](\d{2}))?(?: ?(?:ya|ye|a|e))?(?: icin)?(?: bana)?(?: bir| bi)? alarm (?:kur|kursana|kurar misin|kurabilir misin|ayarla)$');
 final _dersler = RegExp('^(yarin|bugun|${_gunler.keys.join('|')})(?: gunu)?(?: benim)?(?: hangi ders(?:ler)?(?: var| vardi)?| dersler(?:im)?(?: ne| neler| neydi)?| ders program(?:i|im)?(?: ne| nasil)?| ne ders(?:i|im)? var)\$');
-final _odevler = RegExp(r'^(?:(?:benim )?(?:ne |hangi )?odev(?:im|ler|lerim)?(?: var| neler| ne| neydi)|odev(?:im)? var mi|yapilacaklar(?:im)?(?: neler| ne)?)$');
+final _odevler = RegExp(r'^(?:(?:benim )?(?:(?:ne|hangi) odev(?:im|ler|lerim)? var|odev(?:im|ler|lerim) (?:neler|ne|neydi))|odev(?:im)? var mi|yapilacaklar(?:im)?(?: neler| ne)?)$');
 final _calisma = RegExp(r'^bugun (?:kac saat|ne kadar|kac dakika) calistim$');
 final _ekran = RegExp(r'^bugun (?:(?:kac saat|ne kadar) telefon(?:da|a) (?:kaldim|baktim|gecirdim)|telefonda (?:kac saat|ne kadar)(?: vakit)? (?:kaldim|gecirdim)|ekran surem (?:ne|kac|ne kadar))$');
 final _tesekkur = RegExp(r'^(?:tamam |tmm |ok |cok )?(?:tesekkurler|tesekkur ederim|tesekkur|sagol|sag ol|saol|eyvallah|tsk|tsklr)$');

@@ -247,6 +247,7 @@ void main() {
       expect(_bas(claude.tazelemeler.single), _bas(claude.sohbetler.single));
       await b.read(kocVakitSonrasiProvider)(planla: false);
       expect(kopru.sonraki, _t(11, 40));
+      b.listen(kocHarcamaDokumuProvider, (_, __) {});
       final d = await b.read(kocHarcamaDokumuProvider.future);
       expect({for (final x in d) x.isi: x.bugun}, {KocIsi.sohbet: 100 * 2 + 10 * 10 + 600 * 4 + 1000, KocIsi.hazir: 1500});
 
@@ -276,6 +277,7 @@ void main() {
     test('geç kalan, gizlenen, silinen, sınırı dolan ve ayarı değişen istek bir daha gitmez', () async {
       Future<String?> dene(Future<void> Function(ProviderContainer c) once, {DateTime? an}) async {
         simdi = _t(10);
+        await KocAyarDeposu(db).yaz(const KocAyarlari(hazir: true));
         final c = ac();
         await yaz(c, 'selam');
         await once(c);
@@ -294,7 +296,6 @@ void main() {
       expect(await dene((c) => c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(hazir: false))), contains('kapalı'));
       expect(
           await dene((c) async {
-            await c.read(kocAyarlarProvider.notifier).guncelle(const KocAyarlari(hazir: true));
             await c.read(kocKullanimDeposuProvider).ekle(const KocToken(output: 60000), model: claudeSonnetModel);
           }),
           contains('sınır'));

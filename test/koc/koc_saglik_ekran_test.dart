@@ -215,7 +215,7 @@ void main() {
       );
       expect(await c.read(saglikEsitleProvider)(), isTrue);
       expect(saglik.okunan.single, {SaglikTuru.uyku, SaglikTuru.adim});
-      final b = await sor(c);
+      final b = await sor(c, 'Uykum nasıldı');
       expect(b, contains('- 2026-03-11 Çar (bugün, şu ana kadar): uyku 6 sa 41 dk (00:10–07:00) [Health Connect]; 1.200 adım'));
       // Ekran görüntüsünden okunanın sohbetteki satırı da paylaşım kapanınca gitmez.
       await c.read(kocSohbetDeposuProvider).ekle(rol: 'koc', metin: '• ${saglikIslemOneki}11 Mart, uyku 6 sa 41 dk\n• Yapılacaklara ekledim: test', kaynak: kocIslemKaynagi);

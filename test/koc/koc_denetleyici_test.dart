@@ -172,7 +172,7 @@ void main() {
     // Sonraki ana istekte ikinci görüş geçmişe girmez.
     tr.istekler.clear();
     tr.metin = 'Tamam.';
-    await ctl().gonder('Teşekkürler');
+    await ctl().gonder('Devam edelim');
     expect(jsonEncode(tr.istekler.single), isNot(contains('Bence farklı.')));
     final komutlar = [for (final r in await db.select(db.kocOkumaGunlugu).get()) r.komut];
     expect(komutlar, contains('ikinci_gorus'));

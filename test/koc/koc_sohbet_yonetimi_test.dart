@@ -253,7 +253,7 @@ void main() {
     expect(k.projeId, p);
 
     sec(anaKanal);
-    await ctl().gonder('ana');
+    await ctl().gonder('öbür sohbette ne konuştuk');
     expect(jsonEncode(tr.istekler.last), allOf(isNot(contains('Önce ipucu ver.')), contains('(proje: AYT Fizik)')));
 
     await projeler.guncelle(p, arsiv: true);
@@ -277,7 +277,7 @@ void main() {
     expect((await y.calistir('sohbet_oku', {}, oturum: 'koc:t', kanal: k)).metin, contains('zincir'));
     expect(r.metin, allOf(startsWith('Sohbet: (adı gizli)'), isNot(contains('Türev'))));
     // Adı gizli mesajdan türemiş olabilecek sohbetin adı da söylenmez.
-    await ctl().gonder('selam');
+    await ctl().gonder('öbür sohbette ne konuştuk');
     expect(baglami(tr.istekler.last), allOf(contains('[${kisaKimlik(k)}] (adı gizli)'), isNot(contains('Türev:'))));
   });
 
@@ -290,7 +290,7 @@ void main() {
     await ctl().gonder('selam');
     expect(tr.kucukler.length, inInclusiveRange(0, 2));
     await bekle(() async => (await c.read(kocOzetDeposuProvider).oku(anaKanal)).isNotEmpty);
-    expect(tr.kucukler.first['messages'].toString(), contains('eski 0'));
+    expect(jsonEncode(tr.kucukler), contains('eski 0'));
     await ctl().gonder('devam');
     expect(baglami(tr.istekler.last), allOf(contains('## Bu sohbetin eskisi'), contains('- Türev konuşuldu')));
     expect(jsonEncode(mesajlari(tr.istekler.last).where((m) => m['role'] != 'system').toList()), isNot(contains('eski 5"')));

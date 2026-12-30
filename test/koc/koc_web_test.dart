@@ -194,7 +194,7 @@ void main() {
       expect((await mesajlar()).last.metin, '6 Şubat\'ta başlıyor.\n\nKaynak: [osym.gov.tr](https://www.osym.gov.tr/TR,1/takvim%282027%29.html)');
       expect(await depo().bugun(), 1, reason: 'ayrılan iki haktan kullanılmayan geri verilir');
       // Sonraki istekte adresin içi gitmez.
-      await ctl().gonder('sağ ol');
+      await ctl().gonder('peki nasıl başvuracağım');
       expect(yazisi(mesajlari(tr.istekler.last)[1]), '6 Şubat\'ta başlıyor.\n\nKaynak: osym.gov.tr');
     });
 

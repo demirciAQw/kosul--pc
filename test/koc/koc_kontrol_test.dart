@@ -15,12 +15,14 @@ import 'package:kocum/features/claude_api/data/claude_client.dart';
 import 'package:kocum/features/claude_api/domain/claude_request.dart';
 import 'package:kocum/features/ekran/domain/ekran_suresi.dart';
 import 'package:kocum/features/ekran/ekran_providers.dart';
+import 'package:kocum/features/koc/data/koc_ayar_deposu.dart';
 import 'package:kocum/features/koc/data/koc_bildirim_deposu.dart';
 import 'package:kocum/features/koc/data/koc_kullanim_deposu.dart';
 import 'package:kocum/features/koc/data/koc_mesaj_girdi_okuyucu.dart';
 import 'package:kocum/features/koc/data/koc_sohbet_deposu.dart';
 import 'package:kocum/features/koc/data/koc_soru_servisi.dart';
 import 'package:kocum/features/koc/domain/coach_model.dart';
+import 'package:kocum/features/koc/domain/koc_ayarlar.dart';
 import 'package:kocum/features/koc/domain/koc_kontrol.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_ayarlari.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_kurallari.dart';
@@ -297,6 +299,8 @@ void main() {
     test('istekte ölçülenler var, araç ve sohbet geçmişi yok, anahtar gövdede yok', () async {
       final k = await _kur(etut: true);
       await YapilacakDeposu(k.db, clock: () => k.simdi).ekle(baslik: 'Fizik testi', tur: YapilacakTuru.odev, sonTarih: yarin);
+      // Etüt ve ödev hatırlatmasını varsayılan ayarda telefon yazar.
+      await KocAyarDeposu(k.db).yaz(const KocAyarlari(yerel: false));
       await k.kontrol(_t(19, 32));
       final j = jsonDecode(k.claude.istekler.single) as Map<String, Object?>;
       final metin = ((j['messages']! as List).single as Map)['content'] as String;
