@@ -28,6 +28,7 @@ import '../question_bank/question_bank_providers.dart';
 import '../saglik/domain/saglik.dart';
 import '../saglik/saglik_providers.dart';
 import '../takvim/domain/calisma_saatleri.dart';
+import '../takvim/domain/takvim.dart' show takvimOzeti;
 import '../takvim/takvim_providers.dart';
 import '../uzun/domain/uzun_gorev.dart';
 import '../uzun/uzun_providers.dart';
