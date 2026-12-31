@@ -1,0 +1,94 @@
+# "Koçum (deneme)" 10.14.0 APK'sını (Actions run 52782269840) herkese açık bir ön sürüm olarak
+# Releases'e koyar. Yeniden DERLEMEZ: taranan dosyanın aynısını (sha256) o çalışmadan alır.
+# Etiket dalın son kaydına konur (uygulama kodu kaynak derlemeyle aynı). Yalnız bu dosya değişince çalışır.
+name: Deneme APK yayini 10.14.0
+
+on:
+  push:
+    branches: [koc-ses]
+    paths: ['.github/workflows/deneme-yayin-10-14-0.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KAYNAK_RUN: '52782269840'
+      KAYNAK_SHA: 5c7ca8517ca7b50592e37a37b5178c0b8138a4f2
+      # Tarama calismasinda (52784506096) temiz cikan dosya
+      TARANAN_SHA256: 71d7f6631956122deea3fb1e306becf8abbe77492a0037f9217a77a836630a1f
+      ETIKET: v10.14.0-deneme-37
+      APK: kocum-deneme-10.14.0.apk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kaynak derlemeyi dogrula
+        run: |
+          SONUC="$(gh api "repos/${{ github.repository }}/actions/runs/$KAYNAK_RUN" --jq '.head_sha + " " + .conclusion')"
+          [ "$SONUC" = "$KAYNAK_SHA success" ] || { echo "::error::Kaynak derleme beklenen degil: $SONUC"; exit 1; }
+
+      - name: Deneme APK'sini indir
+        uses: actions/download-artifact@v4
+        with:
+          name: kocum-deneme-yanyana-apk
+          run-id: ${{ env.KAYNAK_RUN }}
+          github-token: ${{ github.token }}
+          path: apk
+
+      - name: Taranan dosyanin aynisi mi
+        run: |
+          mv apk/app-release.apk "$APK"
+          echo "$TARANAN_SHA256  $APK" | sha256sum -c -
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$AAPT2" dump badging "$APK" > bilgi.txt
+          grep -E "^package:|^application-label:" bilgi.txt
+          grep -q "^package: name='com.kocum.kocum.gece' .*versionName='10.14.0'" bilgi.txt || { echo "::error::deneme paketi degil"; exit 1; }
+          python3 tool/apk_anahtar_tara.py "$APK"
+
+      - name: On surumu olustur
+        run: |
+          cat > metin.md <<'EOFMETIN'
+          Deneme sürümü: "Koçum (deneme)" adıyla ayrı kurulur, asıl Koçum'a ve verisine dokunmaz. 10.13.0 yayınlanmadı; onun yenilikleri de bu sürümdedir.
+
+          ÇIKIŞ SORULARI
+          1) Okul ya da DYK bitince koç günün nasıl geçtiğini ve hangi derste ne işlendiğini sorar. Etütten çıkınca ne yaptığını sorar; yazınca yanlış soruların nerede olduğunu sorar: fotoğrafını çekebilir, koça sorabilir ya da "Çıkmadı" diyebilirsin. Bildirime dokununca kısa bir form açılır; istersen "Sesle anlat" ile konuşarak doldurursun. Cevap vermezsen akşam bir kez daha sorar.
+          2) "Okulum bitti", "DYK'dan çıktım", "etütten çıktım" yazınca da aynı sorular gelir.
+          3) Ders, DYK, etüt ve uyku saatlerinde koç hiçbir yoldan yazmaz. Bekleyen soru, saat bitince bir kez gelir.
+          4) Bunun için saatlerin girilmiş olması gerekir. Eksikse Bugün sayfasında bir kart sorar. Saat yoksa okul sorusu 18.00'de gelir.
+          Bu soruları telefon sorar, Claude'a istek gitmez.
+
+          SES
+          5) Mikrofon düğmesi: konuşursun, yazıya döner, düzeltip gönderirsin.
+          6) Sesli sohbet: konuşursun, koç sesli cevap verir ve yeniden dinler. Sözünü kesebilirsin. Konuşma sohbette yazı olarak kalır. Koç sohbetinde ve genel sohbette çalışır.
+          Konuşmanı yazıya telefonunun ses tanıma hizmeti çevirir (çoğu telefonda Google); sesin o hizmete gidebilir. Koçum sesini kaydetmez, Claude'a yalnız yazı gider. Ses için ayrı ücret yoktur; her sözün normal bir mesaj kadar tutar.
+
+          DAHA AZ HARCAMA
+          7) Ayarlar > Koç > Harcama: "Dengeli" (hazır gelen) günlük mesajları küçük modele (Haiku), soru çözümünü, konu anlatımını, planı ve okulda işlediklerini güçlü modele yazdırır. "En ucuz" ve "Hep güçlü" de seçilebilir. Beğenmediğin cevapta "Yeniden yaz" güçlü modelle yazar.
+          8) Basit işleri telefon yapar: alarm kurmak, yarınki dersler, ödevler, çalışma ve ekran süresi, uyku yazmak. Ücretsizdir; Ayarlar > Koç'tan kapatılır.
+          9) Koç bütün kuralları her mesajda okumaz: kısa bir çekirdek hep gider, ayrıntı yalnız gerekince. Güvenlik kuralları her mesajda gider.
+          10) Koç, genel sohbetlerini yalnız gerekince okur.
+          11) Ayarlar > Koç'ta paranın nereye gittiğini görürsün.
+          12) İsteğe bağlı "Aralarda hazır tut" yalnız "Hep güçlü"de çalışır ve kapalı gelir.
+          Tahmin: 16 mesaj ve 2 fotoğraflık örnek bir günde koç 10.12.0'da yaklaşık 56 sent tutuyordu; bu sürümde Dengeli yaklaşık 12-14 sent, En ucuz yaklaşık 2 sent, Hep güçlü yaklaşık 31 sent. Beş dakikalık bir sesli sohbet (10 söz) Dengeli'de yaklaşık 4 sent ekler. Bunlar hesapla bulunan tahminlerdir, senin günün farklı olabilir; kesin tutar API hesabında görünür.
+          1076 test geçti; Android 14 sanal telefonda sahte koç cevaplarıyla ve sahte konuşmayla denendi. Gerçek telefonda, gerçek sesle ve gerçek Claude ile henüz denenmedi.
+          Kurulum: önceki "Koçum (deneme)" üstüne kurulmaz. Önce yedek al, eskisini kaldır, sonra kur ve yedeği geri yükle. Sonra bildirim iznini ver, okul, DYK ve etüt saatlerini gir ve telefonun pil ayarında Koçum'u "Kısıtlanmamış" yap. Mikrofon iznini ilk kez ses düğmesine basınca sorar. Dosyada API anahtarı yoktur; anahtar uygulamada girilir.
+          EOFMETIN
+          gh release create "$ETIKET" "$APK" \
+            --repo "${{ github.repository }}" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Koçum (deneme) 10.14.0" \
+            --notes-file metin.md
+
+      - name: Baglanti girissiz aciliyor mu
+        env:
+          GH_TOKEN: ''
+        run: |
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o inen.apk "https://github.com/${{ github.repository }}/releases/download/$ETIKET/$APK"
+          echo "$TARANAN_SHA256  inen.apk" | sha256sum -c -
+          stat -c '%s bayt' inen.apk
