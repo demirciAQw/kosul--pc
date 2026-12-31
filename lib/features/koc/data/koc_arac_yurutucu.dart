@@ -1,3 +1,5 @@
+import '../../question_bank/data/question_extra_repository.dart';
+import '../../question_bank/domain/question_extra.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -128,6 +130,7 @@ class KocAracYurutucu {
         anlasmalar = AnlasmaDeposu(db, clock: clock, ids: ids),
         tablolar = KocTabloDeposu(db, clock: clock, ids: ids),
         defter = KocSoruDefteri(db, clock: clock),
+        soruEkleri = QuestionExtraRepository(db, media: medya, clock: clock, ids: ids),
         sohbet = KocSohbetDeposu(db, clock: clock),
         kanallar = KocKanalDeposu(db, clock: clock),
         bildirimler = KocBildirimDeposu(db, clock: clock);
@@ -156,6 +159,7 @@ class KocAracYurutucu {
   final AnlasmaDeposu anlasmalar;
   final KocTabloDeposu tablolar;
   final KocSoruDefteri defter;
+  final QuestionExtraRepository soruEkleri;
   final KocSohbetDeposu sohbet;
   final KocKanalDeposu kanallar;
   final KocBildirimDeposu bildirimler;
@@ -677,6 +681,8 @@ class KocAracYurutucu {
       variables: degiskenler,
     ).get();
     final ozetler = await defter.hepsi();
+    final kartEtiketleri = await _kartEtiketleri();
+    final testAdlari = await soruEkleri.testNames();
     final ara = _sOrNull(g, 'ara');
     const durumAdi = {'wrong': 'yanlış', 'blank': 'boş', 'correct': 'doğru'};
     final liste = <String>[];
@@ -689,7 +695,7 @@ class KocAracYurutucu {
       final neden = MistakeReason.values.where((x) => x.name == r.readNullable<String>('reason')).firstOrNull;
       final kaynakAdi = r.read<String>('source_name');
       if (ara != null &&
-          !soruEslesir([o.konu, o.beceri, o.hata, o.ozet, konu, r.read<String>('subject'), neden?.label, r.readNullable<String>('reason_note'), r.readNullable<String>('note'), kaynakAdi].whereType<String>().join(' '), ara)) {
+          !soruEslesir([o.konu, o.beceri, o.hata, o.ozet, konu, r.read<String>('subject'), neden?.label, r.readNullable<String>('reason_note'), r.readNullable<String>('note'), kaynakAdi, testAdlari[id], ...?kartEtiketleri[id]].whereType<String>().join(' '), ara)) {
         continue;
       }
       if (liste.length >= sinir) {
@@ -697,6 +703,10 @@ class KocAracYurutucu {
         continue;
       }
       final no = r.readNullable<int>('question_no');
+      final ekBilgi = [
+        if (kartEtiketleri[id] case final l?) 'etiket: ${l.join(', ')}',
+        if (testAdlari[id] case final t?) 'test: $t',
+      ].join(' · ');
       liste.add(soruSatiri(
         id: id,
         tarih: DateTime.fromMillisecondsSinceEpoch(r.read<int>('created_at') * 1000),
@@ -707,10 +717,16 @@ class KocAracYurutucu {
         neden: neden?.label,
         kaynak: [if (kaynakAdi != unknownSourceName) kaynakAdi, if (no != null) 'soru $no'].join(' ').trim().isEmpty ? null : [if (kaynakAdi != unknownSourceName) kaynakAdi, if (no != null) 'soru $no'].join(' '),
         foto: r.read<int>('foto') == 1,
-      ));
+      ) +
+          (ekBilgi.isEmpty ? '' : ' · $ekBilgi'));
     }
     if (liste.isEmpty) return const KocAracCevabi('Bu ölçütlere uyan soru yok.');
-    return KocAracCevabi([...liste, if (fazla > 0) '($fazla soru daha var; aramayı daralt)'].join('\n'));
+    final butunEtiketler = {for (final l in kartEtiketleri.values) ...l}.take(40);
+    return KocAracCevabi([
+      ...liste,
+      if (fazla > 0) '($fazla soru daha var; aramayı daralt)',
+      if (butunEtiketler.isNotEmpty) 'Kullanılan etiketler: ${butunEtiketler.join(', ')}',
+    ].join('\n'));
   }
 
   /// Göreli medya yolundaki fotoğraf; okunamazsa ya da çok büyükse null ve [eksik]e neden.
@@ -744,6 +760,8 @@ class KocAracYurutucu {
     final foto = g['foto'] != false;
     final gizliKume = await gizli.hepsi();
     final ozetler = await defter.hepsi();
+    final kartEtiketleri = await _kartEtiketleri();
+    final testAdlari = await soruEkleri.testNames();
     final metin = <Map<String, Object?>>[];
     final gorseller = <KocGorsel>[];
     final eksik = <String>[];
@@ -757,7 +775,13 @@ class KocAracYurutucu {
         metin.add({'id': id, 'hata': 'bulunamadı'});
         continue;
       }
+      final ekSatirlari = await soruEkleri.list(id);
+      List<String> yazilar(ExtraKind k) => [for (final e in ekSatirlari) if (e.kind == k && e.body != null) e.body!];
       metin.add({
+        if (kartEtiketleri[id] case final l?) 'etiketler': l,
+        if (testAdlari[id] case final t?) 'test_adi': t,
+        if (yazilar(ExtraKind.cozum) case final l when l.isNotEmpty) 'ek_cozumler': l,
+        if (yazilar(ExtraKind.not) case final l when l.isNotEmpty) 'ek_notlar': l,
         'id': c.id,
         'tarih': _tarihMetni(c.createdAt),
         'durum': c.status.name,
@@ -784,6 +808,12 @@ class KocAracYurutucu {
       }
       if (c.solutionImage != null) {
         final gr = await _gorsel(c.solutionImage!, 'Soru ${c.id}: çözüm fotoğrafı', eksik);
+        if (gr != null) gorseller.add(gr);
+      }
+      // Fotoğraf pahalı: eklerden en yeni ikisi gider.
+      final ekFotolar = [for (final e in ekSatirlari) if (e.path != null) e];
+      for (final e in ekFotolar.skip(ekFotolar.length > 2 ? ekFotolar.length - 2 : 0)) {
+        final gr = await _gorsel(e.path!, 'Soru ${c.id}: ek ${e.kind == ExtraKind.cozum ? 'çözüm' : 'soru'} fotoğrafı', eksik);
         if (gr != null) gorseller.add(gr);
       }
     }
@@ -1324,6 +1354,39 @@ class KocAracYurutucu {
 
   /// Sohbetteki fotoğraf ya da PDF'ten tek soruyu deftere ekler. Kesme telefonda yapılır; aynı ekin
   /// aynı yeri ikinci kez kaydedilmez.
+  static List<String> _etiketler(Map<String, Object?> g) => [
+        for (final e in (g['etiketler'] is List ? g['etiketler'] as List : const []))
+          if (e is String && e.trim().isNotEmpty) e.trim(),
+      ];
+
+  /// Var olan etiket kullanılır, yoksa koç adıyla açılır.
+  Future<void> _etiketle(String tablo, String id, List<String> etiketler) async {
+    if (etiketler.isEmpty) return;
+    final mevcut = {for (final t in await anlik.allTags()) t.name: t};
+    for (final etiket in etiketler) {
+      var t = mevcut[tagKey(etiket)];
+      if (t == null) {
+        t = Tag(id: _ids.next(), name: tagKey(etiket), label: etiket, createdAt: _clock(), source: Source.claude);
+        await anlik.saveTag(t);
+        mevcut[t.name] = t;
+      }
+      if (tablo == 'anlik_notes') {
+        await anlik.addNoteTag(id, t.id, source: Source.claude);
+      } else {
+        await anlik.addCardTag(id, t.id, source: Source.claude);
+      }
+    }
+  }
+
+  /// Kart → etiket adları.
+  Future<Map<String, List<String>>> _kartEtiketleri() async {
+    final out = <String, List<String>>{};
+    for (final r in await _db.customSelect('SELECT q.card_id AS kart, t.label AS ad FROM question_card_tags q JOIN tags t ON t.id = q.tag_id ORDER BY t.label').get()) {
+      (out[r.read<String>('kart')] ??= []).add(r.read<String>('ad'));
+    }
+    return out;
+  }
+
   Future<KocAracCevabi> _soruKaydet(Map<String, Object?> g) async {
     final m = medya;
     if (m == null) return const KocAracCevabi('Fotoğraf deposu yok.', hata: true);
@@ -1366,6 +1429,9 @@ class KocAracYurutucu {
       givenAnswer: _sOrNull(g, 'verilen_cevap'),
     ));
     await defter.yaz(kart.id, konu: _sOrNull(g, 'konu'), beceri: _sOrNull(g, 'beceri'), hata: _sOrNull(g, 'hata'), ozet: _sOrNull(g, 'ozet'), ek: ek, kutu: kutu, sayfa: sayfa);
+    await _etiketle('question_cards', kart.id, _etiketler(g));
+    final test = _sOrNull(g, 'test');
+    if (test != null) await soruEkleri.setTestName([kart.id], test);
     return KocAracCevabi('Soru kartı kaydedildi: ${kart.id}',
         ozet: 'Soru defterine ekledim: ${kart.subject}${kart.topicText == null ? '' : ' · ${kart.topicText}'} (${durum.label.toLowerCase()})');
   }
@@ -1532,25 +1598,9 @@ class KocAracYurutucu {
         if ((await gizli.hepsi()).gizliMi(tablo, id)) return const KocAracCevabi('Bu kayıt koçtan gizli.', hata: true);
         final satir = await _db.customSelect('SELECT 1 FROM $tablo WHERE id = ?', variables: [Variable<String>(id)]).get();
         if (satir.isEmpty) return KocAracCevabi('Kayıt bulunamadı: $id', hata: true);
-        final etiketler = [
-          for (final e in (g['etiketler'] is List ? g['etiketler'] as List : const []))
-            if (e is String && e.trim().isNotEmpty) e.trim(),
-        ];
+        final etiketler = _etiketler(g);
         if (etiketler.isEmpty) throw ArgumentError('En az bir etiket gerekli.');
-        final mevcut = {for (final t in await anlik.allTags()) t.name: t};
-        for (final etiket in etiketler) {
-          var t = mevcut[tagKey(etiket)];
-          if (t == null) {
-            t = Tag(id: _ids.next(), name: tagKey(etiket), label: etiket, createdAt: _clock(), source: Source.claude);
-            await anlik.saveTag(t);
-            mevcut[t.name] = t;
-          }
-          if (tablo == 'anlik_notes') {
-            await anlik.addNoteTag(id, t.id, source: Source.claude);
-          } else {
-            await anlik.addCardTag(id, t.id, source: Source.claude);
-          }
-        }
+        await _etiketle(tablo, id, etiketler);
         return KocAracCevabi('Etiketlendi.', ozet: 'Etiketledim: ${etiketler.join(', ')}');
       case 'silme_oner':
         final tablo = _s(g, 'tablo', zorunlu: true);
@@ -1701,8 +1751,21 @@ class KocAracYurutucu {
           correctAnswer: dogru == null ? null : () => dogru,
         ));
         await defter.yaz(id, konu: konu, beceri: _sOrNull(g, 'beceri'), hata: _sOrNull(g, 'hata'), ozet: _sOrNull(g, 'ozet'));
+        final etiketler = _etiketler(g);
+        await _etiketle('question_cards', id, etiketler);
+        final test = _sOrNull(g, 'test');
+        if (test != null) await soruEkleri.setTestName([id], test);
+        final cozum = _sOrNull(g, 'cozum');
+        if (cozum != null) await soruEkleri.addSolutionText(id, cozum);
+        final ekYolu = _sOrNull(g, 'ek');
+        if (ekYolu != null) {
+          final tur = _sOrNull(g, 'ek_tur') == 'soru' ? ExtraKind.soru : ExtraKind.cozum;
+          if (medya == null) return const KocAracCevabi('Fotoğraf deposu yok.', hata: true);
+          if (sohbetEkTuru(ekYolu) == null) throw ArgumentError('ek bir fotoğraf olmalı.');
+          await soruEkleri.addPhoto(id, tur, (await _ek(ekYolu)).path);
+        }
         // Yalnız koçun kendi tarifi yazıldıysa öğrenciye satır gösterilmez.
-        if (neden == null && ters == null && konu == null && yeniNot == null && durumM == null && dogru == null) return KocAracCevabi('Tarifi yazıldı: $id');
+        if (neden == null && ters == null && konu == null && yeniNot == null && durumM == null && dogru == null && etiketler.isEmpty && test == null && cozum == null && ekYolu == null) return KocAracCevabi('Tarifi yazıldı: $id');
         return KocAracCevabi('Güncellendi: $id', ozet: 'Soru kartını düzenledim: ${kart.subject}${sonNeden == null ? '' : ' · ${sonNeden.label}'}');
       case 'ek_soru_kaydet' || 'soru_kaydet':
         return _soruKaydet(g);

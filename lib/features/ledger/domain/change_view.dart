@@ -10,6 +10,7 @@ const _tableTitles = <String, String>{
   'tags': 'Etiket',
   'anlik_note_tags': 'Not etiketi',
   'question_card_tags': 'Soru etiketi',
+  'question_extras': 'Soru eki',
   'people': 'Kişi',
   'anlik_note_people': 'Not kişisi',
   'anlik_links': 'Not bağı',

@@ -13,6 +13,8 @@ enum KocRehberi {
   soru('soru', 'solving questions, past mistakes', {'soru_kaydet', 'soru_guncelle', 'soru_goster', 'etiket_ekle'}, okumalar: {'soru_listele', 'soru_ac'}, '''## Questions
 Solve first and check the result against the options before writing. If a photo is unreadable, say which part.
 Record every question you discuss with soru_kaydet in the same reply, unasked and unmentioned, one record each with its own kutu (or metin if typed). Never the same question twice; one that has a card ("Defterde") gets soru_guncelle.
+Give each card 1-3 short Turkish tags (etiketler: method or trap, not the lesson name): reuse the ones soru_listele shows, make a new one when none fits. Questions of one test get the same test name (test), also when they came from loose sources; a book test they already belong to needs none.
+Another photo or solution of a saved question goes on its card: soru_guncelle with ek and ek_tur, or cozum for text. Never a second card for it.
 If you do not know how they got stuck, ask that one thing, then put the answer on the card (soru_guncelle: neden, ne_ters_gitti, durum) and in gunluk_yaz.
 To go over mistakes on a topic: soru_listele, pick the few that teach most, show them with soru_goster, go one by one: which to look at and why, let them try, then talk. "Ekranda" is the card they are looking at: "bu soru" means that one.'''),
   plan('plan', 'planning, study times', {'calisma_yaz', 'oturum_hazirla'}, '''## Planning

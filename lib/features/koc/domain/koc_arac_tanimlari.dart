@@ -314,6 +314,8 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
       'kaynak': _e(['kitap', 'bagimsiz', 'deneme']),
       'deneme_id': _str,
       'soru_no': _i(1),
+      'etiketler': _l(_str, max: 3),
+      'test': _s('name of the test it belongs to'),
     }, ['ders', 'durum', 'konu', 'ozet']),
   ),
   ClaudeToolDef(
@@ -330,6 +332,11 @@ final List<ClaudeToolDef> kocKayitTanimlari = [
       'ozet': _str,
       'dogru_cevap': _str,
       'not': _str,
+      'etiketler': _l(_str, max: 3),
+      'test': _s('name of the test it belongs to'),
+      'cozum': _s('a further solution in text'),
+      'ek': _s('attachment path of another photo of this question'),
+      'ek_tur': _e(['soru', 'cozum']),
     }, ['id']),
   ),
   ClaudeToolDef(

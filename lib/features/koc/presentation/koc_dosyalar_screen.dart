@@ -22,6 +22,7 @@ import '../domain/koc_gorev.dart';
 import '../domain/koc_istek.dart' show anaKanal;
 import '../domain/koc_tablo.dart';
 import '../koc_providers.dart';
+import '../domain/kisa_kimlik.dart';
 import 'koc_ek_secici.dart';
 import 'koc_form.dart' show TabloAlanlari;
 
@@ -30,6 +31,21 @@ void _kocaYaz(BuildContext context, WidgetRef ref, KocTaslak t) {
   ref.read(kocAktifKanalProvider.notifier).sec(anaKanal);
   ref.read(kocYazilacakProvider.notifier).sec(t);
   context.go(AppRoutes.koc);
+}
+
+/// Koçtan seçilen soruları etiketlemesini isteyen mesajı hazırlar; öğrenci gönderir.
+void kocaEtiketlet(BuildContext context, WidgetRef ref, List<String> idler) {
+  const enCok = 30;
+  if (idler.isEmpty) return;
+  if (idler.length > enCok) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bir seferde ilk $enCok soru yazıldı.')));
+  }
+  _kocaYaz(
+      context,
+      ref,
+      KocTaslak(
+          metin: 'Şu soruları etiketle: ${idler.take(enCok).map(kisaKimlik).join(', ')}. '
+              'Aynı testten olanlara aynı test adını ver. Tarifi yetmeyen olmadıkça fotoğraf açma.'));
 }
 
 /// Seçilen dosyaları "Koçun dosyaları"na koyar ve eklenenleri döner.

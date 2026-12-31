@@ -1,12 +1,14 @@
 import '../../../core/text/turkish_text.dart';
 import '../../curriculum/domain/curriculum.dart';
 import 'question_card.dart';
+import 'question_extra.dart';
 
 enum GroupBy {
   subject('Ders'),
   book('Kitap'),
   topic('Konu'),
-  similar('Benzer');
+  similar('Benzer'),
+  test('Test');
 
   const GroupBy(this.label);
   final String label;
@@ -26,6 +28,9 @@ class QuestionGroup {
 
 const noTopicTitle = 'Konu belirtilmemiş';
 
+/// Test gruplamasında testi bilinmeyen sorular.
+const noTestTitle = 'Testi belli olmayan';
+
 /// Benzer gruplamasında eşi bulunamayan sorular.
 const noMatchTitle = 'Eşi bulunamayanlar';
 
@@ -44,6 +49,8 @@ List<QuestionGroup> groupQuestions(
   /// Benzer gruplaması: kart → grup no ve grup no → başlık.
   Map<String, int> similarGroups = const {},
   Map<int, String> similarTitles = const {},
+  /// Test gruplaması: kart → elle ya da koçun verdiği test adı.
+  Map<String, String> testNames = const {},
 }) {
   final top = <String, QuestionGroup>{};
   final sub = <String, QuestionGroup>{};
@@ -79,6 +86,9 @@ List<QuestionGroup> groupQuestions(
         } else {
           topGroup('sim:$g', similarTitles[g] ?? 'Benzer sorular $g').cards.add(card);
         }
+      case GroupBy.test:
+        final t = testOf(card, testNames[card.id]);
+        topGroup(t?.key ?? '-', t?.title ?? noTestTitle).cards.add(card);
       case GroupBy.topic:
         if (node == null) {
           topGroup(topicKey, topicTitle).cards.add(card);
@@ -95,6 +105,15 @@ List<QuestionGroup> groupQuestions(
   }
 
   final result = top.values.toList();
+  // Testin soruları numara sırasında (numarasızlar sonda, eklenme sırasında).
+  if (by == GroupBy.test) {
+    for (final group in result) {
+      group.cards.sort((a, b) {
+        final n = (a.questionNo ?? 1 << 30).compareTo(b.questionNo ?? 1 << 30);
+        return n != 0 ? n : a.createdAt.compareTo(b.createdAt);
+      });
+    }
+  }
   _sortGroups(result);
   return result;
 }
@@ -112,8 +131,8 @@ CurriculumNode _rootOf(CurriculumNode node, Map<String, CurriculumNode> curricul
 void _sortGroups(List<QuestionGroup> groups) {
   groups.sort((a, b) {
     // "Konu belirtilmemiş" her zaman en altta, diğerleri Türkçe alfabetik.
-    final aLast = a.title == noTopicTitle || a.title == noMatchTitle;
-    final bLast = b.title == noTopicTitle || b.title == noMatchTitle;
+    final aLast = a.title == noTopicTitle || a.title == noMatchTitle || a.title == noTestTitle;
+    final bLast = b.title == noTopicTitle || b.title == noMatchTitle || b.title == noTestTitle;
     if (aLast != bLast) return aLast ? 1 : -1;
     return normalizeTr(a.title).compareTo(normalizeTr(b.title));
   });

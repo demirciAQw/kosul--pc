@@ -27,6 +27,7 @@ part 'app_database.g.dart';
   Tags,
   AnlikNoteTags,
   QuestionCardTags,
+  QuestionExtras,
   People,
   AnlikNotePeople,
   AnlikLinks,
@@ -127,7 +128,7 @@ class AppDatabase extends _$AppDatabase {
   int get schemaVersion => kSchemaVersion;
 
   /// Kablosuz eşitleme sürüm denetimi örneksiz okuyabilsin diye (`SyncClient`/`SyncServer` varsayılanı).
-  static const kSchemaVersion = 37;
+  static const kSchemaVersion = 38;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -391,6 +392,8 @@ class AppDatabase extends _$AppDatabase {
             if (!await _hasColumn('okulda_islenen', 'bas_dk')) await m.addColumn(okuldaIslenen, okuldaIslenen.basDk);
             if (!await _hasColumn('okulda_islenen', 'bit_dk')) await m.addColumn(okuldaIslenen, okuldaIslenen.bitDk);
           }
+          // v38: soru ekleri (yeni tablo).
+          if (from < 38) await m.createTable(questionExtras);
           // Tablolar yeniden kurulmuş ya da sütun eklenmiş olabilir: tetikleyiciler baştan.
           await LedgerService(this).installTriggers(rebuild: true);
         },

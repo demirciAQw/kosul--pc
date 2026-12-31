@@ -71,7 +71,7 @@ final _kurallar = <(RegExp, Set<KocRehberi>, Set<KocRaporu>)>[
   (_kok('kitap(?! oku)|kitabi|yayin'), {KocRehberi.takvim}, {KocRaporu.kitaplar}),
   (_kok('hangi ders|dersler'), {}, {KocRaporu.takvim}),
   (_kok(r'ders program|saat\w* degis|takvim|dershane|kurs|dyk'), {KocRehberi.takvim}, {KocRaporu.takvim}),
-  (_kok(r'(?<![0-9] )soru(?!mlu|n[ ,.]|n$|n (?:yok|var))|coz(?!unur)|cevab|sikk|[a-e] sik |anlamad|yapamad|nasil bul|neden boyle|formul|bi de bu|yanlislar'), {KocRehberi.soru}, {}),
+  (_kok(r'(?<![0-9] )soru(?!mlu|n[ ,.]|n$|n (?:yok|var))|coz(?!unur)|cevab|sikk|[a-e] sik |anlamad|yapamad|nasil bul|neden boyle|formul|bi de bu|yanlislar|etiketle'), {KocRehberi.soru}, {}),
   (_kok('eksi[kg]|zayif|net|deneme|ilerl|gelis|durumum|basari|hangi konu|[0-9]+ (?:yanlis|dogru)'), {}, {KocRaporu.konular, KocRaporu.olcumler}),
   (_kok('odev|yapilacak|gorev|teslim'), {}, {KocRaporu.yapilacaklar}),
   // Biten iş bir çalışma saatinin sonucu olabilir: `calisma_yaz` plan rehberindedir.

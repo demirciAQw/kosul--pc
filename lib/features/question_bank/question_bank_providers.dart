@@ -31,9 +31,24 @@ import '../ocr/ocr_providers.dart';
 import '../ocr/domain/ocr.dart';
 import '../ocr/auto_tag_providers.dart';
 import 'similar_providers.dart';
+import 'data/question_extra_repository.dart';
+import 'domain/question_extra.dart';
 
 final questionCardRepositoryProvider = Provider<QuestionCardRepository>(
     (ref) => DriftQuestionCardRepository(ref.watch(appDatabaseProvider)));
+
+final questionExtraRepositoryProvider = Provider((ref) => QuestionExtraRepository(
+      ref.watch(appDatabaseProvider),
+      media: ref.watch(mediaStorageProvider),
+      ids: ref.watch(idGeneratorProvider),
+      clock: ref.watch(clockProvider),
+    ));
+
+final questionExtrasProvider = StreamProvider.family<List<QuestionExtra>, String>(
+    (ref, id) => ref.watch(questionExtraRepositoryProvider).watch(id));
+
+/// Kart → elle ya da koçun verdiği test adı.
+final testNamesProvider = StreamProvider<Map<String, String>>((ref) => ref.watch(questionExtraRepositoryProvider).watchTestNames());
 
 final saveQuestionCardProvider = Provider((ref) => SaveQuestionCard(
       repository: ref.watch(questionCardRepositoryProvider),
@@ -186,12 +201,14 @@ final questionGroupsProvider = Provider<AsyncValue<List<QuestionGroup>>>((ref) {
   final books = ref.watch(libraryProvider).value ?? const <Book>[];
   final tags = ref.watch(autoTagsProvider);
   final similar = by == GroupBy.similar ? ref.watch(similarGroupsProvider) : const <String, int>{};
+  final testNames = by == GroupBy.test ? ref.watch(testNamesProvider).value ?? const <String, String>{} : const <String, String>{};
   return cards.whenData((list) => groupQuestions(
         list,
         by,
         curriculum: {for (final n in curriculum) n.id: n},
         bookTitles: {for (final b in books) b.id: b.title},
         fallbackTopics: fallbackTopicsFor(list, tags),
+        testNames: testNames,
         similarGroups: by == GroupBy.similar ? similar : const {},
         similarTitles: by == GroupBy.similar ? similarTitlesFor(similar, list, fallbackTopicsFor(list, tags)) : const {},
       ));

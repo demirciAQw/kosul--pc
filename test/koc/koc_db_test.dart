@@ -46,7 +46,7 @@ Future<void> _v33Dusur(AppDatabase d) async {
 
 void main() {
   test('şema sürümü 37 ve tek sabit', () async {
-    expect(AppDatabase.kSchemaVersion, 37);
+    expect(AppDatabase.kSchemaVersion, 38);
     final d = await _open();
     expect(d.schemaVersion, AppDatabase.kSchemaVersion);
     expect((await d.customSelect('PRAGMA user_version').getSingle()).read<int>('user_version'), AppDatabase.kSchemaVersion);

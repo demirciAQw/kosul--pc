@@ -19,6 +19,8 @@ import '../../domain/question_grouping.dart';
 import '../../question_bank_providers.dart';
 import '../widgets/filter_sheet.dart';
 import '../widgets/question_tile.dart';
+import '../widgets/question_extras.dart';
+import '../../../koc/presentation/koc_dosyalar_screen.dart' show kocaEtiketlet;
 import '../../../notes/notes_providers.dart';
 import '../../../notes/presentation/notes_view.dart';
 import 'question_viewer_screen.dart';
@@ -244,6 +246,20 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> with TickerProv
     unawaited(ref.read(searchHistoryProvider.notifier).add(q));
   }
 
+  /// Seçilen soruları (kaynakları ayrı olsa da) aynı teste koyar.
+  Future<void> _sameTest(Set<String> ids) async {
+    final repo = ref.read(questionExtraRepositoryProvider);
+    final names = await repo.testNames();
+    if (!mounted) return;
+    final current = {for (final id in ids) if (names[id] != null) names[id]!};
+    final name = await askText(context,
+        title: 'Hangi test?', initial: current.length == 1 ? current.single : '', hint: 'Boş bırakırsan testten çıkar');
+    if (name == null) return;
+    await repo.setTestName(ids, name);
+    ref.read(questionSelectionProvider.notifier).clear();
+    ref.read(questionGroupByProvider.notifier).set(GroupBy.test);
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(notebookPdfRequestProvider);
@@ -302,6 +318,14 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> with TickerProv
                   tooltip: 'Seçilenleri sil',
                   icon: const Icon(Icons.delete_outline_rounded),
                   onPressed: () => _deleteSelected(selection),
+                ),
+                PopupMenuButton<String>(
+                  key: const Key('defter-secim-menu'),
+                  onSelected: (v) => v == 'test' ? _sameTest(selection) : kocaEtiketlet(context, ref, selection.toList()),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'test', child: Text('Aynı test yap')),
+                    PopupMenuItem(value: 'etiket', child: Text('Koça etiketlet')),
+                  ],
                 ),
               ],
             )
@@ -498,6 +522,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> with TickerProv
                         width: double.infinity,
                         child: SegmentedButton<GroupBy>(
                           style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                          showSelectedIcon: false,
                           segments: [for (final g in GroupBy.values) ButtonSegment(value: g, label: Text(g.label))],
                           selected: {groupBy},
                           onSelectionChanged: (s) => ref.read(questionGroupByProvider.notifier).set(s.first),

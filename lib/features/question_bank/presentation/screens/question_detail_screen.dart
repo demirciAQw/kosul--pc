@@ -12,6 +12,8 @@ import '../../../curriculum/domain/curriculum.dart';
 import '../../domain/question_card.dart';
 import '../../question_bank_providers.dart';
 import '../widgets/media_image.dart';
+import '../widgets/question_extras.dart';
+import '../../domain/question_extra.dart';
 import '../widgets/question_actions.dart';
 import '../../../../app/palette.dart';
 import '../../../settings/settings_providers.dart';
@@ -48,6 +50,8 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
 
   Widget _content(BuildContext context, QuestionCard card) {
     final theme = Theme.of(context);
+    final extras = ref.watch(questionExtrasProvider(card.id)).value ?? const <QuestionExtra>[];
+    final hasSolution = card.hasSolution || extras.any((e) => e.kind == ExtraKind.cozum);
     final curriculum = ref.watch(curriculumProvider).value ?? const <CurriculumNode>[];
     final topic = curriculum.where((n) => n.id == card.mebNodeId).firstOrNull;
 
@@ -90,6 +94,7 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
                 onTap: () => context.push(AppRoutes.editQuestion(card.id)),
               ),
             ),
+          QuestionExtrasList(cardId: card.id, kind: ExtraKind.soru),
           const SizedBox(height: 12),
           Wrap(
             spacing: 8,
@@ -109,10 +114,12 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
             ],
           ),
           const SizedBox(height: 12),
+          QuestionExtraButtons(card: card),
+          const SizedBox(height: 12),
           CardTagsSection(cardId: card.id),
           _SimilarProgressRow(cardId: card.id),
           const SizedBox(height: 16),
-          if (!card.hasSolution)
+          if (!hasSolution)
             OutlinedButton.icon(
               onPressed: () => context.push(AppRoutes.editQuestion(card.id)),
               icon: const Icon(Icons.add_rounded),
@@ -144,6 +151,7 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
                 padding: const EdgeInsets.only(top: 8),
                 child: SelectableText(card.solutionText!, style: theme.textTheme.bodyLarge),
               ),
+            QuestionExtrasList(cardId: card.id, kind: ExtraKind.cozum),
           ],
           if (card.questionImage != null) ...[
             const SizedBox(height: 24),
@@ -157,6 +165,7 @@ class _QuestionDetailScreenState extends ConsumerState<QuestionDetailScreen> {
             const SizedBox(height: 4),
             Text(card.note!),
           ],
+          QuestionExtrasList(cardId: card.id, kind: ExtraKind.not),
         ],
       ),
     );

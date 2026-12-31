@@ -520,3 +520,9 @@ Kullanıcıya görünen metinde "filigran" geçmez, hep "katman".
 - **Kanıt** (`SoruOlayi.kanit`): oturum ve etütten sonra kamera fotoğrafı ya da "Kanıtım yok"; `koc_takipler.sonuc` `foto:<yol>`, yedeğe girer. Yapay zekâ bakmaz.
 - **DYK günü:** okul sorusu DYK bitince, tek formda.
 - **Odak modu:** kapatılan uygulama için "10 dakika ara"/"Bugünlük kapat" YOK (yalnız nöbet uyarısında); odak saati sürerken ayardan kapatılamaz. Yukarıdaki "her uyarıda KALMALI" kuralı odak için geçersizdir.
+
+## Soru ekleri, etiket, test (v10.17, şema 38)
+
+- `question_extras` (defterde): `soru|cozum|not|test`. İlk fotoğraf ve çözüm kartın alanındadır, sonrakiler burada. `test` satırı (`<kart>:test`) kaynağı ayrı soruları aynı testte toplar
+  (`testOf`; ad yoksa kitap testi). Ek kaldırılınca dosyası silinmez; yollar yedeğe girer (`paths`).
+- Koç `soru_kaydet`/`soru_guncelle` ile etiket açar ve test adı verir; defterde seçip "Koça etiketlet" hazır mesaj yazar, öğrenci gönderir.

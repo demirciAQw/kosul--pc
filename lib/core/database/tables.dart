@@ -437,6 +437,22 @@ class QuestionCardTags extends Table {
       ];
 }
 
+/// Sorunun ekleri (v38): ikinci, üçüncü soru ya da çözüm fotoğrafı, çözüm yazısı ve not.
+/// `kind`: soru | cozum | not | test. `test` satırı (kimliği "<kart>:test") sorunun hangi teste ait
+/// olduğunu adlandırır: ayrı kaynaklardan eklenen sorular aynı adla bir arada durur.
+@DataClassName('QuestionExtraRow')
+class QuestionExtras extends Table {
+  TextColumn get id => text()();
+  TextColumn get cardId => text().customConstraint('NOT NULL REFERENCES question_cards(id) ON DELETE CASCADE')();
+  TextColumn get kind => text()();
+  TextColumn get path => text().nullable()(); // medya köküne göre göreli
+  TextColumn get body => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Kişiler (v12). `aliases`: aynı kişinin diğer adları (JSON listesi).
 @DataClassName('PersonRow')
 class People extends Table {
