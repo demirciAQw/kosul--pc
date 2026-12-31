@@ -197,6 +197,19 @@ void main() {
       expect(await d.customSelect("SELECT 1 FROM degisiklikler WHERE tablo = 'question_cards' AND kaynak = 'claude'").get(), isNotEmpty);
     });
 
+    test('soru etiketi ve test adı: koç açar, listede ve aramada görünür', () async {
+      final a = await kart(), b = await kart(ders: 'AYT Fizik');
+      for (final id in [a, b]) {
+        final c = await calistir('soru_guncelle', {'id': id, 'etiketler': ['işaret tuzağı'], 'test': 'Deneme 4', 'cozum': 'ikinci yol'});
+        expect(c.hata, isFalse);
+      }
+      final liste = (await calistir('soru_listele', {'ara': 'tuzağı'})).metin;
+      expect(liste, allOf(contains('etiket: işaret tuzağı'), contains('test: Deneme 4'), contains('Kullanılan etiketler: işaret tuzağı')));
+      expect(await y.soruEkleri.testNames(), {a: 'Deneme 4', b: 'Deneme 4'});
+      expect((await calistir('soru_ac', {'idler': [a], 'foto': false})).metin, contains('ikinci yol'));
+      expect((await d.customSelect('SELECT COUNT(*) AS n FROM tags').getSingle()).read<int>('n'), 1);
+    });
+
     test('ek: yalnız sohbette geçen ve gizli olmayan fotoğraf kaydedilir', () async {
       final kaynak = File('${kok.path}/kamera.jpg')..writeAsBytesSync(pngBayt);
       final ek = await medya.importFile(kaynak.path, bucket: 'koc');
