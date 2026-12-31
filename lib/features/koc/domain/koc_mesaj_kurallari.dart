@@ -28,7 +28,10 @@ enum MesajSablonu {
   tablo('tablo'),
 
   /// Uygulama kapalıyken yapılan kontrolden doğan mesaj (koc_kontrol.dart).
-  kontrol('kontrol');
+  kontrol('kontrol'),
+
+  /// Günün çalışma planı (gunluk_plan.dart): soru değildir, günde bir kez.
+  plan('gunluk_plan');
 
   const MesajSablonu(this.anahtar);
   final String anahtar;
@@ -55,8 +58,9 @@ class KocBildirimKaydi {
   bool get kontrolMu => sablon == MesajSablonu.kontrol.anahtar;
   bool get iptal => durum == 'iptal';
 
-  /// Yatma hatırlatması soru değildir: cevapsız SAYILMAZ.
-  bool get cevapsiz => !yatmaMi && !iptal && cevaplandi == null;
+  /// Yatma hatırlatması ve günün planı soru değildir: tavana ve cevapsız kuralına SAYILMAZ.
+  bool get soruMu => !yatmaMi && sablon != MesajSablonu.plan.anahtar;
+  bool get cevapsiz => soruMu && !iptal && cevaplandi == null;
 }
 
 /// Bir ana bağlı soru.
@@ -184,9 +188,9 @@ KocMesajKarari kocMesajKarari(KocMesajGirdisi g, KocOlay olay) {
   if (yatma) return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.anahtar);
   if (onceki.any((r) => r.neden == olay.anahtar)) return const KocMesajKarari.yok('tekrar');
 
-  if (cikisSablonlari.contains(olay.sablon)) return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.anahtar);
+  if (olay.sablon == MesajSablonu.plan || cikisSablonlari.contains(olay.sablon)) return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.anahtar);
 
-  final sorular = [for (final r in onceki) if (!r.yatmaMi) r]..sort((x, y) => y.zaman.compareTo(x.zaman));
+  final sorular = [for (final r in onceki) if (r.soruMu) r]..sort((x, y) => y.zaman.compareTo(x.zaman));
   if (sorular.where((r) => _ayniGun(r.zaman, simdi)).length >= a.siklik.gunlukTavan) return const KocMesajKarari.yok('tavan');
   final kontrol = olay.sablon == MesajSablonu.kontrol;
   if (sorular.any((r) => (kontrol || r.kontrolMu) && simdi.difference(r.zaman) < kontrolArasi)) return const KocMesajKarari.yok('yakin');

@@ -21,7 +21,9 @@ import '../domain/koc_gunluk_sorular.dart' show kursOkullaBirlikte;
 import '../domain/koc_istek.dart' show anaKanal;
 import '../domain/koc_sorular.dart';
 import '../domain/koc_tablo.dart';
+import '../domain/gunluk_plan.dart';
 import '../domain/konu_durumu.dart' show dersKoku;
+import '../konu_sirasi_yukle.dart';
 import '../koc_providers.dart';
 
 /// Koçun günlük sorusunun formu, alttan açılır. Kaydedilen cevap telefonda kalır; Claude'a istek gitmez.
@@ -195,6 +197,14 @@ class _KocFormuState extends ConsumerState<KocFormu> {
             for (final d in _dersler)
               if (d.ders.text.trim().isNotEmpty) DersCevabi(ders: d.ders.text.trim(), dyk: d.dyk, konu: d.konu.text, bosGecti: d.bos),
           ]);
+          final yazilan = [
+            for (final d in _dersler)
+              if (!d.bos && d.ders.text.trim().isNotEmpty && d.konu.text.trim().isNotEmpty) (ders: d.ders.text.trim(), konu: d.konu.text.trim()),
+          ];
+          if (yazilan.isNotEmpty) {
+            final ozet = islenenSonrasiMetni(yazilan, await ref.read(kocGunlukDeposuProvider).konuDurumu(ref.read(clockProvider)()), await mebDersSiralari());
+            if (ozet != null && mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(ozet), duration: const Duration(seconds: 10)));
+          }
           if (_gunNotu.text.trim().isNotEmpty) {
             await ref.read(kocGunlukDeposuProvider).yaz(
                   gun: gunAnahtariYaz(gun),

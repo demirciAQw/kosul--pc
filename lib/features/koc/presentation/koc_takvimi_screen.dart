@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/palette.dart';
 import '../../../core/di/core_providers.dart';
+import '../data/verim_okuyucu.dart';
 import '../domain/konu_durumu.dart';
+import '../domain/verim.dart';
 import '../koc_providers.dart';
 import 'gunluk_cizelge.dart';
 import 'koc_dosyalar_screen.dart' show kocTakipEtsin, kocaDosyaVer;
@@ -15,6 +17,11 @@ final _konularProvider = FutureProvider.autoDispose<List<KonuDurumu>>((ref) {
   return ref.watch(kocGunlukDeposuProvider).konuDurumu(ref.watch(clockProvider)());
 });
 
+final _verimProvider = FutureProvider.autoDispose<List<VerimKaydi>>((ref) {
+  ref.watch(kocMesajVeriDegisimiProvider);
+  return verimKayitlari(ref.watch(appDatabaseProvider), ref.watch(clockProvider)());
+});
+
 /// Günlük çizelge (Araçlar): gün gün ne yapıldığı, koçun kısa notları ve konu durumu. Haftalık takviminden
 /// ayrıdır; ana ekranda görünmez.
 class KocTakvimiScreen extends ConsumerWidget {
@@ -22,7 +29,7 @@ class KocTakvimiScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => DefaultTabController(
-        length: 2,
+        length: 3,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('Günlük çizelge'),
@@ -34,9 +41,9 @@ class KocTakvimiScreen extends ConsumerWidget {
                 icon: const Icon(Icons.attach_file_rounded),
               ),
             ],
-            bottom: const TabBar(tabs: [Tab(text: 'Gün'), Tab(text: 'Konular')]),
+            bottom: const TabBar(tabs: [Tab(text: 'Gün'), Tab(text: 'Konular'), Tab(text: 'Verim')]),
           ),
-          body: TabBarView(children: [const GunlukCizelge(), _konular(context, ref)]),
+          body: TabBarView(children: [const GunlukCizelge(), _konular(context, ref), _verim(context, ref)]),
         ),
       );
 
@@ -78,6 +85,28 @@ class KocTakvimiScreen extends ConsumerWidget {
                 ),
             ],
           ),
+    ]);
+  }
+
+  Widget _verim(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final l = ref.watch(_verimProvider).value;
+    if (l == null) return const Center(child: CircularProgressIndicator());
+    final kiyaslar = kitapKiyaslari(l);
+    final kitaplar = kitapOzetleri(l);
+    final saatler = saatOzetleri(l);
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
+      Text('Sonucunu girdiğin oturumlardan, son 120 gün.', style: theme.textTheme.bodySmall),
+      const SizedBox(height: 12),
+      Text('Kitap zorluğu', style: theme.textTheme.titleMedium),
+      if (kiyaslar.isEmpty) Text('Karşılaştırmak için aynı dersin iki kitabında en az $kitapOturumEsigi oturum ve $kitapSoruEsigi soru gerekiyor.'),
+      for (final k in kiyaslar) Padding(padding: const EdgeInsets.only(top: 6), child: Text(k)),
+      for (final k in kitaplar) ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text('${k.ders} · ${k.ad}'), subtitle: Text(k.metin)),
+      const SizedBox(height: 12),
+      Text('Saatler', style: theme.textTheme.titleMedium),
+      Text(saatYorumu(l)),
+      for (final d in SaatDilimi.values)
+        if (saatler[d] case final o?) ListTile(dense: true, contentPadding: EdgeInsets.zero, title: Text(d.ad), subtitle: Text('${o.oturumlar.length} oturum, ${o.metin}')),
     ]);
   }
 

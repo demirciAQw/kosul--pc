@@ -21,6 +21,7 @@ enum MesajSikligi {
 }
 
 const varsayilanEvVaris = 30;
+const varsayilanPlanDk = 17 * 60 + 30;
 const evVarisSecenekleri = [10, 20, 30, 45, 60, 90];
 
 /// Kısa kenarı 600 dp ve üstü = tablet (ilk değerlendirmede varsayılan kapalı).
@@ -45,7 +46,11 @@ class KocMesajAyarlari {
     this.susBitis,
     this.kontrol = true,
     this.evVarisDk = varsayilanEvVaris,
+    this.planDk = varsayilanPlanDk,
   });
+
+  /// Günlük plan bildiriminin saati (gün içi dakika); null = gönderilmez.
+  final int? planDk;
 
   final bool acik;
 
@@ -79,6 +84,7 @@ class KocMesajAyarlari {
     DateTime? Function()? susBitis,
     bool? kontrol,
     int? evVarisDk,
+    int? Function()? planDk,
   }) =>
       KocMesajAyarlari(
         acik: acik ?? this.acik,
@@ -90,6 +96,7 @@ class KocMesajAyarlari {
         susBitis: susBitis != null ? susBitis() : this.susBitis,
         kontrol: kontrol ?? this.kontrol,
         evVarisDk: evVarisDk ?? this.evVarisDk,
+        planDk: planDk != null ? planDk() : this.planDk,
       );
 
   /// "3 gün sus": şimdi + 72 saat.
@@ -107,6 +114,8 @@ class KocMesajAyarlari {
         'sus_bitis': susBitis?.millisecondsSinceEpoch,
         'kontrol': kontrol,
         'ev_varis': evVarisDk,
+        // -1: kapalı (kayıtta alan yoksa varsayılan saat geçerlidir).
+        'plan': planDk ?? -1,
       });
 
   /// Bozuk/eksik JSON varsayılana düşer. [varsayilanAcik]: kayıt yoksa ya da `acik` yoksa kullanılır.
@@ -128,6 +137,7 @@ class KocMesajAyarlari {
         susBitis: sus is int ? DateTime.fromMillisecondsSinceEpoch(sus) : null,
         kontrol: j['kontrol'] != false,
         evVarisDk: evVarisSecenekleri.contains(j['ev_varis']) ? j['ev_varis'] as int : varsayilanEvVaris,
+        planDk: j['plan'] == -1 ? null : dk(j['plan']) ?? varsayilanPlanDk,
       );
     } on FormatException {
       return taban;

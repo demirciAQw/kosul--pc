@@ -274,6 +274,13 @@ Plan `docs/PLAN_10_5.md`, seslerin kaynağı `docs/SESLER.md`, gerçek Android d
 - Ne işlendiği yazılmamış program dersi yalnız son 7 günde görünür (`cizelgeProgramGunu`): eski günlerin programı bugünkünden farklı olabilir.
 - Koça `cizelgeMetni` gider: son 24 saat, etütlerin içeriği hariç (o "Çalışma saatleri"nde). Eski gün `gunluk_oku` (bas = bit) ile.
 
+## Günlük plan, sıradaki konu, verim (v10.15)
+
+Hepsi telefonda hesaplanır, Claude'a ek istek gitmez.
+- `domain/gunluk_plan.dart`: günlük plan bildirimi (`MesajSablonu.plan`, soru sayılmaz; `KocMesajAyarlari.planDk`, varsayılan 17:30), "ne çalışayım" yerel cevabı, okul/DYK formu sonrası kısa sonuç.
+- `domain/konu_sirasi.dart`: MEB 11 şablonlarının sırasından "sırada muhtemelen"; eşleşme yoksa tahmin etmez. TYT konu eşlemesi YOK (güvenilir konu listesi depoda yok).
+- `domain/verim.dart`: kitap zorluğu ve saat verimi (Günlük çizelge > Verim). Eşik altında hüküm yok.
+
 ## Koçun harcaması (v10.13)
 
 Öğrencinin isteği: yapabildiğini program yapsın; koç kuralları ve raporları sürekli okumasın; önbellek yalnız gereken mesajda kullanılsın.

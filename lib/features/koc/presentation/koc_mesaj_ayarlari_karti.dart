@@ -115,6 +115,26 @@ class KocMesajAyarlariKarti extends ConsumerWidget {
               if (ref.watch(kontrolKaydiProvider).value case final k?)
                 Text('Son kontrol: ${_zamanMetni(k.zaman, simdi)}, ${k.ne}', key: const Key('koc-kontrol-son'), style: theme.textTheme.bodySmall),
             ],
+            ListTile(
+              key: const Key('koc-plan-saati'),
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Günlük plan saati'),
+              subtitle: const Text('Her gün bakman gereken konular bildirim olarak gelir. Telefonda hazırlanır, token harcamaz.'),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(a.planDk == null ? 'Kapalı' : dkMetni(a.planDk!), style: theme.textTheme.titleSmall),
+                if (a.planDk != null)
+                  IconButton(
+                    key: const Key('koc-plan-kapat'),
+                    tooltip: 'Günlük planı kapat',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => _guncelle(ref, a.copyWith(planDk: () => null)),
+                  ),
+              ]),
+              onTap: () async {
+                final dk = await _saatSec(context, a.planDk ?? varsayilanPlanDk);
+                if (dk != null) await _guncelle(ref, a.copyWith(planDk: () => dk));
+              },
+            ),
             const SizedBox(height: 4),
             ListTile(
               key: const Key('koc-mesaj-sessiz-basla'),

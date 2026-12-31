@@ -6,6 +6,9 @@ import '../../takvim/data/takvim_deposu.dart';
 import '../../takvim/domain/calisma_saatleri.dart';
 import '../../yapilacaklar/data/yapilacak_deposu.dart';
 import '../domain/bugunku_sinav.dart';
+import '../domain/gunluk_plan.dart';
+import '../domain/konu_durumu.dart';
+import '../domain/konu_sirasi.dart';
 import '../domain/koc_mesaj_ayarlari.dart';
 import '../domain/koc_mesaj_kurallari.dart';
 import '../domain/koc_gunluk_sorular.dart';
@@ -15,6 +18,7 @@ import 'koc_bildirim_deposu.dart';
 import 'koc_bilgi_deposu.dart';
 import 'koc_gorev_deposu.dart';
 import 'koc_gun_kayitlari.dart';
+import 'koc_gunluk_deposu.dart';
 import 'koc_soru_servisi.dart' show takipAnahtari;
 
 int _i(Object? v) => ((v as num?) ?? 0).toInt();
@@ -59,12 +63,14 @@ SoruOlayi? sablonunOlayi(String sablon) => switch (MesajSablonu.coz(sablon)) {
 /// Bildirim kurallarının girdisini yerel veritabanından okur. Her şey cihazda kalır, Claude'a GİTMEZ.
 /// Gizli (`koc_gizli`) kayıtlar sayılmaz.
 class KocMesajGirdiOkuyucu {
-  KocMesajGirdiOkuyucu(this._db, this._bildirimler)
-      : _takvim = TakvimDeposu(_db),
+  KocMesajGirdiOkuyucu(this._db, this._bildirimler, {Future<List<DersSirasi>> Function()? dersSiralari})
+      : _dersSiralari = dersSiralari,
+        _takvim = TakvimDeposu(_db),
         _planlar = OturumPlaniDeposu(_db),
         _gorevler = KocGorevDeposu(_db);
   final AppDatabase _db;
   final KocBildirimDeposu _bildirimler;
+  final Future<List<DersSirasi>> Function()? _dersSiralari;
   final TakvimDeposu _takvim;
   final OturumPlaniDeposu _planlar;
   final KocGorevDeposu _gorevler;
@@ -88,8 +94,8 @@ class KocMesajGirdiOkuyucu {
     final olaylar = <KocOlay>[];
     // Meşgulken (ya da başka bir sorunun hemen ardından) vakti geçen soru plan yenilenince kaybolmaz:
     // meşguliyet bitince gider. Gitmiş olanı kurallar ikinci kez göndermez.
-    void ekle(DateTime t, KocSoru s) {
-      final sablon = olayinSablonu(s.olay);
+    void ekle(DateTime t, KocSoru s, [MesajSablonu? tur]) {
+      final sablon = tur ?? olayinSablonu(s.olay);
       var z = t;
       if (!t.isAfter(simdi)) {
         final bos = mesgulBitisi(takvim, t)?.add(const Duration(minutes: 5)) ?? t;
@@ -148,6 +154,18 @@ class KocMesajGirdiOkuyucu {
     }
     // Sorulmuş (ekranda görülmüş) olay yeniden bildirilmez; tek istisna yukarıdaki cevapsız hatırlatması.
     final sorulan = {for (final r in await _q("SELECT anahtar FROM koc_takipler WHERE anahtar IS NOT NULL AND durum NOT IN ('acik', 'soruldu')")) r.data['anahtar'] as String};
+    // Günün planı: bir haftası önden kurulur; veri değişince yeniden yazılır.
+    if (ayar.planDk case final dk?) {
+      final gunluk = KocGunlukDeposu(_db);
+      final konuOlayi = await gunluk.konuOlaylari(simdi);
+      final testler = await gunluk.kitapTestleri();
+      final sirada = siradakiler(konuOlayi, await _dersSiralari?.call() ?? const []);
+      for (var i = 0; i < gorevGunu; i++) {
+        final an = DateTime(gun.year, gun.month, gun.day + i, dk ~/ 60, dk % 60);
+        final metin = gunlukPlanMetni(konuDurumlari(konuOlayi, testler, an), an, sirada: sirada);
+        if (metin != null) ekle(an, KocSoru(olay: SoruOlayi.koc, anahtar: 'plan:${gunAnahtariYaz(an)}', metin: metin), MesajSablonu.plan);
+      }
+    }
     return KocMesajGirdisi(
       simdi: simdi,
       ayar: ayar,
