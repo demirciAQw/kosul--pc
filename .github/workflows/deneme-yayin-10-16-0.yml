@@ -1,0 +1,87 @@
+# "Koçum (deneme)" 10.16.0 APK'sını (Actions run 52924474073) herkese açık bir ön sürüm olarak
+# Releases'e koyar. Yeniden DERLEMEZ: taranan dosyanın aynısını (sha256) o çalışmadan alır.
+# Etiket dalın son kaydına konur (uygulama kodu kaynak derlemeyle aynı). Yalnız bu dosya değişince çalışır.
+name: Deneme APK yayini 10.16.0
+
+on:
+  push:
+    branches: [koc-gunluk]
+    paths: ['.github/workflows/deneme-yayin-10-16-0.yml']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      KAYNAK_RUN: '52924474073'
+      KAYNAK_SHA: e33e9a9ac99d153d0a980e29ac3b3972659b6712
+      # Tarama calismasinda (tarama-10-16-0) temiz cikan dosya
+      TARANAN_SHA256: d8d98046c2ce4b0c2beb7ce6d1e3de610ab7ad0024d9a69f086487d08e45c115
+      ETIKET: v10.16.0-deneme-47
+      APK: kocum-deneme-10.16.0.apk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kaynak derlemeyi dogrula
+        run: |
+          SONUC="$(gh api "repos/${{ github.repository }}/actions/runs/$KAYNAK_RUN" --jq '.head_sha + " " + .conclusion')"
+          [ "$SONUC" = "$KAYNAK_SHA success" ] || { echo "::error::Kaynak derleme beklenen degil: $SONUC"; exit 1; }
+
+      - name: Deneme APK'sini indir
+        uses: actions/download-artifact@v4
+        with:
+          name: kocum-deneme-yanyana-apk
+          run-id: ${{ env.KAYNAK_RUN }}
+          github-token: ${{ github.token }}
+          path: apk
+
+      - name: Taranan dosyanin aynisi mi
+        run: |
+          mv apk/app-release.apk "$APK"
+          echo "$TARANAN_SHA256  $APK" | sha256sum -c -
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$AAPT2" dump badging "$APK" > bilgi.txt
+          grep -E "^package:|^application-label:" bilgi.txt
+          grep -q "^package: name='com.kocum.kocum.gece' .*versionName='10.16.0'" bilgi.txt || { echo "::error::deneme paketi degil"; exit 1; }
+          python3 tool/apk_anahtar_tara.py "$APK"
+
+      - name: On surumu olustur
+        run: |
+          cat > metin.md <<'EOFMETIN'
+          Deneme sürümü: "Koçum (deneme)" adıyla ayrı kurulur, asıl Koçum'a ve verisine dokunmaz. 10.15 yayınlanmadı; onun yenilikleri de bu sürümdedir.
+
+          ÖNCE KOÇUN SORUSU
+          1) Koçun cevap bekleyen sorusu varken yazdığın mesaj Claude'a gitmez. Zor durumdaysan koç her zaman cevaplar. Ayarlar > Koç'tan kapatılır.
+          2) Cevap vermezsen 10, 30, 60, 120 ve 240 dakika sonra yeniden bildirir. Ders ve uyku saatlerinde susar.
+          3) Oturum ve etütten sonra kanıt fotoğrafı ister; "Kanıtım yok" da diyebilirsin. Fotoğrafa yapay zekâ bakmaz. Kapatılabilir.
+          4) DYK olan günlerde okul ve DYK, DYK bitince tek formda sorulur.
+
+          ODAK MODU
+          5) Engellenen uygulamada "10 dakika ara" ve "Bugünlük kapat" yoktur; odak saati sürerken ayardan kapatılamaz. Kullanım erişimi ve diğer uygulamaların üzerinde gösterme izinleri gerekir.
+
+          GÜNLÜK PLAN (10.15)
+          6) Her gün günlük plan bildirimi gelir (17.30, değiştirilebilir). Okulda işlenen konudan sonra sırada muhtemelen hangi konunun geleceğini söyler.
+          7) Araçlar > Günlük çizelge > Verim: kitapların zorluğu ve verimli saatlerin. Telefonda hesaplanır, Claude'a istek gitmez.
+
+          1088 test geçti. Gerçek telefonda henüz denenmedi.
+          Kurulum: önceki "Koçum (deneme)" üstüne kurulmaz. Önce yedek al, eskisini kaldır, sonra kur ve yedeği geri yükle. Dosyada API anahtarı yoktur; anahtar uygulamada girilir.
+          EOFMETIN
+          gh release create "$ETIKET" "$APK" \
+            --repo "${{ github.repository }}" \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Koçum (deneme) 10.16.0" \
+            --notes-file metin.md
+
+      - name: Baglanti girissiz aciliyor mu
+        env:
+          GH_TOKEN: ''
+        run: |
+          curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o inen.apk "https://github.com/${{ github.repository }}/releases/download/$ETIKET/$APK"
+          echo "$TARANAN_SHA256  inen.apk" | sha256sum -c -
+          stat -c '%s bayt' inen.apk
