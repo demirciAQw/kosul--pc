@@ -49,6 +49,16 @@ const agirSurer = Duration(hours: 12);
 /// Bundan uzun mesajda birden çok istek ya da ayrıntı vardır.
 const kolayEnUzun = 280;
 
+/// Üzgün ya da zor durumdaki öğrenci: şimdiki ya da son mesajlarından biri.
+bool zorDurumda(String mesaj, [Iterable<String> oncekiler = const []]) =>
+    _agir.hasMatch(sadeHarf(mesaj)) || oncekiler.any((o) => _agir.hasMatch(sadeHarf(o)));
+
+/// Okulda, DYK'da ya da etütte ne yaptığını anlatıyor (soru sormuyor).
+bool yaptiginiAnlatiyor(String mesaj) {
+  final m = sadeHarf(mesaj);
+  return !mesaj.contains('?') && _gunAnlatimi.hasMatch(m) && _gecmis.hasMatch(m) && !_gunSoran.hasMatch(m);
+}
+
 /// true: küçük model. [ekler]: mesajla gelen dosyalar. [oncekiler]: öğrencinin [agirSurer] içindeki son mesajları.
 /// [soruda]: az önce soru çözülüyordu. [sonKoc]: koçun son sözü.
 bool kucukModelMi(KocDuzeni duzen, String mesaj, {List<String> ekler = const [], Iterable<String> oncekiler = const [], bool soruda = false, String sonKoc = ''}) {

@@ -38,8 +38,9 @@ int _sn(DateTime t) => t.millisecondsSinceEpoch ~/ 1000;
 /// Claude'a istek gitmez; istek yalnız öğrenci sohbete yazınca gider. Formla cevaplanan soru
 /// ([SoruOlayi.form]) sohbete düşmez.
 class KocSoruServisi {
-  KocSoruServisi(this._db, {required KocSohbetDeposu sohbet, required Future<KocMesajAyarlari> Function() ayarOku, DateTime Function()? clock, IdGenerator ids = const UuidV7Generator()})
+  KocSoruServisi(this._db, {required KocSohbetDeposu sohbet, required Future<KocMesajAyarlari> Function() ayarOku, DateTime Function()? clock, IdGenerator ids = const UuidV7Generator(), Future<bool> Function()? kanitIste})
       : _sohbet = sohbet,
+        _kanitIste = kanitIste,
         _ayarOku = ayarOku,
         _clock = clock ?? DateTime.now,
         _ids = ids,
@@ -51,6 +52,9 @@ class KocSoruServisi {
   final AppDatabase _db;
   final KocSohbetDeposu _sohbet;
   final Future<KocMesajAyarlari> Function() _ayarOku;
+
+  /// Ayarlarda kanıt isteniyor mu; verilmezse istenmez.
+  final Future<bool> Function()? _kanitIste;
   final DateTime Function() _clock;
   final IdGenerator _ids;
   final TakvimDeposu _takvim;
@@ -66,13 +70,30 @@ class KocSoruServisi {
   static KocSoru _soru(KocTakipRow r) =>
       KocSoru(id: r.id, olay: SoruOlayi.coz(r.olay), anahtar: r.anahtar ?? takipAnahtari(r.id, r.sayac), metin: r.soru, zaman: _t(r.sorulacak));
 
-  /// Cevap bekleyen son soru (Bugün'deki kart); yoksa null.
-  Stream<KocSoru?> izle() => (_db.select(_db.kocTakipler)
-        ..where((t) => t.durum.equals('soruldu'))
-        ..orderBy([(t) => OrderingTerm.desc(t.sorulacak), (t) => OrderingTerm.desc(t.id)])
-        ..limit(1))
-      .watch()
-      .map((l) => l.isEmpty || _clock().difference(_t(l.first.sorulacak)) > kartOmru ? null : _soru(l.first));
+  SimpleSelectStatement<$KocTakiplerTable, KocTakipRow> get _bekleyenler => _db.select(_db.kocTakipler)
+    ..where((t) => t.durum.equals('soruldu'))
+    ..orderBy([(t) => OrderingTerm.desc(t.sorulacak), (t) => OrderingTerm.desc(t.id)]);
+
+  /// Taze sorular içinde önce kilitleyen, yoksa sonuncusu.
+  KocSoru? _onde(List<KocTakipRow> l) {
+    final taze = [for (final r in l) if (_clock().difference(_t(r.sorulacak)) <= kartOmru) _soru(r)];
+    return taze.where((s) => s.olay.kilitler).firstOrNull ?? taze.firstOrNull;
+  }
+
+  /// Cevap bekleyen soru (Bugün'deki kart); yoksa null.
+  Stream<KocSoru?> izle() => _bekleyenler.watch().map(_onde);
+
+  /// Koçun başka mesajı yanıtlamasını bekleten soru; yoksa null.
+  Future<KocSoru?> kilitleyen() async {
+    final s = _onde(await _bekleyenler.get());
+    return (s?.olay.kilitler ?? false) ? s : null;
+  }
+
+  /// Çalışma kanıtı olarak saklanan fotoğraflar (yedeğe girer).
+  Future<List<String>> kanitYollari() async => [
+        for (final r in await _q("SELECT sonuc FROM koc_takipler WHERE olay = 'kanit' AND sonuc LIKE 'foto:%'"))
+          (r.data['sonuc'] as String).substring(5),
+      ];
 
   static const _acilanAnahtari = 'koc.acilan_soru';
 
@@ -200,7 +221,7 @@ class KocSoruServisi {
         if (plan != null && plan.durum != PlanDurumu.planli) await cevapla(r.id);
         continue;
       }
-      if (!olay.form || !a.contains(g)) continue;
+      if (!olay.form || olay == SoruOlayi.kanit || !a.contains(g)) continue;
       if (!acik.contains(a.endsWith(':2') ? a.substring(0, a.length - 2) : a)) await cevapla(r.id);
     }
   }
@@ -319,9 +340,16 @@ class KocSoruServisi {
     // Yalnız etütten çıkınca: art arda etütlerin arasında sorulmaz, sonuncunun sorusu hepsini kapsar.
     final biten = etutCikislari(saatler).reversed.where((c) => !c.bit.isAfter(simdi) && simdi.difference(c.bit) < const Duration(hours: 6)).firstOrNull;
     final etut = gorevler.where((g) => g.id == gorevEtut).firstOrNull;
+    final son = oturumlar.isNotEmpty && oturumlar.first.bit.difference(oturumlar.first.bas).inMinutes >= 5 ? oturumlar.first : null;
+    final kanitli = await _kanitIste?.call() ?? false;
+    final oturumKaniti = son == null ? null : 'kanit:oturum:${son.id}';
+    // Kanıt beklerken oturumun sohbet sorusu öne geçmez.
+    final kanitBekliyor = kanitli && son != null && (await _q("SELECT 1 FROM koc_takipler WHERE anahtar = ? AND durum = 'cevaplandi'", [Variable.withString(oturumKaniti!)])).isEmpty;
     return [
       // Yalnız sonuncusu: eski oturumlar için geriye dönük soru yağmaz.
-      if (oturumlar.isNotEmpty && oturumlar.first.bit.difference(oturumlar.first.bas).inMinutes >= 5) oturumSorusu(oturumlar.first),
+      if (kanitBekliyor) kanitSorusu(oturumKaniti!, son.baslik) else if (son != null) oturumSorusu(son),
+      if (kanitli && biten != null && (etut?.gunde(biten.bas) ?? false) && (biten.durum == PlanDurumu.tamam || biten.durum == PlanDurumu.yarim) && !calisilan.any((o) => o.$1.isBefore(biten.bit) && biten.bas.isBefore(o.$2)))
+        kanitSorusu('kanit:${calismaSorusu(biten).anahtar}', biten.baslik),
       // O saatte oturum varsa oturumun sorusu yeter.
       if (biten != null && (etut?.gunde(biten.bas) ?? false) && biten.durum == PlanDurumu.planli && !calisilan.any((o) => o.$1.isBefore(biten.bit) && biten.bas.isBefore(o.$2))) calismaSorusu(biten, okulda: await _bugunIslenen(gun)),
       // Ne çalıştığı yazıldı (formla ya da koça anlatarak): sırada yanlışlar var.
@@ -375,7 +403,8 @@ class KocSoruServisi {
         final var1 = await (_db.select(_db.kocTakipler)..where((t) => s.id.isNotEmpty ? t.id.equals(s.id) : t.anahtar.equals(s.anahtar))).get();
         final merak = s.olay == SoruOlayi.merak || s.olay == SoruOlayi.deneme;
         if (var1.any((r) => r.durum != 'acik' && (!merak || simdi.difference(_t(r.sorulacak)).inDays < merakTekrari(s.anahtar)))) return null;
-        await (_db.update(_db.kocTakipler)..where((t) => t.durum.equals('soruldu')))
+        // Kilitleyen sorular araya giren soruyla kapanmaz.
+        await (_db.update(_db.kocTakipler)..where((t) => t.durum.equals('soruldu') & t.olay.isNotIn([for (final o in SoruOlayi.values) if (o.kilitler) o.anahtar])))
             .write(KocTakiplerCompanion(durum: const Value('gecti'), sonuc: const Value('cevapsız kaldı'), kapandiAt: Value(_sn(simdi))));
         final acik = var1.where((r) => r.durum == 'acik').firstOrNull;
         final id = acik?.id ?? _ids.next();
@@ -398,15 +427,15 @@ class KocSoruServisi {
 
   /// Öğrenci sohbete yazdı: sohbette bekleyen soru cevaplanmış sayılır (cevabı koç okur). Form kartı
   /// durur: koç cevabı kaydederse [guncelle] kapatır.
-  Future<void> cevaplandi() async {
+  Future<void> cevaplandi({bool kilit = false}) async {
     final simdi = _clock();
-    await (_db.update(_db.kocTakipler)..where((t) => t.durum.equals('soruldu') & t.olay.isNotIn([for (final o in SoruOlayi.values) if (o.form) o.anahtar])))
+    await (_db.update(_db.kocTakipler)..where((t) => t.durum.equals('soruldu') & t.olay.isNotIn([for (final o in SoruOlayi.values) if (o.form || (kilit && o.kilitler)) o.anahtar])))
         .write(KocTakiplerCompanion(durum: const Value('cevaplandi'), kapandiAt: Value(_sn(simdi))));
   }
 
-  /// Form dolduruldu.
-  Future<void> cevapla(String id) => (_db.update(_db.kocTakipler)..where((t) => t.id.equals(id)))
-      .write(KocTakiplerCompanion(durum: const Value('cevaplandi'), kapandiAt: Value(_sn(_clock()))));
+  /// Form dolduruldu. [sonuc]: kanıtta `foto:<yol>` ya da `yok`.
+  Future<void> cevapla(String id, {String? sonuc}) => (_db.update(_db.kocTakipler)..where((t) => t.id.equals(id)))
+      .write(KocTakiplerCompanion(durum: const Value('cevaplandi'), sonuc: sonuc == null ? const Value.absent() : Value(sonuc), kapandiAt: Value(_sn(_clock()))));
 
   /// Form sorusu sohbette anlatılacak: metni sohbete düşer, kart kapanır.
   Future<void> sohbeteTasi(KocSoru s) async {

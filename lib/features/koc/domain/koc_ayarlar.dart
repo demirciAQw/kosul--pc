@@ -40,6 +40,8 @@ class KocAyarlari {
     this.webSinir = webGunlukSinir,
     this.hazir = false,
     this.yerel = true,
+    this.kilit = true,
+    this.kanit = true,
     this.duzen = KocDuzeni.dengeli,
   });
 
@@ -66,6 +68,12 @@ class KocAyarlari {
   /// Basit işleri telefon yapar: alarm, ders ve ödev listesi, düz hatırlatmalar Claude'a gitmez. Varsayılan açık.
   final bool yerel;
 
+  /// Cevap bekleyen soru varken koç başka mesajı yanıtlamaz (koc_kilit.dart).
+  final bool kilit;
+
+  /// Çalışmadan sonra fotoğraf istenir.
+  final bool kanit;
+
   /// Kolay mesajları küçük model yazar (koc_yol.dart). [model] güçlü modeldir.
   final KocDuzeni duzen;
 
@@ -75,7 +83,7 @@ class KocAyarlari {
   /// Claude'a giden düşünme düzeyi.
   String get effort => hizli ? 'low' : 'medium';
 
-  KocAyarlari copyWith({KocModelSecimi? model, int? gunlukSent, IkinciGorusKaynagi? ikinciGorus, String? ollamaAdres, String? ollamaModel, bool? hizli, bool? web, int? webSinir, bool? hazir, bool? yerel, KocDuzeni? duzen}) =>
+  KocAyarlari copyWith({KocModelSecimi? model, int? gunlukSent, IkinciGorusKaynagi? ikinciGorus, String? ollamaAdres, String? ollamaModel, bool? hizli, bool? web, int? webSinir, bool? hazir, bool? yerel, bool? kilit, bool? kanit, KocDuzeni? duzen}) =>
       KocAyarlari(
         model: model ?? this.model,
         gunlukSent: gunlukSent ?? this.gunlukSent,
@@ -87,6 +95,8 @@ class KocAyarlari {
         webSinir: webSinir ?? this.webSinir,
         hazir: hazir ?? this.hazir,
         yerel: yerel ?? this.yerel,
+        kilit: kilit ?? this.kilit,
+        kanit: kanit ?? this.kanit,
         duzen: duzen ?? this.duzen,
       );
 
@@ -101,6 +111,8 @@ class KocAyarlari {
         'web_sinir': webSinir,
         'hazir': hazir,
         'yerel': yerel,
+        'kilit': kilit,
+        'kanit': kanit,
         'duzen': duzen.anahtar,
       });
 
@@ -123,6 +135,8 @@ class KocAyarlari {
         webSinir: webSinir is int && webSinir > 0 ? webSinir : webGunlukSinir,
         hazir: j['hazir'] == true,
         yerel: j['yerel'] != false,
+        kilit: j['kilit'] != false,
+        kanit: j['kanit'] != false,
         duzen: KocDuzeni.coz(j['duzen']),
       );
     } on FormatException {

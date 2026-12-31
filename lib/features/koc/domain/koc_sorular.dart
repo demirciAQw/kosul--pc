@@ -32,17 +32,23 @@ enum SoruOlayi {
   tablo('tablo'),
 
   /// Etütten sonra: yanlış ya da takıldığı soru çıktı mı.
-  yanlis('yanlis');
+  yanlis('yanlis'),
+
+  /// Çalışmadan sonra: yapılanın fotoğrafı.
+  kanit('kanit');
 
   const SoruOlayi(this.anahtar);
   final String anahtar;
 
   /// Cevabı küçük bir formla telefonda kaydedilir: Claude'a istek gitmez, sohbete mesaj düşmez.
-  bool get form => const {uyku, okul, kurs, calisma, bosZaman, tablo}.contains(this);
+  bool get form => const {uyku, okul, kurs, calisma, bosZaman, tablo, kanit}.contains(this);
 
   /// Okuldan, DYK'dan ya da etütten çıkınca sorulan ve ardından gelen soru: uygulama açıkken penceresi
   /// kendiliğinden açılır.
-  bool get cikis => const {okul, kurs, calisma, yanlis}.contains(this);
+  bool get cikis => const {okul, kurs, calisma, yanlis, kanit}.contains(this);
+
+  /// Cevaplanmadan koç başka mesaj yanıtlamaz (koc_kilit.dart).
+  bool get kilitler => form || this == yanlis;
 
   static SoruOlayi coz(String? a) {
     for (final o in values) {
@@ -126,6 +132,13 @@ KocSoru calismaSorusu(CalismaSaati c, {List<String> okulda = const []}) {
         : _sec(a, ['${c.baslik} bitti. "${c.ne}" tamam mı, ne kadarı kaldı?', '"${c.ne}" nasıl gitti? Takıldığın soru varsa fotoğrafını at.']),
   );
 }
+
+/// Biten çalışmanın kanıtı. [anahtar]: `kanit:oturum:<id>` ya da `kanit:calisma:…`.
+KocSoru kanitSorusu(String anahtar, String baslik) => KocSoru(
+      olay: SoruOlayi.kanit,
+      anahtar: anahtar,
+      metin: '$baslik bitti. Kanıtını göster: çözdüğün sayfanın fotoğrafını çek.',
+    );
 
 /// Etütte ne yaptığı yazıldıktan sonra. [calismaAnahtari]: o çalışma saatinin sorusunun anahtarı.
 KocSoru yanlisSorusu(String calismaAnahtari) => KocSoru(

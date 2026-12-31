@@ -105,6 +105,22 @@ class KocAyarlarKarti extends ConsumerWidget {
             value: a.yerel,
             onChanged: (v) => yaz(a.copyWith(yerel: v)),
           ),
+          SwitchListTile(
+            key: const Key('koc-kilit'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Önce koçun sorusu'),
+            subtitle: const Text('Okul, DYK, etüt, uyku gibi bir soru cevap beklerken koç başka mesajını yanıtlamaz. Zor durumdaysan her zaman yanıtlar.'),
+            value: a.kilit,
+            onChanged: (v) => yaz(a.copyWith(kilit: v)),
+          ),
+          SwitchListTile(
+            key: const Key('koc-kanit'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Çalışmadan sonra kanıt iste'),
+            subtitle: const Text('Oturum ya da etüt bitince çözdüğün sayfanın fotoğrafını ister. Fotoğraf telefonda kalır, Claude\'a gitmez.'),
+            value: a.kanit,
+            onChanged: (v) => yaz(a.copyWith(kanit: v)),
+          ),
           if (a.duzen == KocDuzeni.guclu) SwitchListTile(
             key: const Key('koc-hazir'),
             contentPadding: EdgeInsets.zero,

@@ -271,6 +271,10 @@ class KocCizelgeDeposu {
       ],
       calismalar: _calismalar(takvim, [for (final p in await OturumPlaniDeposu(_db).hepsi(bas: g)) if (p.gun == g) p], bas),
       oturumlar: await _oturumlar(bas, son),
+      kanitlar: {
+        for (final r in await _db.customSelect("SELECT anahtar, sonuc FROM koc_takipler WHERE olay = 'kanit' AND sonuc IS NOT NULL AND anahtar IS NOT NULL").get())
+          r.read<String>('anahtar'): r.read<String>('sonuc'),
+      },
       bloklar: await cizelge(bas, son),
       notlar: [for (final n in await KocGunlukDeposu(_db, clock: _clock).son(bas: g, kocIcin: kocIcin)) if (n.gun == g) n],
       bosZaman: [

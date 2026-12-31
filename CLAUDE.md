@@ -510,3 +510,13 @@ basış: sil/öne/arkaya), yüzen yuvarlak bölge düğmesi (`RegionPickButton`;
 soru katmanı küçük düğmesi (uzun bas = taşı/sil). Soru katmanı "ayrı pencere" çizgileri
 `noteId='katman-pencere:<id>'` taşır; ana okuyucu bunları görmez (`InkStrokeRepository` `tag` süzgeci).
 Kullanıcıya görünen metinde "filigran" geçmez, hep "katman".
+
+## Önce soru, kanıt, sıkı odak (v10.16)
+
+Öğrencinin isteği. Hepsi telefonda, Claude'a ek istek yok.
+- **Soru kilidi** (`koc_kilit.dart`, ayar `KocAyarlari.kilit`, açık): form, yanlış ve kanıt sorusu beklerken mesaj Claude'a gitmez, soru yinelenir; "Şimdi değil" çıkmaz.
+  Zor durumdaki öğrenci HER ZAMAN geçer. Kilitleyen soru araya giren soruyla kapanmaz.
+- **Israr:** cevapsız kilitleyen soru `israrDakikalari`nda bildirilir (sessiz saat ve meşguliyet yine geçerli).
+- **Kanıt** (`SoruOlayi.kanit`): oturum ve etütten sonra kamera fotoğrafı ya da "Kanıtım yok"; `koc_takipler.sonuc` `foto:<yol>`, yedeğe girer. Yapay zekâ bakmaz.
+- **DYK günü:** okul sorusu DYK bitince, tek formda.
+- **Odak modu:** kapatılan uygulama için "10 dakika ara"/"Bugünlük kapat" YOK (yalnız nöbet uyarısında); odak saati sürerken ayardan kapatılamaz. Yukarıdaki "her uyarıda KALMALI" kuralı odak için geçersizdir.

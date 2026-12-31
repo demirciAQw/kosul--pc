@@ -179,6 +179,11 @@ List<_Ara> _cikar(List<_Ara> l, Iterable<_Ara> yasak) {
   return out;
 }
 
+/// Şu an bir odak penceresinin içinde miyiz.
+bool odakSuruyor({required NobetAyari ayar, required KocMesajAyarlari mesaj, required List<TakvimKalemi> takvim, required DateTime simdi}) =>
+    nobetPencereleri(ayar: ayar, mesaj: mesaj, takvim: takvim, planlar: const [], yapilacaklar: const [], simdi: simdi, gunSayisi: 1)
+        .any((p) => p.engel && !simdi.isBefore(p.bas) && simdi.isBefore(p.bit));
+
 /// Bugünden başlayarak [gunSayisi] günün nöbet pencereleri, zaman sırasıyla ve çakışmadan. Uygulama
 /// açılmasa da sonraki günler kurulu kalsın diye birkaç gün önden hesaplanır.
 List<NobetPenceresi> nobetPencereleri({

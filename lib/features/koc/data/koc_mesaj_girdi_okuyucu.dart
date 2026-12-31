@@ -34,6 +34,10 @@ const cevapsizGecikmesi = Duration(minutes: 10);
 const cikisOmru = Duration(hours: 3);
 const tutulanOmru = Duration(hours: 1);
 
+/// Cevapsız kalan kilitleyici soru bu dakikalarda yinelenir.
+const israrDakikalari = [10, 30, 60, 120, 240];
+String israrMetni(String soru) => 'Cevabını bekliyorum. $soru';
+
 MesajSablonu olayinSablonu(SoruOlayi o) => switch (o) {
       SoruOlayi.oturum => MesajSablonu.oturumSonrasi,
       SoruOlayi.calisma => MesajSablonu.calismaSonrasi,
@@ -128,6 +132,12 @@ class KocMesajGirdiOkuyucu {
         if (s.bildirim case final t? when sorulan == null) ekle(t, s.kur(s.taban));
         // Okul ve DYK: cevap gelmediyse akşam bir kez daha.
         if (s.ikinci case final t? when sorulan != 'cevaplandi' && !bugunSorulan.containsKey(tekrar)) ekle(t, s.kur(tekrar));
+        // Uygulama hiç açılmadıysa da okul ve DYK sorusu yinelenir (açıldıysa aşağıdaki bekleyen soru yineler).
+        if (s.ikinci != null && sorulan == null) {
+          for (final dk in israrDakikalari.take(3)) {
+            ekle(s.bildirim!.add(Duration(minutes: dk)), KocSoru(olay: s.kur(s.taban).olay, anahtar: 'israr:${s.taban}:$dk', metin: israrMetni(s.kur(s.taban).metin)), MesajSablonu.israr);
+          }
+        }
       }
     }
     // Dünden başlar: gece yarısını geçen çalışmanın bildirimi 00:00'dan sonra da kurulu kalır.
@@ -141,13 +151,20 @@ class KocMesajGirdiOkuyucu {
     }
     for (final r in await _q(
       "SELECT id, soru, sorulacak, durum, olay, anahtar, sayac FROM koc_takipler WHERE (durum = 'acik' AND sorulacak > ?) OR (durum = 'soruldu' AND sorulacak > ?) ORDER BY sorulacak LIMIT 20",
-      [Variable.withInt(_sn(gun)), Variable.withInt(_sn(simdi.subtract(cevapsizGecikmesi)))],
+      [Variable.withInt(_sn(gun)), Variable.withInt(_sn(simdi.subtract(Duration(minutes: israrDakikalari.last))))],
     )) {
       final olay = SoruOlayi.coz(r.data['olay'] as String?);
       final bekliyor = r.data['durum'] == 'soruldu';
-      // Merak ekranda sorulur, peşinden bildirim gitmez; etüt formunun ardındaki yanlış sorusunun da.
-      if (bekliyor && (olay == SoruOlayi.merak || olay == SoruOlayi.ekran || olay == SoruOlayi.yanlis)) continue;
+      // Merak ekranda sorulur, peşinden bildirim gitmez.
+      if (bekliyor && (olay == SoruOlayi.merak || olay == SoruOlayi.ekran)) continue;
       final t = _t(r.data['sorulacak']);
+      if (bekliyor && olay.kilitler) {
+        for (final dk in israrDakikalari) {
+          ekle(t.add(Duration(minutes: dk)), KocSoru(olay: olay, anahtar: 'israr:${r.data['id']}:$dk', metin: israrMetni(r.data['soru'] as String)), MesajSablonu.israr);
+        }
+        continue;
+      }
+      if (bekliyor && t.isBefore(simdi.subtract(cevapsizGecikmesi))) continue;
       ekle(bekliyor ? t.add(cevapsizGecikmesi) : t,
           KocSoru(olay: olay, anahtar: r.data['anahtar'] as String? ?? takipAnahtari(r.data['id'] as String, _i(r.data['sayac'])), metin: r.data['soru'] as String));
     }

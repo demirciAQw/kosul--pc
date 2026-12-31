@@ -57,11 +57,8 @@ const ikinciBildirim = Duration(hours: 3);
 
 DateTime _an(DateTime gun, int dk) => DateTime(gun.year, gun.month, gun.day, dk ~/ 60, dk % 60);
 
-/// DYK okulun hemen ardındaysa ya da okulun içindeyse okulla tek formda sorulur.
-bool kursOkullaBirlikte(Iterable<TakvimKalemi> takvim, DateTime gun) {
-  final o = okulBitisi(takvim, gun), k = kursBitisi(takvim, gun);
-  return o != null && k != null && !k.isAfter(o);
-}
+/// Okul olan günde DYK da varsa ikisi tek formda, DYK bitince sorulur.
+bool kursOkullaBirlikte(Iterable<TakvimKalemi> takvim, DateTime gun) => okulBitisi(takvim, gun) != null && kursBitisi(takvim, gun) != null;
 
 /// O sabah uyanma saati: takvimdeki gece uykusunun bitişi; yoksa null.
 int? uyanmaDk(Iterable<TakvimKalemi> takvim, DateTime gun) {
@@ -100,7 +97,8 @@ List<GunlukSoru> gunlukSorular({
   }
 
   if (acik.containsKey(gorevOkul) && okulSonu != null && !kayit.okul) {
-    cikis(gorevOkul, 'okul:$g', okulSonu, (a) => okulSorusu(a, {for (final d in dersler) if (!d.kurs || birlikte) d.ders}.toList(), sinavlar: sinavlar), bilinen: okulCikisi(takvim, gun) != null);
+    final son = birlikte && acik.containsKey(gorevKurs) && kursSonu!.isAfter(okulSonu) ? kursSonu : okulSonu;
+    cikis(gorevOkul, 'okul:$g', son, (a) => okulSorusu(a, {for (final d in dersler) if (!d.kurs || birlikte) d.ders}.toList(), sinavlar: sinavlar), bilinen: okulCikisi(takvim, gun) != null);
   }
   if (acik.containsKey(gorevKurs) && kursSonu != null && !kayit.kurs && !(birlikte && acik.containsKey(gorevOkul))) {
     cikis(gorevKurs, 'kurs:$g', kursSonu, (a) => kursSorusu(a, [for (final d in dersler) if (d.kurs) d.ders]));

@@ -51,6 +51,29 @@ class _KocSoruyorState extends ConsumerState<KocSoruyor> {
     if (router != null) sonra!(router);
   }
 
+  Future<void> _kanitCek() async {
+    final servis = ref.read(kocSoruServisiProvider);
+    final id = widget.soru.id;
+    final kapat = widget.kapat;
+    final mesajci = ScaffoldMessenger.maybeOf(context);
+    try {
+      final yol = await ref.read(kanitCekProvider)();
+      if (yol == null) return;
+      await servis.cevapla(id, sonuc: 'foto:$yol');
+      kapat?.call();
+      await servis.guncelle();
+    } catch (_) {
+      mesajci?.showSnackBar(const SnackBar(content: Text('Fotoğraf kaydedilemedi, bir daha dene.')));
+    }
+  }
+
+  Future<void> _kanitYaz(String sonuc) async {
+    final servis = ref.read(kocSoruServisiProvider);
+    await servis.cevapla(widget.soru.id, sonuc: sonuc);
+    widget.kapat?.call();
+    await servis.guncelle();
+  }
+
   Future<void> _gec() async {
     await ref.read(kocSoruServisiProvider).gec(widget.soru.id);
     widget.kapat?.call();
@@ -65,7 +88,8 @@ class _KocSoruyorState extends ConsumerState<KocSoruyor> {
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Row(children: [
         Expanded(child: Text('Koç soruyor', style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary))),
-        TextButton(key: const Key('koc-soru-gec'), onPressed: _gec, child: const Text('Şimdi değil')),
+        if (!(widget.soru.olay.kilitler && (ref.watch(kocAyarlarProvider).value?.kilit ?? true)))
+          TextButton(key: const Key('koc-soru-gec'), onPressed: _gec, child: const Text('Şimdi değil')),
       ]),
       Text(widget.soru.metin, key: const Key('koc-soru-metni'), style: theme.textTheme.bodyLarge),
       if (hizli.isNotEmpty)
@@ -91,6 +115,11 @@ class _KocSoruyorState extends ConsumerState<KocSoruyor> {
             child: const Text('Koça sor'),
           ),
           TextButton(key: const Key('yanlis-yok'), onPressed: () => _yanlis(null), child: const Text('Çıkmadı')),
+        ])
+      else if (widget.soru.olay == SoruOlayi.kanit)
+        Wrap(spacing: 8, runSpacing: 4, children: [
+          FilledButton.icon(key: const Key('kanit-foto'), onPressed: _kanitCek, icon: const Icon(Icons.photo_camera_outlined), label: const Text('Fotoğraf çek')),
+          TextButton(key: const Key('kanit-yok'), onPressed: () => _kanitYaz('yok'), child: const Text('Kanıtım yok')),
         ])
       else if (form)
         Align(
@@ -152,7 +181,7 @@ class KocSoruSeridi extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(kocBekleyenSoruProvider).value;
-    if (s == null || !(s.olay.form || s.olay == SoruOlayi.yanlis)) return const SizedBox.shrink();
+    if (s == null || !s.olay.kilitler) return const SizedBox.shrink();
     return Card(
       key: const Key('koc-soru-seridi'),
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),

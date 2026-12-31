@@ -497,7 +497,8 @@ class KocumNobetServisi : Service() {
             .setContentText(p?.optString("metin") ?: "")
             .setContentIntent(ac())
             .setOngoing(true)
-        dugmeler(b)
+        // Odak saatinde ara verme düğmesi yoktur.
+        if (p == null || p.optBoolean("uyar", true)) dugmeler(b)
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(KocumNobet.NO_SERVIS, b.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -579,7 +580,6 @@ class KocumNobetServisi : Service() {
             .setContentText(p.optString("baslik") + ": " + p.optString("metin"))
             .setContentIntent(ac())
             .setAutoCancel(true)
-        dugmeler(b)
         kanallar().notify(KocumNobet.NO_ODAK, b.build())
         return true
     }
@@ -613,7 +613,8 @@ class KocumNobetServisi : Service() {
             return false
         }
         val arada = simdi < KocumNobet.araBitis(this)
-        if (!arada && p.optBoolean("engel") && engelli.isNotEmpty() && cikar(p)) {
+        // Ara vermek uyarıyı susturur, engelli uygulamayı açmaz.
+        if (p.optBoolean("engel") && engelli.isNotEmpty() && cikar(p)) {
             sus()
             return true
         }
@@ -787,8 +788,8 @@ class KocumNobetEkrani : Activity() {
             packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it) }
             finish()
         }, en)
-        l.addView(dugme("10 dakika ara") { sendBroadcast(Intent(this, KocumNobetAlici::class.java).setAction(KocumNobet.ARA)) }, en)
-        l.addView(dugme("Bugünlük kapat") { sendBroadcast(Intent(this, KocumNobetAlici::class.java).setAction(KocumNobet.BUGUN)) }, en)
+        if (engel == null) l.addView(dugme("10 dakika ara") { sendBroadcast(Intent(this, KocumNobetAlici::class.java).setAction(KocumNobet.ARA)) }, en)
+        if (engel == null) l.addView(dugme("Bugünlük kapat") { sendBroadcast(Intent(this, KocumNobetAlici::class.java).setAction(KocumNobet.BUGUN)) }, en)
         setContentView(l)
     }
 

@@ -104,6 +104,7 @@ List<CizelgeSatiri> gunCizelgesi({
   List<CizelgeKaydi> bloklar = const [],
   List<GunlukNotu> notlar = const [],
   List<BosZamanSatiri> bosZaman = const [],
+  Map<String, String> kanitlar = const {},
 }) {
   final bas0 = DateTime(gun.year, gun.month, gun.day), son0 = DateTime(gun.year, gun.month, gun.day + 1);
   DateTime an(int dk) => DateTime(gun.year, gun.month, gun.day, dk ~/ 60, dk % 60);
@@ -201,6 +202,7 @@ List<CizelgeSatiri> gunCizelgesi({
       girdiler: [
         for (final (i, b) in o.bolumler.indexed) CizelgeGirdisi(b, kaynak: i == o.bolumler.length - 1 ? 'uygulama ölçtü' : ''),
         if (o.bolumler.isEmpty) const CizelgeGirdisi('', kaynak: 'uygulama ölçtü'),
+        if (kanitlar['kanit:oturum:${o.id}'] case final k?) CizelgeGirdisi(k.startsWith('foto:') ? 'Kanıt fotoğrafı var' : 'Kanıt yok'),
       ],
       oturumId: o.id,
     ));

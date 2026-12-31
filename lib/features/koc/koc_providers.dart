@@ -10,6 +10,7 @@ import '../../core/app_version.dart';
 import '../../core/di/core_providers.dart';
 import '../../core/utils/is_sirasi.dart';
 import '../../core/media/media_storage.dart';
+import '../../core/media/photo_capture_service.dart';
 import '../claude_api/claude_providers.dart';
 import '../claude_api/domain/claude_error.dart';
 import '../claude_api/domain/claude_request.dart' show aracGirdiHatasi, claudeHaikuModel;
@@ -100,6 +101,7 @@ import 'domain/koc_gorev.dart';
 import 'domain/koc_tablo.dart';
 import 'domain/koc_hakkimda_oneri.dart';
 import 'domain/koc_istek.dart';
+import 'domain/koc_kilit.dart';
 import 'domain/koc_kullanim.dart';
 import 'domain/koc_mesaj_ayarlari.dart';
 import 'domain/koc_mesaj_kurallari.dart';
@@ -397,7 +399,21 @@ final kocSoruServisiProvider = Provider<KocSoruServisi>((ref) => KocSoruServisi(
       ayarOku: () => ref.read(kocAyarDeposuProvider).mesajOku(varsayilanAcik: ref.read(kocMesajVarsayilanAcikProvider)),
       clock: ref.watch(clockProvider),
       ids: ref.watch(idGeneratorProvider),
+      kanitIste: () async => (await ref.read(kocAyarDeposuProvider).oku()).kanit,
     ));
+
+/// Kanıt fotoğrafı: yalnız kamera (galeriden eski bir resim seçilemez). Dönen: medya yolu; vazgeçilirse null.
+final kanitCekProvider = Provider<Future<String?> Function()>((ref) => () async {
+      final kamera = ref.read(photoCaptureProvider)..fast = true;
+      final gecici = await kamera.pickToTemp(PhotoSource.camera);
+      if (gecici == null) return null;
+      final medya = ref.read(mediaStorageProvider);
+      try {
+        return await medya.importFile(gecici, bucket: 'notes');
+      } finally {
+        await medya.discardTemp(gecici);
+      }
+    });
 
 /// Cevap bekleyen soru (Bugün'deki kart); yoksa null.
 /// Bugün verilen, kapatılmamış rapor (kart); içeriği güncel kayıtlardan çizilir.
@@ -899,6 +915,24 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     );
   }
 
+  /// Cevap bekleyen koç sorusu varsa mesaj Claude'a gitmez, soru yinelenir.
+  Future<bool> _kilitli(String k, KocMesaj mesaj) async {
+    if (!(await ref.read(kocAyarDeposuProvider).oku()).kilit) return false;
+    final servis = ref.read(kocSoruServisiProvider);
+    final soru = await servis.kilitleyen();
+    if (soru == null) return false;
+    final simdi = ref.read(clockProvider)();
+    final sohbet = ref.read(kocSohbetDeposuProvider);
+    final oncekiler = [for (final m in await sohbet.hepsi(kanal: null)) if (m.rol == 'ogrenci' && m.id != mesaj.id && simdi.difference(m.zaman) < agirSurer) m.metin];
+    if (kilidiGecer(soru, mesaj.metin, ekler: mesaj.ekler, oncekiler: oncekiler)) {
+      // Yanlış sorusuna fotoğrafla cevap verildi.
+      if (soru.olay == SoruOlayi.yanlis && mesaj.ekler.isNotEmpty) await servis.cevapla(soru.id);
+      return false;
+    }
+    await sohbet.ekle(rol: 'koc', metin: kilitMetni(soru), kaynak: 'yerel', kanal: k);
+    return true;
+  }
+
   /// Önceki turun kural rehberleri: "olur" gibi kısa bir cevapta da geçerlidir.
   final _sonRehber = <String, ({Set<KocRehberi> rehber, DateTime zaman})>{};
 
@@ -1072,7 +1106,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       // Koç mesajına cevap: bugünkü cevapsız bildirimler `cevaplandi` olur (yerel, istek yok).
       if (!await _genelMi(k)) await kocCevapIsle(ref.read(kocBildirimDeposuProvider), ref.read(clockProvider)());
       // Koçun soruları ana kanala düşer; başka sohbette yazmak onları cevaplamış saymaz.
-      if (k == anaKanal) await ref.read(kocSoruServisiProvider).cevaplandi();
+      if (k == anaKanal) await ref.read(kocSoruServisiProvider).cevaplandi(kilit: (await ref.read(kocAyarDeposuProvider).oku()).kilit);
       await _cevapla(k, mesaj, ekBaglam: ekBaglam, adlanacak: adlanacak, sesli: sesli);
     } catch (e) {
       state = state.copyWith(hata: () => _hataMetni(e));
@@ -1138,6 +1172,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
     final sohbet = ref.read(kocSohbetDeposuProvider);
     final sonKoc = (await sohbet.hepsi(kanal: k, son: 12)).where((m) => m.rol == 'koc' && m.kaynak != kocIslemKaynagi && m.kaynak != 'yerel').lastOrNull?.metin ?? '';
     if (silinecek.isEmpty && !guclu && ekBaglam == null && !await _genelMi(k) && await _telefonCevapla(k, mesaj, sonKoc)) return;
+    if (await _kilitli(k, mesaj)) return;
     // Sınır dolduysa istek HİÇ gitmez: yerel mesaj.
     if (await _sinirDolu()) {
       await sohbet.ekle(rol: 'koc', metin: bugunlukYeterMetni, kaynak: 'yerel', kanal: k);

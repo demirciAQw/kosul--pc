@@ -237,6 +237,8 @@ class KocBildirimServisi {
     await _bildirimler.acildiYaz(id, _clock());
     // Olay sorusu: sorulmuş sayılır ve cevap bekler. Uygulama açıkken zaten sorulduysa metni
     // sohbettedir, ikinci kez düşmez.
+    // Yinelenen soru zaten bekliyor: yalnız formu açılır.
+    if (b.sablon == MesajSablonu.israr.anahtar) return true;
     if (sablonunOlayi(b.sablon) case final olay? when _sorular != null && b.neden.contains(':')) {
       await _sorular.sor(KocSoru(id: b.neden.startsWith('koc:') ? b.neden.split(':')[1] : '', olay: olay, anahtar: b.neden, metin: b.metin));
       return true;

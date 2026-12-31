@@ -31,7 +31,10 @@ enum MesajSablonu {
   kontrol('kontrol'),
 
   /// Günün çalışma planı (gunluk_plan.dart): soru değildir, günde bir kez.
-  plan('gunluk_plan');
+  plan('gunluk_plan'),
+
+  /// Cevap bekleyen sorunun yinelenmesi: tavana ve cevapsız kuralına takılmaz.
+  israr('israr');
 
   const MesajSablonu(this.anahtar);
   final String anahtar;
@@ -59,7 +62,7 @@ class KocBildirimKaydi {
   bool get iptal => durum == 'iptal';
 
   /// Yatma hatırlatması ve günün planı soru değildir: tavana ve cevapsız kuralına SAYILMAZ.
-  bool get soruMu => !yatmaMi && sablon != MesajSablonu.plan.anahtar;
+  bool get soruMu => !yatmaMi && sablon != MesajSablonu.plan.anahtar && sablon != MesajSablonu.israr.anahtar;
   bool get cevapsiz => soruMu && !iptal && cevaplandi == null;
 }
 
@@ -188,7 +191,7 @@ KocMesajKarari kocMesajKarari(KocMesajGirdisi g, KocOlay olay) {
   if (yatma) return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.anahtar);
   if (onceki.any((r) => r.neden == olay.anahtar)) return const KocMesajKarari.yok('tekrar');
 
-  if (olay.sablon == MesajSablonu.plan || cikisSablonlari.contains(olay.sablon)) return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.anahtar);
+  if (olay.sablon == MesajSablonu.plan || olay.sablon == MesajSablonu.israr || cikisSablonlari.contains(olay.sablon)) return KocMesajKarari.gonder(olay.sablon, olay.metin, olay.anahtar);
 
   final sorular = [for (final r in onceki) if (r.soruMu) r]..sort((x, y) => y.zaman.compareTo(x.zaman));
   if (sorular.where((r) => _ayniGun(r.zaman, simdi)).length >= a.siklik.gunlukTavan) return const KocMesajKarari.yok('tavan');

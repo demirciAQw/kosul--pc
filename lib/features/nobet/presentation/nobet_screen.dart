@@ -92,6 +92,8 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
     final mesaj = ref.watch(kocMesajAyarlariProvider).value ?? const KocMesajAyarlari();
     String haftaSonu(int gun) => '${saatMetni(haftaSonuBaslangici(a, takvim, mesaj, gun))}–${saatMetni(odakHaftaSonuBitisi)}';
     Future<void> yaz(NobetAyari y) => ref.read(nobetAyariProvider.notifier).guncelle(y);
+    // Odak saati sürerken kapatılamaz ve listeden uygulama çıkarılamaz.
+    final kilitli = odakSuruyor(ayar: a, mesaj: mesaj, takvim: takvim, simdi: ref.read(clockProvider)());
     Widget izin(String anahtar, String ad, String alt, bool verildi, VoidCallback ac) => ListTile(
           key: Key(anahtar),
           leading: Icon(verildi ? Icons.check_circle_outline_rounded : Icons.error_outline_rounded, color: verildi ? theme.colorScheme.primary : theme.colorScheme.error),
@@ -109,8 +111,10 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
               title: const Text('Odak modu'),
               subtitle: const Text('Ders, etüt ve DYK saatlerinde kendi açılır, teneffüste kapanır. Seçtiğin uygulamaları her açılışta kapatır. Sessizdir; aramalara ve WhatsApp\'a dokunmaz'),
               value: a.odak,
-              onChanged: (v) => yaz(a.copyWith(odak: v)),
+              onChanged: kilitli ? null : (v) => yaz(a.copyWith(odak: v)),
             ),
+            if (kilitli)
+              const ListTile(key: Key('odak-kilitli'), leading: Icon(Icons.lock_outline_rounded), title: Text('Odak saati sürüyor'), subtitle: Text('Bitene kadar kapatılamaz ve uygulama çıkarılamaz')),
             ListTile(
               key: const Key('odak-uygulamalar'),
               enabled: a.odak,
@@ -122,7 +126,7 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: () async {
                 final s = await _uygulamaSec('Kapatılacak uygulamalar', a.engelli, cikar: {...a.izinli.keys, ...odaktaHepAcik});
-                if (s != null) await yaz(a.copyWith(engelli: s));
+                if (s != null) await yaz(a.copyWith(engelli: kilitli ? {...a.engelli, ...s} : s));
               },
             ),
             SwitchListTile(
@@ -130,7 +134,7 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
               title: const Text('Hafta sonu sabahı'),
               subtitle: Text('Cumartesi ${haftaSonu(6)}, pazar ${haftaSonu(7)}'),
               value: a.haftaSonu,
-              onChanged: a.odak ? (v) => yaz(a.copyWith(haftaSonu: v)) : null,
+              onChanged: a.odak && !kilitli ? (v) => yaz(a.copyWith(haftaSonu: v)) : null,
             ),
             if (a.odak && a.haftaSonu)
               ListTile(
@@ -138,6 +142,7 @@ class _NobetScreenState extends ConsumerState<NobetScreen> {
                 title: const Text('Hafta sonu başlangıcı'),
                 subtitle: Text(a.haftaSonuBas == null ? 'Uyanma saatine göre. Değiştirmek için dokun' : 'Senin seçtiğin saat'),
                 trailing: Text(saatMetni(haftaSonuBaslangici(a, takvim, mesaj, 6)), style: theme.textTheme.titleMedium),
+                enabled: !kilitli,
                 onTap: () async {
                   final b = haftaSonuBaslangici(a, takvim, mesaj, 6);
                   final t = await showTimePicker(context: context, initialTime: TimeOfDay(hour: b ~/ 60, minute: b % 60));
