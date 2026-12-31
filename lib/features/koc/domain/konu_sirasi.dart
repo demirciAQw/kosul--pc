@@ -22,12 +22,17 @@ final _numara = RegExp(r'^\s*[0-9]+(?:\.[0-9]+)*\.?\s*(?:(?:Ünite|Tema)\s*:\s*)
 
 String _sade(Object? baslik) => '$baslik'.replaceFirst(_numara, '').trim();
 
+/// Konu olmayan başlıklar ("Ön Değerlendirme", "Tema Ölçme ve Değerlendirme Soruları") sıraya girmez.
+final _konuDegil = RegExp(r'ölçme ve değerlendirme|ön değerlendirme', caseSensitive: false);
+bool _konuMu(Map<String, dynamic> x) => !_konuDegil.hasMatch('${x['title']}');
+
 /// Kitap şablonundan (JSON) ders sırası: ünitenin altındaki başlıklar, sırasıyla.
 DersSirasi sablondanSira(Map<String, dynamic> j) {
   List<Map<String, dynamic>> altlar(Object? a) => [for (final x in (a as List? ?? const [])) x as Map<String, dynamic>];
   return DersSirasi('${(j['book'] as Map)['subject']}', [
     for (final u in altlar(j['units']))
-      for (final k in altlar(u['children']).isEmpty ? [u] : altlar(u['children'])) SiraliKonu(_sade(k['title']), [for (final a in altlar(k['children'])) _sade(a['title'])]),
+      for (final k in altlar(u['children']).isEmpty ? [u] : altlar(u['children']))
+        if (_konuMu(k)) SiraliKonu(_sade(k['title']), [for (final a in altlar(k['children'])) if (_konuMu(a)) _sade(a['title'])]),
   ]);
 }
 
