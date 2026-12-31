@@ -23,7 +23,7 @@ import '../domain/koc_sorular.dart';
 import '../domain/koc_tablo.dart';
 import '../domain/gunluk_plan.dart';
 import '../domain/konu_durumu.dart' show dersKoku;
-import '../konu_sirasi_yukle.dart';
+import '../domain/meb_sirasi.dart';
 import '../koc_providers.dart';
 
 /// Koçun günlük sorusunun formu, alttan açılır. Kaydedilen cevap telefonda kalır; Claude'a istek gitmez.
@@ -202,7 +202,7 @@ class _KocFormuState extends ConsumerState<KocFormu> {
               if (!d.bos && d.ders.text.trim().isNotEmpty && d.konu.text.trim().isNotEmpty) (ders: d.ders.text.trim(), konu: d.konu.text.trim()),
           ];
           if (yazilan.isNotEmpty) {
-            final ozet = islenenSonrasiMetni(yazilan, await ref.read(kocGunlukDeposuProvider).konuDurumu(ref.read(clockProvider)()), await mebDersSiralari());
+            final ozet = islenenSonrasiMetni(yazilan, await ref.read(kocGunlukDeposuProvider).konuDurumu(ref.read(clockProvider)()), mebDersSiralari);
             if (ozet != null && mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(ozet), duration: const Duration(seconds: 10)));
           }
           if (_gunNotu.text.trim().isNotEmpty) {

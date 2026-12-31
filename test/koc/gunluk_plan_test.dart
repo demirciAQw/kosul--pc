@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kocum/features/koc/domain/gunluk_plan.dart';
 import 'package:kocum/features/koc/domain/koc_mesaj_ayarlari.dart';
@@ -5,6 +8,7 @@ import 'package:kocum/features/koc/domain/koc_mesaj_kurallari.dart';
 import 'package:kocum/features/koc/domain/koc_yerel_cevap.dart';
 import 'package:kocum/features/koc/domain/konu_durumu.dart';
 import 'package:kocum/features/koc/domain/konu_sirasi.dart';
+import 'package:kocum/features/koc/domain/meb_sirasi.dart';
 import 'package:kocum/features/koc/domain/verim.dart';
 
 const _sira = [
@@ -24,6 +28,16 @@ void main() {
     expect(siradakiKonu('Fizik', ['Enerji'], _sira), isNull);
     expect(siradakiKonu('Fizik', ['Optik aletler'], _sira), isNull);
     expect(siradakiKonu('Tarih', ['serbest düşme'], _sira), isNull);
+  });
+
+  test('gömülü konu sırası MEB şablonlarıyla aynı', () {
+    const dersler = ['Matematik', 'Fizik', 'Kimya', 'Biyoloji', 'Edebiyat'];
+    expect(mebDersSiralari.length, dersler.length);
+    for (final (i, d) in dersler.indexed) {
+      final s = sablondanSira(jsonDecode(File('assets/templates/MEB_11_$d.json').readAsStringSync()) as Map<String, dynamic>);
+      List<String> duz(DersSirasi x) => [x.ders, for (final k in x.konular) '${k.ad}|${k.altlar.join(';')}'];
+      expect(duz(mebDersSiralari[i]), duz(s), reason: d);
+    }
   });
 
   test('plan: veri yoksa boş; bugün işlenen konu girer', () {

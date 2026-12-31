@@ -57,7 +57,7 @@ import 'domain/gunluk_plan.dart';
 import 'domain/konu_sirasi.dart';
 import 'domain/verim.dart';
 import 'data/verim_okuyucu.dart';
-import 'konu_sirasi_yukle.dart';
+import 'domain/meb_sirasi.dart';
 import 'domain/koc_bilgi.dart';
 import 'domain/gun_cizelgesi.dart';
 import 'domain/koc_cizelge.dart';
@@ -381,7 +381,7 @@ final kocBildirimServisiProvider = Provider<KocBildirimServisi>((ref) {
   final bildirimler = ref.watch(kocBildirimDeposuProvider);
   return KocBildirimServisi(
     bildirimler: bildirimler,
-    girdiOkuyucu: KocMesajGirdiOkuyucu(db, bildirimler, dersSiralari: mebDersSiralari),
+    girdiOkuyucu: KocMesajGirdiOkuyucu(db, bildirimler),
     sohbet: ref.watch(kocSohbetDeposuProvider),
     ayarOku: () => ref.read(kocAyarDeposuProvider).mesajOku(varsayilanAcik: ref.read(kocMesajVarsayilanAcikProvider)),
     clock: ref.watch(clockProvider),
@@ -815,7 +815,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
       KocRaporu.olcumler: (await ref.read(kocAraclariProvider(await _uykuIzni())).ozet()).split('\n').skip(1).join('\n'),
       KocRaporu.konular: [
         konuDurumOzeti(await gunluk.konuDurumu(simdi)),
-        for (final s in siradakiler(await gunluk.konuOlaylari(simdi), await mebDersSiralari())) 'Okulda sırada (tahmin): ${s.ders}: ${s.konu}',
+        for (final s in siradakiler(await gunluk.konuOlaylari(simdi), mebDersSiralari)) 'Okulda sırada (tahmin): ${s.ders}: ${s.konu}',
         ...kitapKiyaslari(await verimKayitlari(ref.read(appDatabaseProvider), simdi)),
       ].where((s) => s.isNotEmpty).join('\n'),
       KocRaporu.yapilacaklar: yapilacakOzeti(await ref.read(yapilacakDeposuProvider).hepsi(), simdi),
@@ -914,7 +914,7 @@ class KocSohbetDenetleyici extends Notifier<KocSohbetDurumu> {
         cevap = istek.cevap;
       case YerelPlan():
         final gunluk = ref.read(kocGunlukDeposuProvider);
-        cevap = gunlukPlanMetni(await gunluk.konuDurumu(simdi), simdi, sirada: siradakiler(await gunluk.konuOlaylari(simdi), await mebDersSiralari()));
+        cevap = gunlukPlanMetni(await gunluk.konuDurumu(simdi), simdi, sirada: siradakiler(await gunluk.konuOlaylari(simdi), mebDersSiralari));
       case YerelDersler():
         cevap = derslerCevabi(await ref.read(takvimDeposuProvider).hepsi(), istek.gun, simdi);
       case YerelCikis():

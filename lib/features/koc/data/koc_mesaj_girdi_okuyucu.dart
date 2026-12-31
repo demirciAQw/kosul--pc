@@ -9,6 +9,7 @@ import '../domain/bugunku_sinav.dart';
 import '../domain/gunluk_plan.dart';
 import '../domain/konu_durumu.dart';
 import '../domain/konu_sirasi.dart';
+import '../domain/meb_sirasi.dart';
 import '../domain/koc_mesaj_ayarlari.dart';
 import '../domain/koc_mesaj_kurallari.dart';
 import '../domain/koc_gunluk_sorular.dart';
@@ -63,14 +64,12 @@ SoruOlayi? sablonunOlayi(String sablon) => switch (MesajSablonu.coz(sablon)) {
 /// Bildirim kurallarının girdisini yerel veritabanından okur. Her şey cihazda kalır, Claude'a GİTMEZ.
 /// Gizli (`koc_gizli`) kayıtlar sayılmaz.
 class KocMesajGirdiOkuyucu {
-  KocMesajGirdiOkuyucu(this._db, this._bildirimler, {Future<List<DersSirasi>> Function()? dersSiralari})
-      : _dersSiralari = dersSiralari,
-        _takvim = TakvimDeposu(_db),
+  KocMesajGirdiOkuyucu(this._db, this._bildirimler)
+      : _takvim = TakvimDeposu(_db),
         _planlar = OturumPlaniDeposu(_db),
         _gorevler = KocGorevDeposu(_db);
   final AppDatabase _db;
   final KocBildirimDeposu _bildirimler;
-  final Future<List<DersSirasi>> Function()? _dersSiralari;
   final TakvimDeposu _takvim;
   final OturumPlaniDeposu _planlar;
   final KocGorevDeposu _gorevler;
@@ -159,7 +158,7 @@ class KocMesajGirdiOkuyucu {
       final gunluk = KocGunlukDeposu(_db);
       final konuOlayi = await gunluk.konuOlaylari(simdi);
       final testler = await gunluk.kitapTestleri();
-      final sirada = siradakiler(konuOlayi, await _dersSiralari?.call() ?? const []);
+      final sirada = siradakiler(konuOlayi, mebDersSiralari);
       for (var i = 0; i < gorevGunu; i++) {
         final an = DateTime(gun.year, gun.month, gun.day + i, dk ~/ 60, dk % 60);
         final metin = gunlukPlanMetni(konuDurumlari(konuOlayi, testler, an), an, sirada: sirada);
