@@ -1,0 +1,57 @@
+# Koçum 10.17.0 kodunu (59fba9f) yalnız uygulama adı "Ketçap", kimliği com.kocum.kocum.ketcap
+# olacak şekilde derler, tarar ve ön sürüm olarak yayınlar. Yalnız bu dosya değişince çalışır.
+name: Ketcap APK 10.17.0
+
+on:
+  push:
+    branches: [koc-gunluk]
+    paths: ['.github/workflows/ketcap-10-17-0.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ETIKET: v10.17.0-ketcap
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 59fba9fdb64800f59d216ef288b364e1bc65a81f
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.0
+          channel: stable
+          cache: true
+      - name: Iskelet, ad ve ayarlar
+        run: |
+          flutter create --org com.kocum --project-name kocum --platforms android "$RUNNER_TEMP/scaffold"
+          cp -r "$RUNNER_TEMP/scaffold/android" ./android
+          sed -i "s/Koçum (deneme)/Ketçap/g; s/\.gece/.ketcap/g" tool/gece_patch.dart
+          flutter pub get
+          dart tool/patch_android.dart
+          dart run build_runner build --delete-conflicting-outputs
+      - name: APK derle
+        run: flutter build apk --release --target-platform android-arm64 --split-debug-info=build/simgeler --build-number=49 --android-project-arg yanYana=true
+      - name: Denetle ve tara
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk ketcap-10.17.0.apk
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
+          "$AAPT2" dump badging ketcap-10.17.0.apk > bilgi.txt
+          grep -E "^package:|^application-label:" bilgi.txt
+          grep -q "^package: name='com.kocum.kocum.ketcap' .*versionName='10.17.0'" bilgi.txt
+          grep -q "^application-label:'Ketçap'" bilgi.txt
+          python3 tool/apk_anahtar_tara.py ketcap-10.17.0.apk
+          python3 tool/apk_bilgi_tara.py ketcap-10.17.0.apk .
+      - name: On surum
+        run: |
+          gh release create "$ETIKET" ketcap-10.17.0.apk --repo "${{ github.repository }}" --target "$GITHUB_SHA" --prerelease \
+            --title "Ketçap 10.17.0" \
+            --notes "Koçum 10.17.0, adı Ketçap. Ayrı uygulama olarak kurulur, mevcut Koçum'lara dokunmaz. Verilerini Koçum'da yedek alıp Ketçap'ta geri yükleyerek taşıyabilirsin. API anahtarı uygulamada yeniden girilir. Gerçek telefonda denenmedi."
